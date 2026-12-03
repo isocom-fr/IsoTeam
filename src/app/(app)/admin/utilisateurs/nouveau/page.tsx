@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/session";
+import { googleEnabled } from "@/auth";
 import { adminCreateUser } from "@/lib/admin-actions";
 import { ActionForm, SubmitButton } from "@/components/client/forms";
 import { PasswordField } from "@/components/client/admin";
@@ -30,9 +31,13 @@ async function NewUser() {
             </div>
           </div>
           <div>
-            <label className="label" htmlFor="password">Mot de passe provisoire</label>
-            <PasswordField />
-            <p className="mt-1 text-xs text-muted">À transmettre à la personne, qui pourra le changer dans « Mon compte ».</p>
+            <label className="label" htmlFor="password">Mot de passe provisoire{googleEnabled && " (facultatif)"}</label>
+            <PasswordField required={!googleEnabled} />
+            <p className="mt-1 text-xs text-muted">
+              {googleEnabled
+                ? "Laissez vide si la personne se connecte uniquement avec Google Workspace (même adresse e-mail). Sinon, transmettez-lui ce mot de passe."
+                : "À transmettre à la personne, qui pourra le changer dans « Mon compte »."}
+            </p>
           </div>
         </section>
         <section className="card space-y-3 p-5">

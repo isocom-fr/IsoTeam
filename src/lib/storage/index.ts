@@ -1,6 +1,7 @@
 import path from "node:path";
 import { LocalDiskStorage } from "./local";
 import { SupabaseStorage } from "./supabase";
+import { GcsStorage } from "./gcs";
 import type { StorageProvider } from "./types";
 
 let instance: StorageProvider | null = null;
@@ -8,7 +9,10 @@ let instance: StorageProvider | null = null;
 export function getStorage(): StorageProvider {
   if (instance) return instance;
   const driver = process.env.STORAGE_DRIVER ?? "local";
-  if (driver === "supabase") {
+  if (driver === "gcs") {
+    if (!process.env.GCS_BUCKET) throw new Error("STORAGE_DRIVER=gcs needs GCS_BUCKET (ex. mon-projet.firebasestorage.app)");
+    instance = new GcsStorage(process.env.GCS_BUCKET);
+  } else if (driver === "supabase") {
     const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_BUCKET } = process.env;
     if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
       throw new Error("STORAGE_DRIVER=supabase needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY");

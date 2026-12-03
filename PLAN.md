@@ -19,6 +19,7 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | Channel | teamId, name, slug, description, isDefault | unique (teamId, slug) ; « Général » par défaut, non supprimable |
 | Message | channelId, authorId, subject?, body, parentId, editedAt | parentId = réponse ; un niveau de fil ; objet seulement sur la publication |
 | Reaction | messageId, userId, emoji | unique (messageId, userId, emoji) ; 6 émojis autorisés |
+| AppLink | label, url, icon, iconUrl?, position, enabled | raccourcis externes, ouverts dans un nouvel onglet |
 | User.role / User.active | ADMIN/USER, actif | compte désactivé : connexion refusée, session coupée à la requête suivante |
 | Conversation | title?, isGroup, directKey (unique), lastMessageAt | directKey = ids triés : un seul 1:1 par paire |
 | ConversationMember | conversationId, userId, lastReadAt | lastReadAt sert aux compteurs de non-lus |
@@ -38,6 +39,7 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | `/admin/utilisateurs/nouveau`, `/admin/utilisateurs/[id]` | Création, profil, rôle, accès par équipe, mot de passe, désactivation |
 | `/admin/equipes`, `/admin/equipes/[id]` | Toutes les équipes (privées comprises) : membres, rôles, visibilité |
 | `/compte` | Changer son mot de passe |
+| `/admin/liens` | Raccourcis de la barre latérale (Mail, Tâches, Production…) : nom, URL, icône, ordre, affichage |
 | `/teams` | Mes équipes + équipes publiques à rejoindre |
 | `/teams/new` | Créer une équipe |
 | `/t/[team]` | Vue d'équipe : canaux, membres, fichiers récents |
@@ -54,6 +56,8 @@ Sur ordinateur, les pages d'équipe affichent le panneau « Équipes » (vues ra
 
 ## Droits
 - Administrateurs : créent et désactivent les comptes, donnent les accès aux équipes, voient toutes les équipes dans l'administration. Garde-fous : on ne peut ni se désactiver ni se retirer le rôle admin, il reste toujours un admin actif et chaque équipe garde un propriétaire.
+- Création d'équipe réservée aux administrateurs.
+- SSO Google Workspace (Auth.js Google) : compte préalablement créé par un admin, actif, domaine `GOOGLE_WORKSPACE_DOMAIN`.
 - Inscription publique fermée par défaut (`ALLOW_SIGNUP=true` pour la rouvrir).
 - Conversations : visibles uniquement par leurs participants ; chacun modifie et supprime ses propres messages.
 - Équipes publiques : tout utilisateur connecté peut lire et rejoindre. Équipes privées : invisibles (404) pour les non-membres.
@@ -73,6 +77,6 @@ Aucun service payant n'est nécessaire.
 - Réunions, appels, calendrier ; pièces jointes dans les conversations
 - Présence et statut, compteurs de non-lus, notifications push ou e-mail
 - Publications de type « Annonce », mise en forme riche, favoris / canaux épinglés
-- Invitations par e-mail, mot de passe oublié en libre-service, SSO (Microsoft 365, Google), journal d'audit de l'administration
+- Invitations par e-mail, mot de passe oublié en libre-service, SSO Microsoft 365, journal d'audit de l'administration
 - Versions de fichiers, dossiers, édition Office en ligne, antivirus
 - Canaux privés dans une équipe, mode sombre

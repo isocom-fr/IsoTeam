@@ -189,3 +189,17 @@ model ChatReaction {
   @@unique([messageId, userId, emoji])
   @@index([messageId])
 }
+
+/// Raccourci vers une application externe, affiché dans la barre latérale (ouvert dans un nouvel onglet).
+model AppLink {
+  id        String   @id @default(cuid())
+  label     String
+  url       String
+  icon      String   @default("link")
+  iconUrl   String?
+  position  Int      @default(0)
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([position])
+}

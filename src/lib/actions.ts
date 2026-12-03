@@ -63,6 +63,10 @@ export async function signup(_: FormState, formData: FormData): Promise<FormStat
   await signIn("credentials", { email, password, redirectTo: "/teams" });
 }
 
+export async function loginWithGoogle(formData: FormData) {
+  await signIn("google", { redirectTo: safeNext(formData.get("next")) });
+}
+
 export async function logout() {
   await signOut({ redirectTo: "/" });
 }
@@ -84,6 +88,7 @@ const teamSchema = z.object({
 
 export async function createTeam(_: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
+  if (user.role !== "ADMIN") return { error: "Seuls les administrateurs peuvent créer une équipe." };
   const parsed = teamSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const slug = await uniqueTeamSlug(parsed.data.name);

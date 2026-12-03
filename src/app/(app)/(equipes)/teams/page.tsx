@@ -36,12 +36,12 @@ async function TeamsContent() {
           <h1 className="font-display text-2xl font-bold text-navy">Vos équipes</h1>
           <p className="mt-1 text-sm text-muted">Bonjour {user.name.split(" ")[0]}, voici les équipes dont vous faites partie.</p>
         </div>
-        <Link href="/teams/new" className="btn btn-primary"><IconPlus width={16} height={16} /> Créer une équipe</Link>
+        {user.role === "ADMIN" && <Link href="/teams/new" className="btn btn-primary"><IconPlus width={16} height={16} /> Créer une équipe</Link>}
       </div>
 
       {mine.length === 0 ? (
-        <EmptyState title="Vous n’êtes dans aucune équipe" action={<Link href="/teams/new" className="btn btn-primary">Créer une équipe</Link>}>
-          Créez-en une pour votre pôle, ou rejoignez une équipe publique ci-dessous.
+        <EmptyState title="Vous n’êtes dans aucune équipe" action={user.role === "ADMIN" ? <Link href="/teams/new" className="btn btn-primary">Créer une équipe</Link> : undefined}>
+          {user.role === "ADMIN" ? "Créez-en une pour votre pôle, ou rejoignez une équipe publique ci-dessous." : "Rejoignez une équipe publique ci-dessous, ou demandez à un administrateur de vous donner accès à celle de votre pôle."}
         </EmptyState>
       ) : (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

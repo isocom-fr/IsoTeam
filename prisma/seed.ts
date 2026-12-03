@@ -344,6 +344,14 @@ async function main() {
   console.log(`Données de démo, stockage "${storage.name}"…`);
   const old = await db.file.findMany({ select: { storageKey: true } });
   await Promise.all(old.map((o) => storage.delete(o.storageKey).catch(() => {})));
+  await db.appLink.deleteMany();
+  await db.appLink.createMany({
+    data: [
+      { label: "Mail", url: "https://mail.google.com/a/iso-com.fr", icon: "mail", position: 1 },
+      { label: "Tâches", url: "https://task.iso-com.fr", icon: "tasks", position: 2 },
+      { label: "Production", url: "https://isocom26.github.io/stockbadge/?v=2", icon: "factory", position: 3 },
+    ],
+  });
   await db.conversation.deleteMany();
   await db.reaction.deleteMany();
   await db.file.deleteMany();

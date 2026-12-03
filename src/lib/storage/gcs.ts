@@ -1,0 +1,35 @@
+import { Storage } from "@google-cloud/storage";
+import type { StorageProvider } from "./types";
+
+/**
+ * Cloud Storage for Firebase / Google Cloud Storage.
+ * Sur Firebase App Hosting, les identifiants du compte de service sont fournis
+ * automatiquement (Application Default Credentials) : aucune clé à stocker.
+ * Le bucket doit rester privé ; les téléchargements passent par /api/files/[id].
+ */
+export class GcsStorage implements StorageProvider {
+  readonly name = "gcs";
+  private readonly bucket;
+
+  constructor(bucketName: string) {
+    this.bucket = new Storage().bucket(bucketName);
+  }
+
+  async put(key: string, data: Buffer, contentType: string) {
+    await this.bucket.file(key).save(data, { contentType, resumable: false });
+  }
+
+  async get(key: string) {
+    try {
+      const [buf] = await this.bucket.file(key).download();
+      return buf;
+    } catch (e) {
+      if ((e as { code?: number }).code === 404) return null;
+      throw e;
+    }
+  }
+
+  async delete(key: string) {
+    await this.bucket.file(key).delete({ ignoreNotFound: true });
+  }
+}

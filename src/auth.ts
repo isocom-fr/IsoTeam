@@ -1,5 +1,6 @@
 import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
+import Google from "next-auth/providers/google";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -8,6 +9,11 @@ const credentialsSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
 });
+
+/** SSO Google Workspace : actif si AUTH_GOOGLE_ID et AUTH_GOOGLE_SECRET sont définis. */
+export const googleEnabled = Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
+/** Domaine Workspace autorisé (ex. iso-com.fr). Vide = tout compte Google vérifié dont l'adresse existe dans IsoTeams. */
+const workspaceDomain = process.env.GOOGLE_WORKSPACE_DOMAIN?.trim().toLowerCase() || null;
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   session: { strategy: "jwt" },
@@ -25,10 +31,31 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         return { id: user.id, name: user.name, email: user.email };
       },
     }),
+    ...(googleEnabled
+      ? [Google({ authorization: { params: { prompt: "select_account", ...(workspaceDomain ? { hd: workspaceDomain } : {}) } } })]
+      : []),
   ],
   callbacks: {
-    jwt({ token, user }) {
-      if (user?.id) token.uid = user.id;
+    // Google : pas de création automatique. Le compte doit exister (créé par un admin) et être actif.
+    async signIn({ account, profile }) {
+      if (account?.provider !== "google") return true;
+      const email = profile?.email?.toLowerCase();
+      if (!email || !profile?.email_verified) return "/login?erreur=google-non-verifie";
+      if (workspaceDomain && (String(profile.hd ?? "").toLowerCase() !== workspaceDomain || !email.endsWith(`@${workspaceDomain}`))) {
+        return "/login?erreur=google-domaine";
+      }
+      const user = await db.user.findUnique({ where: { email } });
+      if (!user || !user.active) return "/login?erreur=google-inconnu";
+      return true;
+    },
+    async jwt({ token, user, account, profile }) {
+      if (account?.provider === "google") {
+        // Sans adaptateur, user.id est l'identifiant Google : on le remplace par l'id IsoTeams.
+        const u = profile?.email ? await db.user.findUnique({ where: { email: profile.email.toLowerCase() } }) : null;
+        if (u) token.uid = u.id;
+      } else if (user?.id) {
+        token.uid = user.id;
+      }
       return token;
     },
     session({ session, token }) {

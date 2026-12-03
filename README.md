@@ -11,6 +11,8 @@ Espace de travail d'équipe aux couleurs Isocom : équipes, canaux, publications
 | ![Fichiers du canal](docs/apercu/5-fichiers-canal.png) | ![Accueil](docs/apercu/6-accueil.png) |
 
 | ![Conversation](docs/apercu/8-conversation.png) | ![Administration](docs/apercu/9-admin-utilisateur.png) |
+| ![Raccourcis](docs/apercu/11-raccourcis.png) | ![Barre latérale](docs/apercu/12-admin-barre-laterale.png) |
+| ![Connexion Google](docs/apercu/13-connexion-google.png) | |
 
 ![Mobile](docs/apercu/7-mobile.png)
 ![Mobile conversations et administration](docs/apercu/10-mobile-conversation-admin.png)
@@ -44,6 +46,9 @@ Tous les comptes de démo (`julie@`, `hugo@`, `sarah@`, `thomas@`, `lea@`, `nico
 | `LOCAL_STORAGE_DIR` | non | Défaut `./.data/uploads` |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET` | avec `supabase` | Bucket privé pour les fichiers |
 | `MAX_UPLOAD_MB` | non | Limite par fichier, 25 par défaut |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | non | Active le bouton « Se connecter avec Google Workspace » (voir plus bas) |
+| `GOOGLE_WORKSPACE_DOMAIN` | non | Domaine autorisé pour le SSO, ex. `iso-com.fr` |
+| `STORAGE_DRIVER=gcs` + `GCS_BUCKET` | Firebase | Fichiers dans Cloud Storage for Firebase |
 | `ALLOW_SIGNUP` | non | `true` rouvre l'inscription publique. Par défaut fermée : les comptes sont créés dans Administration. Lu au build : rebuild après changement |
 
 ## Déployer
@@ -56,7 +61,21 @@ Le stockage disque local ne survit pas sur un hébergement serverless : en produ
 3. Lancer les migrations une fois : `DATABASE_URL=... npx prisma migrate deploy` (puis `npm run db:seed` si besoin).
 4. Vercel limite le corps des requêtes à environ 4,5 Mo : les gros fichiers demanderaient un envoi direct vers le bucket (non fait).
 
+**Firebase App Hosting** : voir [DEPLOIEMENT-FIREBASE.md](DEPLOIEMENT-FIREBASE.md).
+
 **Serveur Node / VM / Docker** : `npm ci && npx prisma migrate deploy && npm run build && npm start`, avec `AUTH_TRUST_HOST=true`. Le stockage local fonctionne si `LOCAL_STORAGE_DIR` est sur un volume persistant.
+
+## Connexion Google Workspace (SSO)
+
+1. Google Cloud Console du projet (celui de Firebase convient) > API et services > Écran de consentement OAuth : type **Interne**, ce qui limite déjà la connexion aux comptes de votre Workspace.
+2. Identifiants > Créer un ID client OAuth > Application Web. URI de redirection autorisée : `https://VOTRE-DOMAINE/api/auth/callback/google` (et `http://localhost:3000/api/auth/callback/google` pour tester en local).
+3. Renseigner `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` et `GOOGLE_WORKSPACE_DOMAIN=iso-com.fr`, puis redémarrer.
+
+Règles : pas de création automatique de compte. L'admin crée le compte avec la même adresse (mot de passe facultatif quand le SSO est actif) ; un compte inconnu, désactivé ou hors domaine est refusé avec un message clair. Les libellés de la console Google changent souvent : vérifie-les au moment de la configuration.
+
+## Raccourcis de la barre latérale
+
+Administration > Barre latérale : nom, adresse, icône (liste intégrée ou image par URL), ordre, affichage. Ouverture dans un nouvel onglet. Par défaut : Mail (`https://mail.google.com/a/iso-com.fr`), Tâches (`https://task.iso-com.fr`), Production (`https://isocom26.github.io/stockbadge/?v=2`).
 
 ## Premier administrateur
 

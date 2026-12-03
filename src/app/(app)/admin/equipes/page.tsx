@@ -13,7 +13,10 @@ async function Teams() {
   });
   return (
     <div className="mx-auto max-w-5xl space-y-3 p-4 sm:p-8">
-      <p className="text-sm text-muted">Toutes les équipes, y compris les équipes privées dont vous n’êtes pas membre.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted">Toutes les équipes, y compris les équipes privées dont vous n’êtes pas membre. Seuls les administrateurs peuvent en créer.</p>
+        <Link href="/teams/new" className="btn btn-primary">Créer une équipe</Link>
+      </div>
       <ul className="card divide-y divide-line">
         {teams.map((t) => (
           <li key={t.id}>

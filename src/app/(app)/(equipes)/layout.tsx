@@ -29,9 +29,11 @@ async function TeamsPanel() {
           <Link href="/teams" className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text" title="Parcourir les équipes" aria-label="Parcourir les équipes">
             <IconCompass width={18} height={18} />
           </Link>
-          <Link href="/teams/new" className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text" title="Créer une équipe" aria-label="Créer une équipe">
-            <IconPlus width={18} height={18} />
-          </Link>
+          {user.role === "ADMIN" && (
+            <Link href="/teams/new" className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text" title="Créer une équipe" aria-label="Créer une équipe">
+              <IconPlus width={18} height={18} />
+            </Link>
+          )}
         </div>
       </div>
       <nav className="scrollbar-thin flex-1 overflow-y-auto px-2 pb-4" aria-label="Équipes et canaux">

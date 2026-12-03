@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { IconActivity, IconChat, IconFiles, IconSettings, IconTeams } from "@/components/icons";
+import { AppIcon, type AppLinkData } from "@/components/app-icons";
 
 const ITEMS = [
   { href: "/activite", match: ["/activite"], label: "Activité", Icon: IconActivity },
@@ -26,7 +27,7 @@ function Badge({ n }: { n: number }) {
   );
 }
 
-export function RailNav({ unread = 0, isAdmin = false }: { unread?: number; isAdmin?: boolean }) {
+export function RailNav({ unread = 0, isAdmin = false, links = [] }: { unread?: number; isAdmin?: boolean; links?: AppLinkData[] }) {
   const path = usePathname();
   const items = isAdmin ? [...ITEMS, ADMIN] : ITEMS;
   return (
@@ -51,6 +52,20 @@ export function RailNav({ unread = 0, isAdmin = false }: { unread?: number; isAd
           </Link>
         );
       })}
+      {links.length > 0 && <span className="my-1 h-px w-9 bg-black/10" aria-hidden="true" />}
+      {links.map((l) => (
+        <a
+          key={l.id}
+          href={l.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`${l.label} (nouvel onglet)`}
+          className="flex w-[64px] flex-col items-center gap-0.5 rounded-md py-2 text-[10px] tracking-tight text-muted transition hover:bg-black/5 hover:text-navy"
+        >
+          <AppIcon icon={l.icon} iconUrl={l.iconUrl} />
+          <span className="max-w-full truncate px-0.5">{l.label}</span>
+        </a>
+      ))}
     </nav>
   );
 }

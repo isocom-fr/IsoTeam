@@ -6,9 +6,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 border-b border-line bg-white px-4 sm:px-8">
         <h1 className="pt-4 font-display text-xl font-bold text-navy">Administration</h1>
-        <Suspense fallback={<div className="h-11" />}>
-          <Tabs tabs={[{ href: "/admin", label: "Utilisateurs", match: "/admin/utilisateurs" }, { href: "/admin/equipes", label: "Équipes et accès", match: "/admin/equipes" }]} />
-        </Suspense>
+        <div className="-mx-2 overflow-x-auto px-2"><Suspense fallback={<div className="h-11" />}>
+          <Tabs tabs={[{ href: "/admin", label: "Utilisateurs", match: "/admin/utilisateurs" }, { href: "/admin/equipes", label: "Équipes et accès", match: "/admin/equipes" }, { href: "/admin/liens", label: "Barre latérale" }]} />
+        </Suspense></div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto bg-paper">{children}</div>
     </div>

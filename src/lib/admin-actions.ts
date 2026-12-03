@@ -1,6 +1,8 @@
 "use server";
 
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
+import { googleEnabled } from "@/auth";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -41,7 +43,8 @@ export async function adminCreateUser(_: FormState, formData: FormData): Promise
   await requireAdmin();
   const parsed = userSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const password = String(formData.get("password") ?? "");
+  let password = String(formData.get("password") ?? "");
+  if (!password && googleEnabled) password = randomBytes(24).toString("base64url"); // connexion par Google uniquement
   if (password.length < 8) return { error: "Mot de passe provisoire : 8 caractères minimum." };
   if (await db.user.findUnique({ where: { email: parsed.data.email } })) return { error: "Un compte existe déjà avec cette adresse." };
   const access = readAccess(formData);
@@ -157,4 +160,51 @@ export async function changeOwnPassword(_: FormState, formData: FormData): Promi
   if (next !== String(formData.get("confirm") ?? "")) return { error: "Les deux mots de passe ne correspondent pas." };
   await db.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(next, 10) } });
   return { ok: "Mot de passe modifié." };
+}
+
+/* ---------- Raccourcis de la barre latérale ---------- */
+
+const httpUrl = z
+  .string()
+  .trim()
+  .url("Adresse invalide (ex. https://exemple.fr).")
+  .refine((u) => /^https?:\/\//i.test(u), "L’adresse doit commencer par https:// ou http://.");
+
+const linkSchema = z.object({
+  label: z.string().trim().min(1, "Donnez un nom au raccourci.").max(20, "20 caractères maximum pour tenir dans la barre."),
+  url: httpUrl,
+  icon: z.string().trim().max(30).default("link"),
+  iconUrl: z.union([z.literal(""), httpUrl]).optional(),
+});
+
+export async function adminSaveLink(linkId: string | null, _: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const parsed = linkSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const data = { ...parsed.data, iconUrl: parsed.data.iconUrl || null, enabled: formData.get("enabled") === "on" };
+  if (linkId) {
+    await db.appLink.update({ where: { id: linkId }, data });
+  } else {
+    const last = await db.appLink.aggregate({ _max: { position: true } });
+    await db.appLink.create({ data: { ...data, enabled: true, position: (last._max.position ?? 0) + 1 } });
+  }
+  done();
+  return { ok: linkId ? "Raccourci enregistré." : "Raccourci ajouté." };
+}
+
+export async function adminDeleteLink(linkId: string) {
+  await requireAdmin();
+  await db.appLink.delete({ where: { id: linkId } });
+  done();
+}
+
+export async function adminMoveLink(linkId: string, dir: "up" | "down") {
+  await requireAdmin();
+  const links = await db.appLink.findMany({ orderBy: [{ position: "asc" }, { createdAt: "asc" }] });
+  const i = links.findIndex((l) => l.id === linkId);
+  const j = dir === "up" ? i - 1 : i + 1;
+  if (i < 0 || j < 0 || j >= links.length) return;
+  [links[i], links[j]] = [links[j], links[i]];
+  await db.$transaction(links.map((l, k) => db.appLink.update({ where: { id: l.id }, data: { position: k + 1 } })));
+  done();
 }

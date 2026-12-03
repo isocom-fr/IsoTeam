@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { requireAdmin } from "@/lib/session";
+import { PageSkeleton } from "@/components/ui";
 import { createTeam } from "@/lib/actions";
 import { ActionForm, SubmitButton } from "@/components/client/forms";
 import { IconBack } from "@/components/icons";
@@ -6,7 +9,8 @@ import { TeamFields } from "@/components/team-fields";
 
 export const metadata = { title: "Nouvelle équipe" };
 
-export default function NewTeamPage() {
+async function NewTeam() {
+  await requireAdmin();
   return (
     <div className="mx-auto w-full max-w-xl p-4 sm:p-8">
       <Link href="/teams" className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-text"><IconBack width={16} height={16} /> Équipes</Link>
@@ -20,5 +24,13 @@ export default function NewTeamPage() {
         </div>
       </ActionForm>
     </div>
+  );
+}
+
+export default function NewTeamPage() {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <NewTeam />
+    </Suspense>
   );
 }

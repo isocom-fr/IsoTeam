@@ -7,16 +7,21 @@ import { Avatar } from "@/components/ui";
 import { IconSearch } from "@/components/icons";
 import { MobileNav, RailNav } from "@/components/client/nav";
 import { unreadByConversation } from "@/lib/chat";
+import { db } from "@/lib/db";
+import { AppIcon } from "@/components/app-icons";
 
 async function navData() {
   const user = await requireUser();
-  const unread = (await unreadByConversation(user.id)).size;
-  return { unread, isAdmin: user.role === "ADMIN" };
+  const [unread, links] = await Promise.all([
+    unreadByConversation(user.id).then((m) => m.size),
+    db.appLink.findMany({ where: { enabled: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { id: true, label: true, url: true, icon: true, iconUrl: true } }),
+  ]);
+  return { unread, isAdmin: user.role === "ADMIN", links };
 }
 
 async function Rail() {
-  const { unread, isAdmin } = await navData();
-  return <RailNav unread={unread} isAdmin={isAdmin} />;
+  const { unread, isAdmin, links } = await navData();
+  return <RailNav unread={unread} isAdmin={isAdmin} links={links} />;
 }
 
 async function Mobile() {
@@ -26,6 +31,7 @@ async function Mobile() {
 
 async function UserMenu() {
   const user = await requireUser();
+  const links = await db.appLink.findMany({ where: { enabled: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] });
   return (
     <details className="relative">
       <summary className="flex cursor-pointer list-none items-center rounded-full outline-none ring-white/60 focus-visible:ring-2 [&::-webkit-details-marker]:hidden" aria-label="Mon compte">
@@ -50,6 +56,19 @@ async function UserMenu() {
           <Link href="/compte" className="block rounded px-2 py-1.5 hover:bg-paper">Mon compte et mot de passe</Link>
           {user.role === "ADMIN" && <Link href="/admin" className="block rounded px-2 py-1.5 hover:bg-paper">Administration</Link>}
         </div>
+        {links.length > 0 && (
+          <div className="mt-2 border-t border-line pt-2 md:hidden">
+            <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-muted">Applications</p>
+            <div className="grid grid-cols-3 gap-1">
+              {links.map((l) => (
+                <a key={l.id} href={l.url} target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-1 rounded-md px-1 py-2 text-xs text-text hover:bg-paper">
+                  <span className="text-navy"><AppIcon icon={l.icon} iconUrl={l.iconUrl} /></span>
+                  <span className="max-w-full truncate">{l.label}</span>
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </details>
   );
