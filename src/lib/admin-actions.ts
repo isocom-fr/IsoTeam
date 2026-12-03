@@ -1,0 +1,160 @@
+"use server";
+
+import bcrypt from "bcryptjs";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { requireAdmin, requireUser } from "@/lib/session";
+import type { FormState } from "@/lib/actions";
+
+const AVATAR_COLORS = ["#1E3151", "#EB6A65", "#E7711B", "#2A4470", "#B9403B", "#3E7C6B", "#7A4E9C", "#2B6CB0"];
+
+const userSchema = z.object({
+  name: z.string().trim().min(2, "Indiquez le nom.").max(60),
+  email: z.string().trim().toLowerCase().email("Adresse e-mail invalide."),
+  title: z.string().trim().max(80).optional(),
+  role: z.enum(["ADMIN", "USER"]).default("USER"),
+});
+
+type Access = { teamId: string; role: "OWNER" | "MEMBER" };
+
+/** Lit les champs access_<teamId> = "" | MEMBER | OWNER. */
+function readAccess(formData: FormData): Access[] {
+  const out: Access[] = [];
+  for (const [k, v] of formData.entries()) {
+    if (!k.startsWith("access_")) continue;
+    if (v === "MEMBER" || v === "OWNER") out.push({ teamId: k.slice(7), role: v });
+  }
+  return out;
+}
+
+function done() {
+  revalidatePath("/", "layout");
+}
+
+async function activeAdminCount(excludeId?: string) {
+  return db.user.count({ where: { role: "ADMIN", active: true, ...(excludeId ? { id: { not: excludeId } } : {}) } });
+}
+
+export async function adminCreateUser(_: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const parsed = userSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const password = String(formData.get("password") ?? "");
+  if (password.length < 8) return { error: "Mot de passe provisoire : 8 caractères minimum." };
+  if (await db.user.findUnique({ where: { email: parsed.data.email } })) return { error: "Un compte existe déjà avec cette adresse." };
+  const access = readAccess(formData);
+  const user = await db.user.create({
+    data: {
+      ...parsed.data,
+      title: parsed.data.title || null,
+      passwordHash: await bcrypt.hash(password, 10),
+      avatarColor: AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)],
+      memberships: { create: access.map((a) => ({ teamId: a.teamId, role: a.role })) },
+    },
+  });
+  done();
+  redirect(`/admin/utilisateurs/${user.id}?cree=1`);
+}
+
+export async function adminUpdateUser(userId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const parsed = userSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const target = await db.user.findUniqueOrThrow({ where: { id: userId } });
+  const clash = await db.user.findFirst({ where: { email: parsed.data.email, id: { not: userId } } });
+  if (clash) return { error: "Cette adresse est déjà utilisée par un autre compte." };
+  if (target.role === "ADMIN" && parsed.data.role !== "ADMIN") {
+    if (userId === admin.id) return { error: "Vous ne pouvez pas retirer vos propres droits d’administrateur." };
+    if ((await activeAdminCount(userId)) === 0) return { error: "Il doit rester au moins un administrateur actif." };
+  }
+  await db.user.update({ where: { id: userId }, data: { ...parsed.data, title: parsed.data.title || null } });
+  done();
+  return { ok: "Profil enregistré." };
+}
+
+export async function adminSetActive(userId: string, active: boolean) {
+  const admin = await requireAdmin();
+  if (userId === admin.id) throw new Error("Vous ne pouvez pas désactiver votre propre compte.");
+  const target = await db.user.findUniqueOrThrow({ where: { id: userId } });
+  if (!active && target.role === "ADMIN" && (await activeAdminCount(userId)) === 0) throw new Error("Il doit rester au moins un administrateur actif.");
+  await db.user.update({ where: { id: userId }, data: { active } });
+  done();
+}
+
+export async function adminResetPassword(userId: string, _: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const password = String(formData.get("password") ?? "");
+  if (password.length < 8) return { error: "8 caractères minimum." };
+  await db.user.update({ where: { id: userId }, data: { passwordHash: await bcrypt.hash(password, 10) } });
+  return { ok: "Mot de passe modifié. Communiquez-le à la personne par un canal sûr." };
+}
+
+/** Remplace les accès d'un utilisateur à toutes les équipes en une fois. */
+export async function adminSetUserAccess(userId: string, _: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const wanted = new Map(readAccess(formData).map((a) => [a.teamId, a.role]));
+  const teams = await db.team.findMany({ include: { memberships: true } });
+  const problems: string[] = [];
+  const ops = [];
+  for (const t of teams) {
+    const current = t.memberships.find((m) => m.userId === userId);
+    const next = wanted.get(t.id) ?? null;
+    if ((current?.role ?? null) === next) continue;
+    const otherOwners = t.memberships.filter((m) => m.role === "OWNER" && m.userId !== userId).length;
+    if (current?.role === "OWNER" && next !== "OWNER" && otherOwners === 0) {
+      problems.push(t.name);
+      continue;
+    }
+    if (!next) ops.push(db.membership.delete({ where: { id: current!.id } }));
+    else if (current) ops.push(db.membership.update({ where: { id: current.id }, data: { role: next } }));
+    else ops.push(db.membership.create({ data: { userId, teamId: t.id, role: next } }));
+  }
+  await db.$transaction(ops);
+  done();
+  if (problems.length) return { error: `Accès enregistrés, sauf pour ${problems.join(", ")} : une équipe doit garder au moins un propriétaire.` };
+  return { ok: "Accès aux équipes enregistrés." };
+}
+
+/** Ajoute plusieurs personnes à une équipe depuis la fiche équipe. */
+export async function adminAddTeamMembers(teamId: string, _: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const role = formData.get("role") === "OWNER" ? "OWNER" : "MEMBER";
+  const ids = [...new Set(formData.getAll("userIds").map(String).filter(Boolean))];
+  if (ids.length === 0) return { error: "Choisissez au moins une personne." };
+  await db.membership.createMany({ data: ids.map((userId) => ({ userId, teamId, role })), skipDuplicates: true });
+  done();
+  return { ok: `${ids.length} personne(s) ajoutée(s).` };
+}
+
+export async function adminSetTeamRole(membershipId: string, role: "OWNER" | "MEMBER" | "NONE") {
+  await requireAdmin();
+  const m = await db.membership.findUniqueOrThrow({ where: { id: membershipId } });
+  if (m.role === "OWNER" && role !== "OWNER") {
+    const owners = await db.membership.count({ where: { teamId: m.teamId, role: "OWNER" } });
+    if (owners <= 1) throw new Error("Une équipe doit garder au moins un propriétaire.");
+  }
+  if (role === "NONE") await db.membership.delete({ where: { id: membershipId } });
+  else await db.membership.update({ where: { id: membershipId }, data: { role } });
+  done();
+}
+
+export async function adminSetTeamVisibility(teamId: string, visibility: "PUBLIC" | "PRIVATE") {
+  await requireAdmin();
+  await db.team.update({ where: { id: teamId }, data: { visibility } });
+  done();
+}
+
+/* ---------- Mon compte ---------- */
+
+export async function changeOwnPassword(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const current = String(formData.get("current") ?? "");
+  const next = String(formData.get("next") ?? "");
+  if (!(await bcrypt.compare(current, user.passwordHash))) return { error: "Mot de passe actuel incorrect." };
+  if (next.length < 8) return { error: "Nouveau mot de passe : 8 caractères minimum." };
+  if (next !== String(formData.get("confirm") ?? "")) return { error: "Les deux mots de passe ne correspondent pas." };
+  await db.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(next, 10) } });
+  return { ok: "Mot de passe modifié." };
+}

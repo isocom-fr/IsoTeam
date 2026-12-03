@@ -12,24 +12,34 @@ enum TeamVisibility {
   PRIVATE
 }
 
+enum UserRole {
+  ADMIN
+  USER
+}
+
 enum TeamRole {
   OWNER
   MEMBER
 }
 
 model User {
-  id           String       @id @default(cuid())
-  name         String
-  email        String       @unique
-  passwordHash String
-  title        String?
-  avatarColor  String       @default("#0E5E5A")
-  createdAt    DateTime     @default(now())
-  memberships  Membership[]
-  messages     Message[]
-  files        File[]
-  reactions    Reaction[]
-  teamsCreated Team[]       @relation("TeamCreator")
+  id            String               @id @default(cuid())
+  name          String
+  email         String               @unique
+  passwordHash  String
+  title         String?
+  avatarColor   String               @default("#0E5E5A")
+  role          UserRole             @default(USER)
+  active        Boolean              @default(true)
+  createdAt     DateTime             @default(now())
+  memberships   Membership[]
+  messages      Message[]
+  files         File[]
+  reactions     Reaction[]
+  teamsCreated  Team[]               @relation("TeamCreator")
+  chats         ConversationMember[]
+  chatMessages  ChatMessage[]
+  chatReactions ChatReaction[]
 }
 
 model Team {
@@ -76,18 +86,18 @@ model Channel {
 }
 
 model Message {
-  id        String    @id @default(cuid())
+  id        String     @id @default(cuid())
   channelId String
   authorId  String
   subject   String?
   body      String
   parentId  String?
-  createdAt DateTime  @default(now())
+  createdAt DateTime   @default(now())
   editedAt  DateTime?
-  channel   Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
-  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  parent    Message?  @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
-  replies   Message[] @relation("Replies")
+  channel   Channel    @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  author    User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent    Message?   @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   Message[]  @relation("Replies")
   files     File[]
   reactions Reaction[]
 
@@ -123,6 +133,58 @@ model Reaction {
   createdAt DateTime @default(now())
   message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, emoji])
+  @@index([messageId])
+}
+
+/// Conversation privée (chat) : 1:1 (directKey = ids triés) ou groupe.
+model Conversation {
+  id            String               @id @default(cuid())
+  title         String?
+  isGroup       Boolean              @default(false)
+  directKey     String?              @unique
+  createdAt     DateTime             @default(now())
+  lastMessageAt DateTime             @default(now())
+  members       ConversationMember[]
+  messages      ChatMessage[]
+}
+
+model ConversationMember {
+  id             String       @id @default(cuid())
+  conversationId String
+  userId         String
+  joinedAt       DateTime     @default(now())
+  lastReadAt     DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+}
+
+model ChatMessage {
+  id             String         @id @default(cuid())
+  conversationId String
+  authorId       String
+  body           String
+  createdAt      DateTime       @default(now())
+  editedAt       DateTime?
+  conversation   Conversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  author         User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  reactions      ChatReaction[]
+
+  @@index([conversationId, createdAt])
+}
+
+model ChatReaction {
+  id        String      @id @default(cuid())
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime    @default(now())
+  message   ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([messageId, userId, emoji])
   @@index([messageId])

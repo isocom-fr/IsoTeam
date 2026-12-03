@@ -116,7 +116,7 @@ export function FileFilters({ q, type, action }: { q: string; type: string; acti
       <label className="sr-only" htmlFor="q">Rechercher un fichier</label>
       <input id="q" name="q" defaultValue={q} placeholder="Rechercher par nom de fichier…" className="input max-w-xs flex-1" />
       <label className="sr-only" htmlFor="type">Type de fichier</label>
-      <select id="type" name="type" defaultValue={type} className="input w-auto">
+      <select id="type" name="type" defaultValue={type} className="input !w-auto">
         {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
       <button className="btn btn-outline">Filtrer</button>

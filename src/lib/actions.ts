@@ -8,6 +8,7 @@ import { z } from "zod";
 import { signIn, signOut } from "@/auth";
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
+import { requireConversationMember } from "@/lib/chat";
 import { getStorage } from "@/lib/storage";
 import { REACTIONS, slugify, TEAM_COLORS } from "@/lib/utils";
 
@@ -46,6 +47,7 @@ const signupSchema = z.object({
 });
 
 export async function signup(_: FormState, formData: FormData): Promise<FormState> {
+  if (process.env.ALLOW_SIGNUP !== "true") return { error: "Les comptes sont créés par un administrateur." };
   const parsed = signupSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { name, email, password } = parsed.data;
@@ -287,4 +289,146 @@ export async function deleteFile(fileId: string) {
   await db.file.delete({ where: { id: fileId } });
   await getStorage().delete(file.storageKey).catch(() => {});
   refreshAll();
+}
+
+/* ---------- Conversations (chat) ---------- */
+
+function directKey(a: string, b: string) {
+  return [a, b].sort().join(":");
+}
+
+/** Démarre une conversation (ou rouvre le 1:1 existant) et y poste le premier message. */
+export async function startConversation(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const ids = [...new Set(formData.getAll("userIds").map(String).filter((id) => id && id !== user.id))].slice(0, 20);
+  const body = String(formData.get("body") ?? "").trim().slice(0, 4000);
+  const title = String(formData.get("title") ?? "").trim().slice(0, 80) || null;
+  if (ids.length === 0) return { error: "Ajoutez au moins une personne." };
+  const found = await db.user.count({ where: { id: { in: ids } } });
+  if (found !== ids.length) return { error: "Une des personnes choisies n’existe plus." };
+
+  let conversationId: string;
+  if (ids.length === 1 && !title) {
+    const key = directKey(user.id, ids[0]);
+    const conv = await db.conversation.upsert({
+      where: { directKey: key },
+      update: {},
+      create: { directKey: key, members: { create: [{ userId: user.id }, { userId: ids[0] }] } },
+    });
+    conversationId = conv.id;
+  } else {
+    const conv = await db.conversation.create({
+      data: { isGroup: true, title, members: { create: [user.id, ...ids].map((userId) => ({ userId })) } },
+    });
+    conversationId = conv.id;
+  }
+  if (body) {
+    const now = new Date();
+    await db.$transaction([
+      db.chatMessage.create({ data: { conversationId, authorId: user.id, body, createdAt: now } }),
+      db.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: now } }),
+      db.conversationMember.update({ where: { conversationId_userId: { conversationId, userId: user.id } }, data: { lastReadAt: now } }),
+    ]);
+  }
+  refreshAll();
+  redirect(`/conversations/${conversationId}`);
+}
+
+export async function sendChatMessage(conversationId: string, body: string): Promise<FormState> {
+  const user = await requireUser();
+  await requireConversationMember(conversationId, user.id);
+  const text = body.trim();
+  if (!text) return { error: "Écrivez d’abord un message." };
+  if (text.length > 4000) return { error: "4 000 caractères maximum." };
+  const now = new Date();
+  await db.$transaction([
+    db.chatMessage.create({ data: { conversationId, authorId: user.id, body: text, createdAt: now } }),
+    db.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: now } }),
+    db.conversationMember.update({ where: { conversationId_userId: { conversationId, userId: user.id } }, data: { lastReadAt: now } }),
+  ]);
+  refreshAll();
+  return { ok: "sent" };
+}
+
+export async function editChatMessage(messageId: string, body: string) {
+  const user = await requireUser();
+  const msg = await db.chatMessage.findUniqueOrThrow({ where: { id: messageId } });
+  if (msg.authorId !== user.id) throw new Error("Vous ne pouvez modifier que vos propres messages.");
+  const text = body.trim();
+  if (!text) throw new Error("Le message ne peut pas être vide.");
+  await db.chatMessage.update({ where: { id: messageId }, data: { body: text.slice(0, 4000), editedAt: new Date() } });
+  refreshAll();
+}
+
+export async function deleteChatMessage(messageId: string) {
+  const user = await requireUser();
+  const msg = await db.chatMessage.findUniqueOrThrow({ where: { id: messageId } });
+  if (msg.authorId !== user.id) throw new Error("Vous ne pouvez supprimer que vos propres messages.");
+  await db.chatMessage.delete({ where: { id: messageId } });
+  refreshAll();
+}
+
+export async function toggleChatReaction(messageId: string, emoji: string) {
+  const user = await requireUser();
+  if (!(REACTIONS as readonly string[]).includes(emoji)) throw new Error("Réaction inconnue.");
+  const msg = await db.chatMessage.findUniqueOrThrow({ where: { id: messageId } });
+  await requireConversationMember(msg.conversationId, user.id);
+  const key = { messageId_userId_emoji: { messageId, userId: user.id, emoji } };
+  const existing = await db.chatReaction.findUnique({ where: key });
+  if (existing) await db.chatReaction.delete({ where: { id: existing.id } });
+  else await db.chatReaction.create({ data: { messageId, userId: user.id, emoji } });
+  refreshAll();
+}
+
+/** Marque la conversation comme lue jusqu'au dernier message affiché. */
+export async function markConversationRead(conversationId: string) {
+  const user = await requireUser();
+  const m = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId, userId: user.id } } });
+  if (!m) return;
+  const last = await db.chatMessage.findFirst({ where: { conversationId }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+  if (!last || last.createdAt <= m.lastReadAt) return;
+  await db.conversationMember.update({ where: { id: m.id }, data: { lastReadAt: last.createdAt } });
+  refreshAll();
+}
+
+export async function renameConversation(conversationId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  await requireConversationMember(conversationId, user.id);
+  const conv = await db.conversation.findUniqueOrThrow({ where: { id: conversationId } });
+  if (!conv.isGroup) return { error: "Seules les conversations de groupe peuvent être nommées." };
+  const title = String(formData.get("title") ?? "").trim().slice(0, 80) || null;
+  await db.conversation.update({ where: { id: conversationId }, data: { title } });
+  refreshAll();
+  return { ok: "Nom enregistré." };
+}
+
+export async function addConversationMembers(conversationId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  await requireConversationMember(conversationId, user.id);
+  const conv = await db.conversation.findUniqueOrThrow({ where: { id: conversationId }, include: { members: true } });
+  const current = new Set(conv.members.map((m) => m.userId));
+  const ids = [...new Set(formData.getAll("userIds").map(String))].filter((id) => id && !current.has(id));
+  if (ids.length === 0) return { error: "Choisissez au moins une nouvelle personne." };
+  if (!conv.isGroup) {
+    // Ajouter quelqu'un à un 1:1 crée un nouveau groupe, comme dans la plupart des messageries.
+    const group = await db.conversation.create({
+      data: { isGroup: true, members: { create: [...current, ...ids].map((userId) => ({ userId })) } },
+    });
+    refreshAll();
+    redirect(`/conversations/${group.id}`);
+  }
+  await db.conversationMember.createMany({ data: ids.map((userId) => ({ conversationId, userId })), skipDuplicates: true });
+  refreshAll();
+  return { ok: "Personnes ajoutées." };
+}
+
+export async function leaveConversation(conversationId: string) {
+  const user = await requireUser();
+  const m = await requireConversationMember(conversationId, user.id);
+  const conv = await db.conversation.findUniqueOrThrow({ where: { id: conversationId } });
+  if (!conv.isGroup) throw new Error("On ne peut pas quitter une conversation à deux.");
+  await db.conversationMember.delete({ where: { id: m.id } });
+  if ((await db.conversationMember.count({ where: { conversationId } })) === 0) await db.conversation.delete({ where: { id: conversationId } });
+  refreshAll();
+  redirect("/conversations");
 }

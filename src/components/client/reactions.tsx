@@ -1,13 +1,25 @@
 "use client";
 
 import { useOptimistic, useState, useTransition } from "react";
-import { toggleReaction } from "@/lib/actions";
+import { toggleChatReaction, toggleReaction } from "@/lib/actions";
 import { REACTIONS } from "@/lib/utils";
 import { IconSmile } from "@/components/icons";
 
 export type ReactionSummary = { emoji: string; count: number; mine: boolean; names: string[] };
 
-export function Reactions({ messageId, reactions, canReact }: { messageId: string; reactions: ReactionSummary[]; canReact: boolean }) {
+export function Reactions({
+  messageId,
+  reactions,
+  canReact,
+  kind = "channel",
+  align = "left",
+}: {
+  messageId: string;
+  reactions: ReactionSummary[];
+  canReact: boolean;
+  kind?: "channel" | "chat";
+  align?: "left" | "right";
+}) {
   const [open, setOpen] = useState(false);
   const [, start] = useTransition();
   const [optimistic, apply] = useOptimistic(reactions, (state: ReactionSummary[], emoji: string) => {
@@ -21,13 +33,13 @@ export function Reactions({ messageId, reactions, canReact }: { messageId: strin
     setOpen(false);
     start(async () => {
       apply(emoji);
-      await toggleReaction(messageId, emoji);
+      await (kind === "chat" ? toggleChatReaction : toggleReaction)(messageId, emoji);
     });
   }
 
   if (!canReact && optimistic.length === 0) return null;
   return (
-    <div className="relative mt-1.5 flex flex-wrap items-center gap-1">
+    <div className={`relative mt-1.5 flex flex-wrap items-center gap-1 ${align === "right" ? "justify-end" : ""}`}>
       {optimistic.map((r) => (
         <button
           key={r.emoji}
@@ -57,7 +69,7 @@ export function Reactions({ messageId, reactions, canReact }: { messageId: strin
         </button>
       )}
       {open && (
-        <div className="absolute left-0 top-8 z-20 flex gap-1 rounded-full border border-line bg-white px-2 py-1 shadow-lg">
+        <div className={`absolute top-8 z-20 flex gap-1 rounded-full border border-line bg-white px-2 py-1 shadow-lg ${align === "right" ? "right-0" : "left-0"}`}>
           {REACTIONS.map((e) => (
             <button key={e} type="button" onClick={() => toggle(e)} className="rounded-full p-1 text-lg transition hover:scale-125" aria-label={`Réagir avec ${e}`}>
               {e}

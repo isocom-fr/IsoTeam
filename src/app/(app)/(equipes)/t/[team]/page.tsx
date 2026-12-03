@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { getTeamForUser, requireUser } from "@/lib/session";
 import { formatBytes } from "@/lib/utils";
 import { Avatar, FileIcon, PageSkeleton, TeamBadge } from "@/components/ui";
-import { IconBack, IconFiles, IconLock, IconPlus, IconSettings } from "@/components/icons";
+import { IconBack, IconChat, IconFiles, IconLock, IconPlus, IconSettings } from "@/components/icons";
 import { JoinBanner } from "@/components/team-bits";
 import { channelLabel } from "@/components/channel-header";
 import { LocalTime } from "@/components/client/misc";
@@ -89,6 +89,11 @@ async function Overview({ params }: { params: Promise<{ team: string }> }) {
                       <p className="truncate text-xs text-muted">{m.user.title}</p>
                     </div>
                     {m.role === "OWNER" && <span className="rounded-full bg-coral-50 px-2 py-0.5 text-[11px] font-semibold text-coral-700">Propriétaire</span>}
+                    {m.userId !== user.id && (
+                      <Link href={`/conversations/new?avec=${m.userId}`} className="rounded p-1 text-muted hover:bg-black/5 hover:text-navy" aria-label={`Envoyer un message à ${m.user.name}`} title="Envoyer un message">
+                        <IconChat width={17} height={17} />
+                      </Link>
+                    )}
                   </li>
                 ))}
                 {members.length > 8 && (

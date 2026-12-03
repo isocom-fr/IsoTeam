@@ -1,0 +1,61 @@
+import "server-only";
+import { notFound } from "next/navigation";
+import { Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
+
+type MemberLite = { id: string; name: string; avatarColor: string; title?: string | null };
+
+/** Titre affiché : nom du groupe, sinon les autres participants. */
+export function conversationTitle(c: { title: string | null; isGroup: boolean; members: { user: MemberLite }[] }, viewerId: string) {
+  if (c.title) return c.title;
+  const others = c.members.map((m) => m.user).filter((u) => u.id !== viewerId);
+  if (others.length === 0) return "Vous seul";
+  if (!c.isGroup) return others[0].name;
+  return others.map((u) => u.name.split(" ")[0]).join(", ");
+}
+
+export function otherMembers(c: { members: { user: MemberLite }[] }, viewerId: string) {
+  return c.members.map((m) => m.user).filter((u) => u.id !== viewerId);
+}
+
+/** Nombre de messages non lus par conversation pour un utilisateur. */
+export async function unreadByConversation(userId: string) {
+  const rows = await db.$queryRaw<{ conversationId: string; n: bigint }[]>(Prisma.sql`
+    SELECT m."conversationId", COUNT(*)::bigint AS n
+    FROM "ChatMessage" m
+    JOIN "ConversationMember" cm ON cm."conversationId" = m."conversationId" AND cm."userId" = ${userId}
+    WHERE m."authorId" <> ${userId} AND m."createdAt" > cm."lastReadAt"
+    GROUP BY m."conversationId"`);
+  return new Map(rows.map((r) => [r.conversationId, Number(r.n)]));
+}
+
+export async function listConversations(userId: string) {
+  const [convs, unread] = await Promise.all([
+    db.conversation.findMany({
+      where: { members: { some: { userId } } },
+      orderBy: { lastMessageAt: "desc" },
+      take: 100,
+      include: {
+        members: { include: { user: { select: { id: true, name: true, avatarColor: true } } }, orderBy: { joinedAt: "asc" } },
+        messages: { orderBy: { createdAt: "desc" }, take: 1, include: { author: { select: { id: true, name: true } } } },
+      },
+    }),
+    unreadByConversation(userId),
+  ]);
+  return convs.map((c) => ({ ...c, unread: unread.get(c.id) ?? 0, last: c.messages[0] ?? null }));
+}
+
+export async function getConversationForUser(id: string, userId: string) {
+  const conv = await db.conversation.findFirst({
+    where: { id, members: { some: { userId } } },
+    include: { members: { include: { user: true }, orderBy: { joinedAt: "asc" } } },
+  });
+  if (!conv) notFound();
+  return conv;
+}
+
+export async function requireConversationMember(conversationId: string, userId: string) {
+  const m = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId, userId } } });
+  if (!m) throw new Error("Vous ne participez pas à cette conversation.");
+  return m;
+}

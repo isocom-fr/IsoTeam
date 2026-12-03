@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
+import { conversationTitle } from "@/lib/chat";
 import { formatBytes } from "@/lib/utils";
 import { Avatar, EmptyState, FileIcon, PageSkeleton } from "@/components/ui";
 import { channelLabel } from "@/components/channel-header";
@@ -29,8 +30,8 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
   const user = await requireUser();
   const teamIds = (await db.membership.findMany({ where: { userId: user.id }, select: { teamId: true } })).map((m) => m.teamId);
 
-  const [messages, files] = q.length < 2
-    ? [[], []]
+  const [messages, files, chats] = q.length < 2
+    ? [[], [], []]
     : await Promise.all([
         db.message.findMany({
           where: {
@@ -47,6 +48,12 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
           orderBy: { createdAt: "desc" },
           take: 30,
         }),
+        db.chatMessage.findMany({
+          where: { conversation: { members: { some: { userId: user.id } } }, body: { contains: q, mode: "insensitive" } },
+          include: { author: true, conversation: { include: { members: { include: { user: { select: { id: true, name: true, avatarColor: true } } } } } } },
+          orderBy: { createdAt: "desc" },
+          take: 30,
+        }),
       ]);
 
   return (
@@ -58,8 +65,8 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
       </form>
       {q.length < 2 ? (
         <EmptyState title="Que cherchez-vous ?">Tapez au moins 2 caractères : un numéro de commande, un client, un nom de fichier…</EmptyState>
-      ) : messages.length === 0 && files.length === 0 ? (
-        <EmptyState title="Aucun résultat">Rien ne correspond à « {q} » dans vos équipes.</EmptyState>
+      ) : messages.length === 0 && files.length === 0 && chats.length === 0 ? (
+        <EmptyState title="Aucun résultat">Rien ne correspond à « {q} » dans vos équipes et vos conversations.</EmptyState>
       ) : (
         <div className="space-y-8">
           {files.length > 0 && (
@@ -73,6 +80,28 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold"><Highlight text={f.name} q={q} /></span>
                         <span className="block truncate text-xs text-muted">{f.team.name} › {channelLabel(f.channel)} · {f.uploader.name} · {formatBytes(f.size)}</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {chats.length > 0 && (
+            <section>
+              <h2 className="mb-2 font-display text-base font-semibold text-navy">Conversations ({chats.length})</h2>
+              <ul className="card divide-y divide-line">
+                {chats.map((m) => (
+                  <li key={m.id}>
+                    <Link href={`/conversations/${m.conversationId}`} className="flex gap-3 px-4 py-3 hover:bg-paper">
+                      <Avatar name={m.author.name} color={m.author.avatarColor} size={32} />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span className="truncate text-sm font-semibold">{m.author.name}</span>
+                          <span className="shrink-0 text-xs text-muted"><LocalTime iso={m.createdAt.toISOString()} mode="list" /></span>
+                        </span>
+                        <span className="line-clamp-2 text-sm text-text/85"><Highlight text={m.body} q={q} /></span>
+                        <span className="block truncate text-xs text-muted">Conversation · {conversationTitle(m.conversation, user.id)}</span>
                       </span>
                     </Link>
                   </li>

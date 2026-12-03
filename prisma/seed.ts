@@ -23,6 +23,7 @@ const USERS = [
   ["ines", "Inès Garnier", "Assistante de gestion", "#2B6CB0"],
   ["marc", "Marc Rousseau", "Directeur", "#16243D"],
   ["emma", "Emma Lambert", "Responsable PAO", "#C2522D"],
+  ["paul", "Paul Martin", "Stagiaire PAO (parti)", "#616161"],
 ] as const;
 type U = (typeof USERS)[number][0];
 
@@ -284,12 +285,66 @@ async function storeFile(file: SeedFile, teamId: string, channelId: string, uplo
   await db.file.create({ data: { teamId, channelId, uploaderId, messageId, name: file.name, mimeType: file.mime, size: data.length, storageKey: key, createdAt } });
 }
 
+/** Conversations privées. Pour unreadFor, les messages de moins de 2 h restent non lus. */
+type ChatSeed = { members: U[]; title?: string; unreadFor?: U[]; msgs: [U, number, string, Reaction[]?][] };
+const CHATS: ChatSeed[] = [
+  {
+    members: ["camille", "julie"],
+    unreadFor: ["camille"],
+    msgs: [
+      ["julie", 26 * H, "Coucou Camille, tu as 5 min pour le devis Clinique du Parc ?"],
+      ["camille", 26 * H - 4, "Oui, appelle-moi après 14 h"],
+      ["julie", 25 * H, "Merci, c’est réglé : ils prennent 200 badges + 200 cordons.", [["camille", "👍"]]],
+      ["julie", 35, "Le client de la Brasserie La Cale demande s’il peut récupérer les mugs en direct vendredi."],
+      ["julie", 34, "Tu me confirmes que ce sera prêt ?"],
+    ],
+  },
+  {
+    members: ["camille", "hugo"],
+    msgs: [
+      ["hugo", 3 * D, "Je t’envoie le BAT des gourdes v2 dans le canal, tu peux jeter un œil ?"],
+      ["camille", 3 * D - 20, "Vu, c’est bon pour moi. Pense à mettre la version dans le nom du fichier 😉", [["hugo", "😆"]]],
+      ["hugo", 3 * D - 22, "C’est fait !"],
+      ["camille", 5 * H, "Tu as de la place demain matin pour une petite retouche sur les badges Escales ?"],
+      ["hugo", 4 * H, "Oui, à partir de 9 h."],
+    ],
+  },
+  {
+    members: ["camille", "sarah", "nicolas", "hugo"],
+    title: "Urgences atelier",
+    unreadFor: ["camille"],
+    msgs: [
+      ["sarah", 2 * D, "L’imprimante UV fait des traînées sur les plaques, je lance un nettoyage des têtes."],
+      ["nicolas", 2 * D - 10, "Ok, je décale les badges PVC à cet après-midi alors."],
+      ["camille", 2 * D - 15, "Merci à vous deux. Prévenez-moi si ça dure plus d’une heure.", [["sarah", "👍"], ["nicolas", "👍"]]],
+      ["sarah", 90, "Plus de cordons rouges en stock pour la CMD-4811 😬"],
+      ["nicolas", 80, "@Camille Durand on a reçu la commande fournisseur ? Je ne la vois pas en réception."],
+    ],
+  },
+  {
+    members: ["camille", "marc"],
+    msgs: [
+      ["marc", 6 * D, "Tu peux me préparer un point sur les délais de validation BAT pour lundi ?"],
+      ["camille", 6 * D - 30, "Oui, je t’envoie ça vendredi."],
+      ["camille", 4 * D, "C’est dans le canal Direction › Général. En résumé : 2,5 jours en moyenne, 30 % des BAT ont une v2.", [["marc", "🙏"]]],
+    ],
+  },
+  {
+    members: ["camille", "thomas"],
+    msgs: [
+      ["thomas", 26 * H, "Palette textile CMD-4795 bien reçue, rangée zone à produire."],
+      ["camille", 26 * H - 3, "Top, merci Thomas !", [["thomas", "👍"]]],
+    ],
+  },
+];
+
 const slug = (s: string) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
 
 async function main() {
   console.log(`Données de démo, stockage "${storage.name}"…`);
   const old = await db.file.findMany({ select: { storageKey: true } });
   await Promise.all(old.map((o) => storage.delete(o.storageKey).catch(() => {})));
+  await db.conversation.deleteMany();
   await db.reaction.deleteMany();
   await db.file.deleteMany();
   await db.message.deleteMany();
@@ -301,7 +356,18 @@ async function main() {
   const passwordHash = await bcrypt.hash("isoteams-demo", 10);
   const users: Record<string, string> = {};
   for (const [key, name, title, color] of USERS) {
-    const u = await db.user.create({ data: { name, email: `${key}@isoteams.dev`, title, avatarColor: color, passwordHash, createdAt: ago(40 * D) } });
+    const u = await db.user.create({
+      data: {
+        name,
+        email: `${key}@isoteams.dev`,
+        title,
+        avatarColor: color,
+        passwordHash,
+        createdAt: ago(40 * D),
+        role: key === "camille" || key === "marc" ? "ADMIN" : "USER",
+        active: key !== "paul",
+      },
+    });
     users[key] = u.id;
   }
 
@@ -337,9 +403,40 @@ async function main() {
     }
   }
 
+  for (const c of CHATS) {
+    const times = c.msgs.map((m) => ago(m[1]));
+    const last = times[times.length - 1];
+    const conv = await db.conversation.create({
+      data: {
+        isGroup: c.members.length > 2,
+        title: c.title ?? null,
+        directKey: c.members.length === 2 ? c.members.map((u) => users[u]).sort().join(":") : null,
+        createdAt: times[0],
+        lastMessageAt: last,
+      },
+    });
+    // Non lu pour unreadFor : lu jusqu'au dernier message écrit par la personne (ou avant le premier).
+    for (const u of c.members) {
+      let readAt = last;
+      if (c.unreadFor?.includes(u)) {
+        const mine = c.msgs.map((m, i) => (m[0] === u ? times[i] : null)).filter(Boolean) as Date[];
+        const before = c.msgs.findIndex((m, i) => i > 0 && m[1] < 120);
+        readAt = before > 0 ? times[before - 1] : (mine.at(-1) ?? times[0]);
+      }
+      await db.conversationMember.create({ data: { conversationId: conv.id, userId: users[u], joinedAt: times[0], lastReadAt: readAt } });
+    }
+    for (const [i, [by, at, body, reactions]] of c.msgs.entries()) {
+      const m = await db.chatMessage.create({ data: { conversationId: conv.id, authorId: users[by], body, createdAt: times[i] } });
+      for (const [j, [u, emoji]] of (reactions ?? []).entries()) {
+        await db.chatReaction.create({ data: { messageId: m.id, userId: users[u], emoji, createdAt: ago(Math.max(1, at - 2 - j)) } });
+      }
+    }
+  }
+
   const counts = await Promise.all([db.user.count(), db.team.count(), db.channel.count(), db.message.count(), db.file.count(), db.reaction.count()]);
   console.log(`Terminé : ${counts[0]} utilisateurs, ${counts[1]} équipes, ${counts[2]} canaux, ${counts[3]} messages, ${counts[4]} fichiers, ${counts[5]} réactions.`);
-  console.log("Connexion : camille@isoteams.dev / isoteams-demo (tous les comptes *@isoteams.dev ont ce mot de passe).");
+  console.log(`${await db.conversation.count()} conversations, ${await db.chatMessage.count()} messages privés.`);
+  console.log("Connexion : camille@isoteams.dev / isoteams-demo (administratrice ; tous les comptes *@isoteams.dev ont ce mot de passe).");
 }
 
 main()

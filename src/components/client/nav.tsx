@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconActivity, IconFiles, IconTeams } from "@/components/icons";
+import { IconActivity, IconChat, IconFiles, IconSettings, IconTeams } from "@/components/icons";
 
 const ITEMS = [
   { href: "/activite", match: ["/activite"], label: "Activité", Icon: IconActivity },
+  { href: "/conversations", match: ["/conversations"], label: "Conversation", Icon: IconChat },
   { href: "/teams", match: ["/teams", "/t/"], label: "Équipes", Icon: IconTeams },
   { href: "/files", match: ["/files"], label: "Fichiers", Icon: IconFiles },
 ];
@@ -14,23 +15,38 @@ function isActive(path: string, match: string[]) {
   return match.some((m) => path === m || path.startsWith(m.endsWith("/") ? m : m + "/"));
 }
 
-export function RailNav() {
+const ADMIN = { href: "/admin", match: ["/admin"], label: "Admin", Icon: IconSettings };
+
+function Badge({ n }: { n: number }) {
+  if (n <= 0) return null;
+  return (
+    <span className="absolute -right-2 -top-1.5 min-w-[18px] rounded-full bg-coral px-1 text-center text-[10.5px] font-bold leading-[18px] text-white" aria-label={`${n} conversations non lues`}>
+      {n > 99 ? "99+" : n}
+    </span>
+  );
+}
+
+export function RailNav({ unread = 0, isAdmin = false }: { unread?: number; isAdmin?: boolean }) {
   const path = usePathname();
+  const items = isAdmin ? [...ITEMS, ADMIN] : ITEMS;
   return (
     <nav className="flex flex-col items-center gap-1 pt-2" aria-label="Navigation principale">
-      {ITEMS.map(({ href, match, label, Icon }) => {
+      {items.map(({ href, match, label, Icon }) => {
         const active = isActive(path, match);
         return (
           <Link
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`relative flex w-[60px] flex-col items-center gap-0.5 rounded-md py-2 text-[10.5px] transition ${
+            className={`relative flex w-[64px] flex-col items-center gap-0.5 rounded-md py-2 text-[10px] tracking-tight transition ${
               active ? "font-semibold text-navy" : "text-muted hover:bg-black/5 hover:text-navy"
             }`}
           >
             {active && <span className="absolute left-[-4px] top-2 bottom-2 w-[3px] rounded-full bg-coral" />}
-            <Icon width={22} height={22} strokeWidth={active ? 2.2 : 1.7} />
+            <span className="relative">
+              <Icon width={22} height={22} strokeWidth={active ? 2.2 : 1.7} />
+              {href === "/conversations" && <Badge n={unread} />}
+            </span>
             {label}
           </Link>
         );
@@ -39,7 +55,7 @@ export function RailNav() {
   );
 }
 
-export function MobileNav() {
+export function MobileNav({ unread = 0 }: { unread?: number }) {
   const path = usePathname();
   return (
     <nav aria-label="Navigation principale" className="fixed inset-x-0 bottom-0 z-30 flex h-14 border-t border-line bg-white md:hidden">
@@ -52,7 +68,10 @@ export function MobileNav() {
             aria-current={active ? "page" : undefined}
             className={`flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] ${active ? "font-semibold text-navy" : "text-muted"}`}
           >
-            <Icon width={22} height={22} />
+            <span className="relative">
+              <Icon width={22} height={22} />
+              {href === "/conversations" && <Badge n={unread} />}
+            </span>
             {label}
           </Link>
         );

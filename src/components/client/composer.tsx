@@ -9,7 +9,7 @@ import { IconPaperclip, IconSend, IconX } from "@/components/icons";
 export type Member = { id: string; name: string; color: string };
 
 /** Zone de texte avec suggestions @mention (membres de l'équipe). */
-function MentionTextarea({
+export function MentionTextarea({
   value,
   onChange,
   onSubmit,

@@ -1,6 +1,6 @@
 # IsoTeams
 
-Espace de travail d'équipe aux couleurs Isocom : équipes, canaux, publications avec objet et fils de réponses, mentions, réactions, fichiers, flux d'activité et recherche. Voir [PLAN.md](PLAN.md) pour le modèle de données, les écrans et le périmètre.
+Espace de travail d'équipe aux couleurs Isocom : équipes, canaux, publications avec objet et fils de réponses, conversations privées (1:1 et groupes), mentions, réactions, fichiers, flux d'activité, recherche et administration des comptes et des accès. Voir [PLAN.md](PLAN.md) pour le modèle de données, les écrans et le périmètre.
 
 ## Aperçu
 
@@ -10,7 +10,10 @@ Espace de travail d'équipe aux couleurs Isocom : équipes, canaux, publications
 | ![Activité](docs/apercu/3-activite.png) | ![Recherche](docs/apercu/4-recherche.png) |
 | ![Fichiers du canal](docs/apercu/5-fichiers-canal.png) | ![Accueil](docs/apercu/6-accueil.png) |
 
+| ![Conversation](docs/apercu/8-conversation.png) | ![Administration](docs/apercu/9-admin-utilisateur.png) |
+
 ![Mobile](docs/apercu/7-mobile.png)
+![Mobile conversations et administration](docs/apercu/10-mobile-conversation-admin.png)
 
 ## Lancer en local
 
@@ -23,8 +26,10 @@ npm run setup                   # migrations + données de démonstration
 npm run dev
 ```
 
-Ouvrir http://localhost:3000 puis **Essayer la démo**, ou se connecter avec `camille@isoteams.dev` / `isoteams-demo`.
+Ouvrir http://localhost:3000 puis **Essayer la démo**, ou se connecter avec `camille@isoteams.dev` / `isoteams-demo` (administratrice, comme `marc@`).
 Tous les comptes de démo (`julie@`, `hugo@`, `sarah@`, `thomas@`, `lea@`, `nicolas@`, `ines@`, `marc@`, `emma@` …`@isoteams.dev`) partagent ce mot de passe.
+
+`paul@isoteams.dev` est un compte désactivé (connexion refusée), pour la démo de l'administration.
 
 `npm run db:seed` remet la base à zéro avec les données de démo (tout est supprimé avant).
 
@@ -39,6 +44,7 @@ Tous les comptes de démo (`julie@`, `hugo@`, `sarah@`, `thomas@`, `lea@`, `nico
 | `LOCAL_STORAGE_DIR` | non | Défaut `./.data/uploads` |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET` | avec `supabase` | Bucket privé pour les fichiers |
 | `MAX_UPLOAD_MB` | non | Limite par fichier, 25 par défaut |
+| `ALLOW_SIGNUP` | non | `true` rouvre l'inscription publique. Par défaut fermée : les comptes sont créés dans Administration. Lu au build : rebuild après changement |
 
 ## Déployer
 
@@ -51,6 +57,16 @@ Le stockage disque local ne survit pas sur un hébergement serverless : en produ
 4. Vercel limite le corps des requêtes à environ 4,5 Mo : les gros fichiers demanderaient un envoi direct vers le bucket (non fait).
 
 **Serveur Node / VM / Docker** : `npm ci && npx prisma migrate deploy && npm run build && npm start`, avec `AUTH_TRUST_HOST=true`. Le stockage local fonctionne si `LOCAL_STORAGE_DIR` est sur un volume persistant.
+
+## Premier administrateur
+
+L'inscription étant fermée, créez le premier compte admin en production (sans données de démo) :
+
+```bash
+ADMIN_EMAIL=prenom.nom@isocom.fr ADMIN_NAME="Prénom Nom" ADMIN_PASSWORD='un-mot-de-passe-solide' npm run admin:create
+```
+
+La commande promeut aussi un compte existant. Ensuite, tout se gère dans **Administration** (menu du rail ou menu du compte) : création des utilisateurs avec mot de passe provisoire, rôle admin, accès Membre/Propriétaire par équipe, réinitialisation de mot de passe, désactivation. Chacun change son mot de passe dans **Mon compte**.
 
 Note : le dépôt GitHub utilise des objets SHA-256 ; certains outils (anciennes versions de Git, quelques intégrations CI) ne le gèrent pas. Vérifie la compatibilité de l'hébergeur avant de connecter le dépôt.
 

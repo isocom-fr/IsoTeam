@@ -1,0 +1,37 @@
+import { Suspense } from "react";
+import { requireUser } from "@/lib/session";
+import { changeOwnPassword } from "@/lib/admin-actions";
+import { ActionForm, SubmitButton } from "@/components/client/forms";
+import { Avatar, PageSkeleton } from "@/components/ui";
+
+async function Account() {
+  const user = await requireUser();
+  return (
+    <div className="mx-auto w-full max-w-xl space-y-5 p-4 sm:p-8">
+      <h1 className="font-display text-xl font-bold text-navy">Mon compte</h1>
+      <div className="card flex items-center gap-3 p-5">
+        <Avatar name={user.name} color={user.avatarColor} size={48} />
+        <div className="min-w-0">
+          <p className="truncate font-semibold">{user.name}</p>
+          <p className="truncate text-sm text-muted">{user.email}{user.title ? ` · ${user.title}` : ""}</p>
+          <p className="mt-0.5 text-xs text-muted">Pour modifier votre nom ou votre adresse, contactez un administrateur.</p>
+        </div>
+      </div>
+      <ActionForm action={changeOwnPassword} className="card space-y-4 p-5" resetOnOk>
+        <h2 className="font-semibold">Changer de mot de passe</h2>
+        <div><label className="label" htmlFor="current">Mot de passe actuel</label><input className="input" id="current" name="current" type="password" autoComplete="current-password" required /></div>
+        <div><label className="label" htmlFor="next">Nouveau mot de passe</label><input className="input" id="next" name="next" type="password" autoComplete="new-password" minLength={8} required /></div>
+        <div><label className="label" htmlFor="confirm">Confirmer</label><input className="input" id="confirm" name="confirm" type="password" autoComplete="new-password" minLength={8} required /></div>
+        <div className="flex justify-end"><SubmitButton pendingText="Enregistrement…">Enregistrer</SubmitButton></div>
+      </ActionForm>
+    </div>
+  );
+}
+
+export default function Page() {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <Account />
+    </Suspense>
+  );
+}

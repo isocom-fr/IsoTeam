@@ -6,6 +6,23 @@ import { LogoMark } from "@/components/logo";
 import { Avatar } from "@/components/ui";
 import { IconSearch } from "@/components/icons";
 import { MobileNav, RailNav } from "@/components/client/nav";
+import { unreadByConversation } from "@/lib/chat";
+
+async function navData() {
+  const user = await requireUser();
+  const unread = (await unreadByConversation(user.id)).size;
+  return { unread, isAdmin: user.role === "ADMIN" };
+}
+
+async function Rail() {
+  const { unread, isAdmin } = await navData();
+  return <RailNav unread={unread} isAdmin={isAdmin} />;
+}
+
+async function Mobile() {
+  const { unread } = await navData();
+  return <MobileNav unread={unread} />;
+}
 
 async function UserMenu() {
   const user = await requireUser();
@@ -28,6 +45,10 @@ async function UserMenu() {
             <p className="truncate text-xs text-muted">{user.email}</p>
             {user.title && <p className="truncate text-xs text-muted">{user.title}</p>}
           </div>
+        </div>
+        <div className="mt-3 space-y-0.5 border-t border-line pt-2 text-sm">
+          <Link href="/compte" className="block rounded px-2 py-1.5 hover:bg-paper">Mon compte et mot de passe</Link>
+          {user.role === "ADMIN" && <Link href="/admin" className="block rounded px-2 py-1.5 hover:bg-paper">Administration</Link>}
         </div>
       </div>
     </details>
@@ -67,13 +88,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-0 flex-1">
         <aside className="hidden w-[68px] shrink-0 flex-col items-center border-r border-line bg-[#ebebeb] md:flex">
           <Suspense fallback={null}>
-            <RailNav />
+            <Rail />
           </Suspense>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col overflow-y-auto pb-14 md:pb-0">{children}</div>
       </div>
       <Suspense fallback={null}>
-        <MobileNav />
+        <Mobile />
       </Suspense>
     </div>
   );

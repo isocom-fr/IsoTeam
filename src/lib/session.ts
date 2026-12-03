@@ -8,9 +8,18 @@ export async function requireUser() {
   const id = session?.user?.id;
   if (!id) redirect("/login");
   const user = await db.user.findUnique({ where: { id } });
-  if (!user) redirect("/login");
+  if (!user || !user.active) redirect("/login");
   return user;
 }
+
+/** Réservé aux administrateurs : 404 pour les autres (on ne révèle pas l'existence de la page). */
+export async function requireAdmin() {
+  const user = await requireUser();
+  if (user.role !== "ADMIN") notFound();
+  return user;
+}
+
+export const signupOpen = () => process.env.ALLOW_SIGNUP === "true";
 
 /** Loads a team by slug and the viewer's membership. 404 if private and not a member. */
 export async function getTeamForUser(slug: string, userId: string) {

@@ -89,3 +89,9 @@ export const IconSmile = (p: P) => (
 export const IconMegaphone = (p: P) => (
   <svg {...base(p)}><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z" /><path d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12" /></svg>
 );
+export const IconChat = (p: P) => (
+  <svg {...base(p)}><path d="M20 12.2c0 4-3.6 7.2-8 7.2-1.1 0-2.2-.2-3.1-.6L4 20l1.2-3.6A6.9 6.9 0 0 1 4 12.2C4 8.2 7.6 5 12 5s8 3.2 8 7.2Z" /></svg>
+);
+export const IconCompose = (p: P) => (
+  <svg {...base(p)}><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z" /></svg>
+);

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { auth } from "@/auth";
 import { Logo, LogoMark } from "@/components/logo";
+import { signupOpen } from "@/lib/session";
 
 async function HeaderCta() {
   const session = await auth();
@@ -10,7 +11,7 @@ async function HeaderCta() {
   ) : (
     <div className="flex items-center gap-2">
       <Link href="/login" className="btn btn-ghost">Se connecter</Link>
-      <Link href="/signup" className="btn btn-primary hidden sm:inline-flex">Créer un compte</Link>
+      {signupOpen() && <Link href="/signup" className="btn btn-primary hidden sm:inline-flex">Créer un compte</Link>}
     </div>
   );
 }
@@ -45,7 +46,11 @@ export default function Landing() {
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/login?demo=1" className="btn btn-primary px-5 py-2.5 text-base">Essayer la démo</Link>
-              <Link href="/signup" className="btn btn-outline px-5 py-2.5 text-base">Créer un compte</Link>
+              {signupOpen() ? (
+                <Link href="/signup" className="btn btn-outline px-5 py-2.5 text-base">Créer un compte</Link>
+              ) : (
+                <Link href="/login" className="btn btn-outline px-5 py-2.5 text-base">Se connecter</Link>
+              )}
             </div>
           </div>
           <div aria-hidden="true" className="overflow-hidden rounded-xl border border-line bg-paper shadow-2xl">

@@ -1,0 +1,92 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { db } from "@/lib/db";
+import { requireAdmin } from "@/lib/session";
+import { adminResetPassword, adminSetActive, adminSetUserAccess, adminUpdateUser } from "@/lib/admin-actions";
+import { ActionForm, ConfirmAction, SubmitButton } from "@/components/client/forms";
+import { PasswordField } from "@/components/client/admin";
+import { TeamAccessFields } from "@/components/team-access";
+import { Avatar, PageSkeleton } from "@/components/ui";
+
+async function EditUser({ params, searchParams }: PageProps<"/admin/utilisateurs/[id]">) {
+  const admin = await requireAdmin();
+  const { id } = await params;
+  const sp = await searchParams;
+  const [u, teams] = await Promise.all([
+    db.user.findUnique({ where: { id }, include: { memberships: true } }),
+    db.team.findMany({ orderBy: { name: "asc" } }),
+  ]);
+  if (!u) notFound();
+  const current = Object.fromEntries(u.memberships.map((m) => [m.teamId, m.role]));
+  const self = u.id === admin.id;
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-5 p-4 sm:p-8">
+      <Link href="/admin" className="text-sm text-navy hover:underline">‹ Utilisateurs</Link>
+      {sp.cree && <p role="status" className="rounded-md bg-brand-soft px-3 py-2 text-sm text-brand">Compte créé. Pensez à transmettre le mot de passe provisoire.</p>}
+      <div className="flex items-center gap-3">
+        <Avatar name={u.name} color={u.avatarColor} size={48} />
+        <div className="min-w-0">
+          <h2 className="truncate font-display text-lg font-bold">{u.name}</h2>
+          <p className="truncate text-sm text-muted">{u.email}{!u.active && " · désactivé"}</p>
+        </div>
+      </div>
+
+      <ActionForm action={adminUpdateUser.bind(null, u.id)} className="card space-y-4 p-5">
+        <h3 className="font-semibold">Profil</h3>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div><label className="label" htmlFor="name">Nom complet</label><input className="input" id="name" name="name" defaultValue={u.name} required /></div>
+          <div><label className="label" htmlFor="email">Adresse e-mail</label><input className="input" id="email" name="email" type="email" defaultValue={u.email} required /></div>
+          <div><label className="label" htmlFor="title">Fonction</label><input className="input" id="title" name="title" defaultValue={u.title ?? ""} /></div>
+          <div>
+            <label className="label" htmlFor="role">Rôle</label>
+            <select className="input" id="role" name="role" defaultValue={u.role}>
+              <option value="USER">Utilisateur</option>
+              <option value="ADMIN">Administrateur</option>
+            </select>
+          </div>
+        </div>
+        <div className="flex justify-end"><SubmitButton pendingText="Enregistrement…">Enregistrer</SubmitButton></div>
+      </ActionForm>
+
+      <ActionForm action={adminSetUserAccess.bind(null, u.id)} className="card space-y-3 p-5">
+        <h3 className="font-semibold">Accès aux équipes</h3>
+        <p className="text-sm text-muted">Membre : lit et publie. Propriétaire : gère aussi les membres, les canaux et peut supprimer l’équipe.</p>
+        <TeamAccessFields teams={teams} current={current} />
+        <div className="flex justify-end"><SubmitButton pendingText="Enregistrement…">Enregistrer les accès</SubmitButton></div>
+      </ActionForm>
+
+      <ActionForm action={adminResetPassword.bind(null, u.id)} className="card space-y-3 p-5" resetOnOk>
+        <h3 className="font-semibold">Réinitialiser le mot de passe</h3>
+        <label className="sr-only" htmlFor="password">Nouveau mot de passe</label>
+        <PasswordField />
+        <div className="flex justify-end"><SubmitButton className="btn btn-outline" pendingText="…">Définir ce mot de passe</SubmitButton></div>
+      </ActionForm>
+
+      {!self && (
+        <section className="card flex flex-wrap items-center justify-between gap-3 p-5">
+          <div>
+            <h3 className="font-semibold">{u.active ? "Désactiver le compte" : "Réactiver le compte"}</h3>
+            <p className="text-sm text-muted">{u.active ? "La personne ne pourra plus se connecter. Ses messages et fichiers restent visibles." : "La personne pourra de nouveau se connecter."}</p>
+          </div>
+          <ConfirmAction
+            action={adminSetActive.bind(null, u.id, !u.active)}
+            confirmText={u.active ? `Désactiver le compte de ${u.name} ?` : `Réactiver le compte de ${u.name} ?`}
+            className={u.active ? "btn btn-danger" : "btn btn-primary"}
+          >
+            {u.active ? "Désactiver" : "Réactiver"}
+          </ConfirmAction>
+        </section>
+      )}
+    </div>
+  );
+}
+
+export default function Page(props: PageProps<"/admin/utilisateurs/[id]">) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <EditUser {...props} />
+    </Suspense>
+  );
+}

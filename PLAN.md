@@ -19,6 +19,10 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | Channel | teamId, name, slug, description, isDefault | unique (teamId, slug) ; « Général » par défaut, non supprimable |
 | Message | channelId, authorId, subject?, body, parentId, editedAt | parentId = réponse ; un niveau de fil ; objet seulement sur la publication |
 | Reaction | messageId, userId, emoji | unique (messageId, userId, emoji) ; 6 émojis autorisés |
+| User.role / User.active | ADMIN/USER, actif | compte désactivé : connexion refusée, session coupée à la requête suivante |
+| Conversation | title?, isGroup, directKey (unique), lastMessageAt | directKey = ids triés : un seul 1:1 par paire |
+| ConversationMember | conversationId, userId, lastReadAt | lastReadAt sert aux compteurs de non-lus |
+| ChatMessage / ChatReaction | body, editedAt / emoji | séparés des messages de canal |
 | File | teamId, channelId, uploaderId, messageId?, name, mimeType, size, storageKey | messageId nul = envoyé depuis l'onglet Fichiers |
 
 ## Écrans
@@ -27,7 +31,13 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | `/` | Page d'accueil |
 | `/login`, `/signup` | Authentification (`/login?demo=1` préremplit le compte de démo) |
 | `/activite` | Flux d'activité : réponses, mentions, réactions (30 jours), filtres, fil ouvert à droite |
-| `/recherche?q=` | Recherche dans les messages et les noms de fichiers de mes équipes |
+| `/recherche?q=` | Recherche dans les messages, les conversations et les noms de fichiers |
+| `/conversations`, `/conversations/[id]` | Conversations privées : liste avec non-lus, bulles, réactions, modifier/supprimer, participants, renommer, quitter |
+| `/conversations/new?avec=` | Nouvelle conversation (sélecteur de personnes ; rouvre le 1:1 existant) |
+| `/admin` | Utilisateurs : recherche, filtres, statut |
+| `/admin/utilisateurs/nouveau`, `/admin/utilisateurs/[id]` | Création, profil, rôle, accès par équipe, mot de passe, désactivation |
+| `/admin/equipes`, `/admin/equipes/[id]` | Toutes les équipes (privées comprises) : membres, rôles, visibilité |
+| `/compte` | Changer son mot de passe |
 | `/teams` | Mes équipes + équipes publiques à rejoindre |
 | `/teams/new` | Créer une équipe |
 | `/t/[team]` | Vue d'équipe : canaux, membres, fichiers récents |
@@ -43,6 +53,9 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 Sur ordinateur, les pages d'équipe affichent le panneau « Équipes » (vues rapides Mentions/Réponses, arborescence équipes et canaux avec date du dernier message).
 
 ## Droits
+- Administrateurs : créent et désactivent les comptes, donnent les accès aux équipes, voient toutes les équipes dans l'administration. Garde-fous : on ne peut ni se désactiver ni se retirer le rôle admin, il reste toujours un admin actif et chaque équipe garde un propriétaire.
+- Inscription publique fermée par défaut (`ALLOW_SIGNUP=true` pour la rouvrir).
+- Conversations : visibles uniquement par leurs participants ; chacun modifie et supprime ses propres messages.
 - Équipes publiques : tout utilisateur connecté peut lire et rejoindre. Équipes privées : invisibles (404) pour les non-membres.
 - Les membres publient, répondent, réagissent, envoient des fichiers, créent et renomment des canaux.
 - Les auteurs modifient/suppriment leurs messages ; les propriétaires peuvent supprimer tout message, fichier, canal, gérer les membres et supprimer l'équipe.
@@ -57,9 +70,9 @@ Aucun service payant n'est nécessaire.
 
 ## Hors périmètre pour l'instant
 - Temps réel (rafraîchissement toutes les 10 s au lieu de websockets)
-- Conversations privées (chat 1:1 / groupe), réunions, appels, calendrier
+- Réunions, appels, calendrier ; pièces jointes dans les conversations
 - Présence et statut, compteurs de non-lus, notifications push ou e-mail
 - Publications de type « Annonce », mise en forme riche, favoris / canaux épinglés
-- Invitations par e-mail, mot de passe oublié, SSO (Microsoft 365, Google)
+- Invitations par e-mail, mot de passe oublié en libre-service, SSO (Microsoft 365, Google), journal d'audit de l'administration
 - Versions de fichiers, dossiers, édition Office en ligne, antivirus
 - Canaux privés dans une équipe, mode sombre

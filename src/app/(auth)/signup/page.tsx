@@ -1,10 +1,19 @@
 import Link from "next/link";
+import { signupOpen } from "@/lib/session";
 import { signup } from "@/lib/actions";
 import { ActionForm, SubmitButton } from "@/components/client/forms";
 
 export const metadata = { title: "Créer un compte" };
 
 export default function SignupPage() {
+  if (!signupOpen())
+    return (
+      <>
+        <h1 className="font-display text-2xl font-bold text-navy">Inscription fermée</h1>
+        <p className="mb-6 mt-2 text-sm text-muted">Les comptes IsoTeams sont créés par un administrateur. Contactez-le pour obtenir vos identifiants.</p>
+        <Link href="/login" className="btn btn-primary w-full">Se connecter</Link>
+      </>
+    );
   return (
     <>
       <h1 className="font-display text-2xl font-bold text-navy">Créer votre compte</h1>

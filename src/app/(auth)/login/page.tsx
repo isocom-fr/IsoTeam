@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { signupOpen } from "@/lib/session";
 import { Suspense } from "react";
 import { login } from "@/lib/actions";
 import { ActionForm, SubmitButton } from "@/components/client/forms";
@@ -41,7 +42,11 @@ export default function LoginPage(props: PageProps<"/login">) {
         <LoginForm searchParams={props.searchParams} />
       </Suspense>
       <p className="mt-6 text-center text-sm text-muted">
-        Pas encore de compte ? <Link className="font-semibold text-navy hover:underline" href="/signup">Créer un compte</Link>
+        {signupOpen() ? (
+          <>Pas encore de compte ? <Link className="font-semibold text-navy hover:underline" href="/signup">Créer un compte</Link></>
+        ) : (
+          "Pas encore de compte ? Demandez-le à votre administrateur IsoTeams."
+        )}
       </p>
       <p className="mt-2 text-center text-xs text-muted">
         Simple visite ? <Link className="text-navy hover:underline" href="/login?demo=1">Utiliser le compte de démonstration</Link>
