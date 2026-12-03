@@ -19,6 +19,24 @@ env:
     value: "true"
   - variable: MAX_UPLOAD_MB
     value: "25"
+  # Notifications par e-mail : décommenter après avoir créé le secret isoteams-smtp-pass
+  # (et isoteams-cron-secret si Cloud Scheduler relance la file). Sans MAIL_DRIVER, rien n'est envoyé.
+  # - variable: MAIL_DRIVER
+  #   value: smtp
+  # - variable: SMTP_HOST
+  #   value: smtp-relay.gmail.com
+  # - variable: SMTP_PORT
+  #   value: "587"
+  # - variable: SMTP_USER
+  #   value: notifications@iso-com.fr
+  # - variable: SMTP_PASS
+  #   secret: isoteams-smtp-pass
+  # - variable: MAIL_FROM
+  #   value: "IsoTeams <notifications@iso-com.fr>"
+  # - variable: APP_URL
+  #   value: https://URL-APP-HOSTING
+  # - variable: CRON_SECRET
+  #   secret: isoteams-cron-secret
   # SSO Google Workspace : décommenter ces 6 lignes APRÈS avoir créé les secrets
   # isoteams-google-client-id et isoteams-google-client-secret (sinon le build échoue).
   # - variable: GOOGLE_WORKSPACE_DOMAIN

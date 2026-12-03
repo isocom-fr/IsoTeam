@@ -9,6 +9,7 @@ export type MessageData = {
   body: string;
   createdAt: Date;
   editedAt: Date | null;
+  movedFrom?: string | null;
   authorId: string;
   parentId: string | null;
   author: { name: string; avatarColor: string };
@@ -65,6 +66,11 @@ export function MessageItem({
             <span className="font-semibold">{m.author.name}</span>
             <span className="text-xs text-muted"><LocalTime iso={m.createdAt.toISOString()} /></span>
             {m.editedAt && <span className="text-xs text-muted">Modifié</span>}
+            {root && m.movedFrom && (
+              <span className="rounded bg-navy-50 px-1.5 py-px text-[11px] text-navy" title="Publication déplacée lors d’une fusion de canaux">
+                Déplacé depuis « {m.movedFrom} »
+              </span>
+            )}
           </p>
         }
       >

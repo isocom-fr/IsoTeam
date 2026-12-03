@@ -349,6 +349,7 @@ async function main() {
   console.log(`Données de démo, stockage "${storage.name}"…`);
   const old = await db.file.findMany({ select: { storageKey: true } });
   await Promise.all(old.map((o) => storage.delete(o.storageKey).catch(() => {})));
+  await db.emailOutbox.deleteMany();
   await db.appLink.deleteMany();
   await db.appLink.createMany({
     data: [

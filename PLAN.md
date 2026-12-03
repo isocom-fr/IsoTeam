@@ -24,6 +24,10 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | Conversation | title?, isGroup, directKey (unique), lastMessageAt | directKey = ids triés : un seul 1:1 par paire |
 | ConversationMember | conversationId, userId, lastReadAt | lastReadAt sert aux compteurs de non-lus |
 | ChatMessage / ChatReaction | body, editedAt / emoji | séparés des messages de canal |
+| ChannelAlias | teamId, slug, channelId | ancienne adresse d'un canal fusionné, redirigée vers la cible |
+| Message.movedFrom | nom du canal d'origine | affiché « Déplacé depuis « … » » après une fusion |
+| User.emailOn* | Mention, Reply, Chat, TeamAdded | préférences de notification par e-mail |
+| EmailOutbox | to, subject, html, text, kind, dedupeKey, attempts, nextAttemptAt, sentAt | file d'envoi durable, nouvelles tentatives |
 | File | teamId, channelId, uploaderId, messageId?, name, mimeType, size, storageKey | messageId nul = envoyé depuis l'onglet Fichiers |
 
 ## Écrans
@@ -38,7 +42,7 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | `/admin` | Utilisateurs : recherche, filtres, statut |
 | `/admin/utilisateurs/nouveau`, `/admin/utilisateurs/[id]` | Création, profil, rôle, accès par équipe, mot de passe, désactivation |
 | `/admin/equipes`, `/admin/equipes/[id]` | Toutes les équipes (privées comprises) : membres, rôles, visibilité |
-| `/compte` | Changer son mot de passe |
+| `/compte` | Notifications par e-mail, changer son mot de passe |
 | `/admin/liens` | Raccourcis de la barre latérale (Mail, Tâches, Production…) : nom, URL, icône, ordre, affichage |
 | `/teams` | Mes équipes + équipes publiques à rejoindre |
 | `/teams/new` | Créer une équipe |
@@ -46,7 +50,7 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | `/t/[team]/[channel]` | Publications : nouvelle publication avec objet, « Ouvrir N réponses », 2 dernières réponses, répondre, réactions, mentions |
 | `/t/[team]/[channel]/fil/[id]` | Fil complet d'une publication, « Accéder au canal » |
 | `/t/[team]/[channel]/files` | Fichiers du canal + envoi |
-| `/t/[team]/[channel]/about` | Statistiques, renommer, supprimer |
+| `/t/[team]/[channel]/about` | Statistiques, renommer, fusionner dans un autre canal, supprimer |
 | `/t/[team]/files` | Tous les fichiers de l'équipe, recherche et filtre par type |
 | `/t/[team]/new-channel` | Créer un canal |
 | `/t/[team]/settings` | Détails, membres (ajout par e-mail, rôles, retrait), quitter, supprimer |
@@ -63,6 +67,7 @@ Sur ordinateur, les pages d'équipe affichent le panneau « Équipes » (vues ra
 - Équipes publiques : tout utilisateur connecté peut lire et rejoindre. Équipes privées : invisibles (404) pour les non-membres.
 - Les membres publient, répondent, réagissent, envoient des fichiers, créent et renomment des canaux.
 - Les auteurs modifient/suppriment leurs messages ; les propriétaires peuvent supprimer tout message, fichier, canal, gérer les membres et supprimer l'équipe.
+- Fusion de canaux : propriétaires dans leur équipe, administrateurs entre équipes ; Général jamais fusionné dans un autre.
 - Chaque téléchargement est vérifié contre l'appartenance à l'équipe.
 
 ## Services tiers
@@ -75,7 +80,7 @@ Aucun service payant n'est nécessaire.
 ## Hors périmètre pour l'instant
 - Temps réel (rafraîchissement toutes les 10 s au lieu de websockets)
 - Réunions, appels, calendrier ; pièces jointes dans les conversations
-- Présence et statut, compteurs de non-lus, notifications push ou e-mail
+- Présence et statut, notifications push (les notifications par e-mail sont faites)
 - Publications de type « Annonce », mise en forme riche, favoris / canaux épinglés
 - Invitations par e-mail, mot de passe oublié en libre-service, SSO Microsoft 365, journal d'audit de l'administration
 - Versions de fichiers, dossiers, édition Office en ligne, antivirus

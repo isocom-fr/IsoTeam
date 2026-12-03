@@ -11,8 +11,9 @@ import { AutoRefresh } from "@/components/client/misc";
 
 const SHOWN_REPLIES = 2;
 
-async function ChannelPosts({ params }: { params: Promise<{ team: string; channel: string }> }) {
+async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: string; channel: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { team: teamSlug, channel: channelSlug } = await params;
+  const merged = (await searchParams).fusion;
   const user = await requireUser();
   const { team, channel, membership } = await getChannelForUser(teamSlug, channelSlug, user.id);
   const isOwner = membership?.role === "OWNER";
@@ -39,6 +40,11 @@ async function ChannelPosts({ params }: { params: Promise<{ team: string; channe
       <ChannelHeader team={team} channel={channel} isMember={isMember} />
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-paper">
         <div className="mx-auto max-w-[920px] space-y-4 px-3 py-4 sm:px-6">
+          {typeof merged === "string" && (
+            <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+              Le canal « {merged} » a été fusionné ici. Ses publications portent la mention « Déplacé depuis « {merged} » ».
+            </p>
+          )}
           {isMember && <NewPostCard channelId={channel.id} channelName={channelLabel(channel)} members={members} me={{ name: user.name, color: user.avatarColor }} />}
           {threads.length === 0 ? (
             <EmptyState title={`Bienvenue dans ${channelLabel(channel)}`}>
@@ -79,10 +85,10 @@ async function ChannelPosts({ params }: { params: Promise<{ team: string; channe
   );
 }
 
-export default function ChannelPage({ params }: PageProps<"/t/[team]/[channel]">) {
+export default function ChannelPage({ params, searchParams }: PageProps<"/t/[team]/[channel]">) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <ChannelPosts params={params} />
+      <ChannelPosts params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

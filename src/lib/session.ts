@@ -45,7 +45,16 @@ export async function requireMember(teamId: string, userId: string) {
 
 export async function getChannelForUser(teamSlug: string, channelSlug: string, userId: string) {
   const { team, membership } = await getTeamForUser(teamSlug, userId);
-  const channel = team.channels.find((c) => c.slug === decodeURIComponent(channelSlug));
-  if (!channel) notFound();
+  const slug = decodeURIComponent(channelSlug);
+  const channel = team.channels.find((c) => c.slug === slug);
+  if (!channel) {
+    // Canal fusionné dans un autre : l'ancienne adresse redirige vers le canal cible.
+    const alias = await db.channelAlias.findUnique({
+      where: { teamId_slug: { teamId: team.id, slug } },
+      include: { channel: { include: { team: { select: { slug: true } } } } },
+    });
+    if (alias) redirect(`/t/${alias.channel.team.slug}/${alias.channel.slug}`);
+    notFound();
+  }
   return { team, channel, membership };
 }

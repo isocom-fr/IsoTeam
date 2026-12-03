@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { notifyTeamAdded } from "@/lib/notify";
 import { requireAdmin, requireUser } from "@/lib/session";
 import type { FormState } from "@/lib/actions";
 
@@ -96,11 +97,12 @@ export async function adminResetPassword(userId: string, _: FormState, formData:
 
 /** Remplace les accès d'un utilisateur à toutes les équipes en une fois. */
 export async function adminSetUserAccess(userId: string, _: FormState, formData: FormData): Promise<FormState> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const wanted = new Map(readAccess(formData).map((a) => [a.teamId, a.role]));
   const teams = await db.team.findMany({ include: { memberships: true } });
   const problems: string[] = [];
   const ops = [];
+  const added: string[] = [];
   for (const t of teams) {
     const current = t.memberships.find((m) => m.userId === userId);
     const next = wanted.get(t.id) ?? null;
@@ -112,9 +114,13 @@ export async function adminSetUserAccess(userId: string, _: FormState, formData:
     }
     if (!next) ops.push(db.membership.delete({ where: { id: current!.id } }));
     else if (current) ops.push(db.membership.update({ where: { id: current.id }, data: { role: next } }));
-    else ops.push(db.membership.create({ data: { userId, teamId: t.id, role: next } }));
+    else {
+      ops.push(db.membership.create({ data: { userId, teamId: t.id, role: next } }));
+      added.push(t.id);
+    }
   }
   await db.$transaction(ops);
+  for (const teamId of added) notifyTeamAdded([userId], teamId, admin.id);
   done();
   if (problems.length) return { error: `Accès enregistrés, sauf pour ${problems.join(", ")} : une équipe doit garder au moins un propriétaire.` };
   return { ok: "Accès aux équipes enregistrés." };
@@ -122,11 +128,13 @@ export async function adminSetUserAccess(userId: string, _: FormState, formData:
 
 /** Ajoute plusieurs personnes à une équipe depuis la fiche équipe. */
 export async function adminAddTeamMembers(teamId: string, _: FormState, formData: FormData): Promise<FormState> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const role = formData.get("role") === "OWNER" ? "OWNER" : "MEMBER";
   const ids = [...new Set(formData.getAll("userIds").map(String).filter(Boolean))];
   if (ids.length === 0) return { error: "Choisissez au moins une personne." };
+  const already = new Set((await db.membership.findMany({ where: { teamId, userId: { in: ids } }, select: { userId: true } })).map((m) => m.userId));
   await db.membership.createMany({ data: ids.map((userId) => ({ userId, teamId, role })), skipDuplicates: true });
+  notifyTeamAdded(ids.filter((id) => !already.has(id)), teamId, admin.id);
   done();
   return { ok: `${ids.length} personne(s) ajoutée(s).` };
 }
@@ -160,6 +168,16 @@ export async function changeOwnPassword(_: FormState, formData: FormData): Promi
   if (next !== String(formData.get("confirm") ?? "")) return { error: "Les deux mots de passe ne correspondent pas." };
   await db.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(next, 10) } });
   return { ok: "Mot de passe modifié." };
+}
+
+const NOTIF_FIELDS = ["emailOnMention", "emailOnReply", "emailOnChat", "emailOnTeamAdded"] as const;
+
+/** Préférences de notification par e-mail de l'utilisateur connecté. */
+export async function saveNotificationPrefs(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const data = Object.fromEntries(NOTIF_FIELDS.map((f) => [f, formData.get(f) === "on"]));
+  await db.user.update({ where: { id: user.id }, data });
+  return { ok: "Préférences enregistrées." };
 }
 
 /* ---------- Raccourcis de la barre latérale ---------- */

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { notifyChannelMessage } from "@/lib/notify";
 import { getStorage } from "@/lib/storage";
 import { slugify } from "@/lib/utils";
 
@@ -67,5 +68,6 @@ export async function POST(req: Request) {
     return { messageId: message?.id ?? null, count: stored.length };
   });
 
+  if (result.messageId) notifyChannelMessage(result.messageId);
   return NextResponse.json(result);
 }

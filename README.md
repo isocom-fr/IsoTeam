@@ -12,7 +12,9 @@ Espace de travail d'équipe aux couleurs Isocom : équipes, canaux, publications
 
 | ![Conversation](docs/apercu/8-conversation.png) | ![Administration](docs/apercu/9-admin-utilisateur.png) |
 | ![Raccourcis](docs/apercu/11-raccourcis.png) | ![Barre latérale](docs/apercu/12-admin-barre-laterale.png) |
-| ![Connexion Google](docs/apercu/13-connexion-google.png) | |
+| ![Connexion Google](docs/apercu/13-connexion-google.png) | ![Notifications par e-mail](docs/apercu/14-notifications-email.png) |
+| ![E-mail de mention](docs/apercu/15-email-mention.png) | ![Fusion de canaux](docs/apercu/16-fusion-canal.png) |
+| ![Canal fusionné](docs/apercu/17-canal-fusionne.png) | |
 
 ![Mobile](docs/apercu/7-mobile.png)
 ![Mobile conversations et administration](docs/apercu/10-mobile-conversation-admin.png)
@@ -47,6 +49,10 @@ Pour développer avec des données d'exemple fictives (efface toute la base, ref
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | non | Active le bouton « Se connecter avec Google Workspace » (voir plus bas) |
 | `GOOGLE_WORKSPACE_DOMAIN` | non | Domaine autorisé pour le SSO, ex. `iso-com.fr` |
 | `STORAGE_DRIVER=gcs` + `GCS_BUCKET` | Firebase | Fichiers dans Cloud Storage for Firebase |
+| `MAIL_DRIVER` | non | `smtp` pour envoyer les notifications ; `console` (défaut en dev) écrit les e-mails dans `.data/mails` ; `off` (défaut en production) n'envoie rien |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | avec `smtp` | Serveur d'envoi ; port 465 = TLS direct, 587 = STARTTLS |
+| `APP_URL` | avec `smtp` | Adresse publique du site, utilisée dans les liens des e-mails |
+| `CRON_SECRET` | non | Protège `POST /api/cron/mail`, qui relance les e-mails en échec |
 | `ALLOW_SIGNUP` | non | `true` rouvre l'inscription publique. Par défaut fermée : les comptes sont créés dans Administration. Lu au build : rebuild après changement |
 
 ## Déployer
@@ -75,6 +81,19 @@ Règles : pas de création automatique de compte. L'admin crée le compte avec l
 
 Administration > Barre latérale : nom, adresse, icône (liste intégrée ou image par URL), ordre, affichage. Ouverture dans un nouvel onglet. Par défaut : Mail (`https://mail.google.com/a/iso-com.fr`), Tâches (`https://task.iso-com.fr`), Production (`https://isocom26.github.io/stockbadge/?v=2`).
 
+## Notifications par e-mail
+
+Chacun choisit dans **Mon compte > Notifications par e-mail** : mentions, réponses à ses publications (ou à celles où il a répondu), messages privés (un e-mail au plus toutes les 30 minutes par conversation), ajout à une équipe. Tout est activé par défaut.
+
+Fonctionnement : l'e-mail est d'abord enregistré dans la table `EmailOutbox`, puis envoyé juste après la réponse HTTP (`after()` de Next.js). En cas d'échec, il est retenté avec un délai croissant, 5 fois au maximum. Pour relancer aussi les e-mails restés en attente après un arrêt du serveur, appeler toutes les 10 minutes `POST /api/cron/mail` avec l'en-tête `Authorization: Bearer $CRON_SECRET` (Cloud Scheduler sur Firebase).
+
+## Fusion de canaux
+
+Dans **À propos** d'un canal : « Fusionner ce canal dans un autre ». Les publications, réponses, réactions et fichiers sont déplacés dans le canal choisi (date d'origine conservée, mention « Déplacé depuis « ancien canal » »), le canal source est supprimé et son ancienne adresse redirige vers le canal cible, y compris après plusieurs fusions successives.
+- Propriétaire de l'équipe : vers un canal de la même équipe.
+- Administrateur : vers n'importe quelle équipe (les contenus deviennent visibles des membres de l'équipe cible).
+- Le canal Général ne peut pas être fusionné dans un autre (il peut recevoir une fusion). L'opération est irréversible.
+
 ## Premier administrateur
 
 L'inscription étant fermée, créez le premier compte admin :
@@ -84,8 +103,6 @@ ADMIN_EMAIL=prenom.nom@isocom.fr ADMIN_NAME="Prénom Nom" ADMIN_PASSWORD='un-mot
 ```
 
 La commande promeut aussi un compte existant. Ensuite, tout se gère dans **Administration** (menu du rail ou menu du compte) : création des utilisateurs avec mot de passe provisoire, rôle admin, accès Membre/Propriétaire par équipe, réinitialisation de mot de passe, désactivation. Chacun change son mot de passe dans **Mon compte**.
-
-Note : le dépôt GitHub utilise des objets SHA-256 ; certains outils (anciennes versions de Git, quelques intégrations CI) ne le gèrent pas. Vérifie la compatibilité de l'hébergeur avant de connecter le dépôt.
 
 ## Organisation du code
 - `src/app` routes (`(auth)`, `(app)`, groupe `(app)/(equipes)` pour le panneau Équipes et canaux), `src/app/api` envoi, téléchargement, auth

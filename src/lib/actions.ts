@@ -9,6 +9,7 @@ import { signIn, signOut } from "@/auth";
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
 import { requireConversationMember } from "@/lib/chat";
+import { notifyChannelMessage, notifyChatMessage, notifyTeamAdded } from "@/lib/notify";
 import { getStorage } from "@/lib/storage";
 import { REACTIONS, slugify, TEAM_COLORS } from "@/lib/utils";
 
@@ -157,13 +158,14 @@ export async function leaveTeam(teamId: string) {
 }
 
 export async function addMember(teamId: string, _: FormState, formData: FormData): Promise<FormState> {
-  await requireOwner(teamId);
+  const owner = await requireOwner(teamId);
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const target = await db.user.findUnique({ where: { email } });
   if (!target) return { error: "Aucun compte IsoTeams n’existe avec cette adresse." };
   const exists = await db.membership.findUnique({ where: { userId_teamId: { userId: target.id, teamId } } });
   if (exists) return { error: `${target.name} fait déjà partie de l’équipe.` };
   await db.membership.create({ data: { userId: target.id, teamId } });
+  notifyTeamAdded([target.id], teamId, owner.id);
   refreshAll();
   return { ok: `${target.name} ajouté(e) à l’équipe.` };
 }
@@ -204,6 +206,7 @@ export async function createChannel(teamId: string, _: FormState, formData: Form
   let slug = base;
   for (let i = 2; await db.channel.findUnique({ where: { teamId_slug: { teamId, slug } } }); i++) slug = `${base}-${i}`;
   const channel = await db.channel.create({ data: { ...parsed.data, slug, teamId }, include: { team: true } });
+  await db.channelAlias.deleteMany({ where: { teamId, slug } }); // l'adresse redevient celle du nouveau canal
   refreshAll();
   redirect(`/t/${channel.team.slug}/${channel.slug}`);
 }
@@ -230,6 +233,48 @@ export async function deleteChannel(channelId: string) {
   redirect(`/t/${channel.team.slug}/general`);
 }
 
+/**
+ * Fusionne un canal dans un autre : publications, réponses, réactions et fichiers sont déplacés,
+ * l'ancienne adresse redirige vers le canal cible, puis le canal source est supprimé.
+ * Propriétaire de l'équipe : fusion dans un canal de la même équipe. Administrateur : vers n'importe quelle équipe.
+ */
+export async function mergeChannel(sourceId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const targetId = String(formData.get("targetId") ?? "");
+  if (formData.get("confirm") !== "on") return { error: "Cochez la case de confirmation." };
+  const [source, target] = await Promise.all([
+    db.channel.findUnique({ where: { id: sourceId }, include: { team: true } }),
+    db.channel.findUnique({ where: { id: targetId }, include: { team: true } }),
+  ]);
+  if (!source) return { error: "Ce canal n’existe plus." };
+  if (!target) return { error: "Choisissez le canal de destination." };
+  if (source.id === target.id) return { error: "Choisissez un autre canal que celui-ci." };
+  if (source.isDefault) return { error: "Le canal Général ne peut pas être fusionné dans un autre canal." };
+  const isAdmin = user.role === "ADMIN";
+  if (!isAdmin) {
+    if (source.teamId !== target.teamId) return { error: "Seul un administrateur peut fusionner des canaux de deux équipes différentes." };
+    const m = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: source.teamId } } });
+    if (m?.role !== "OWNER") return { error: "Seuls les propriétaires de l’équipe peuvent fusionner des canaux." };
+  }
+
+  await db.$transaction([
+    // Les publications gardent la trace de leur canal d'origine (sauf si elles avaient déjà été déplacées).
+    db.message.updateMany({ where: { channelId: source.id, parentId: null, movedFrom: null }, data: { movedFrom: source.name } }),
+    db.message.updateMany({ where: { channelId: source.id }, data: { channelId: target.id } }),
+    db.file.updateMany({ where: { channelId: source.id }, data: { channelId: target.id, teamId: target.teamId } }),
+    // Les adresses des canaux déjà fusionnés dans la source suivent vers la cible.
+    db.channelAlias.updateMany({ where: { channelId: source.id }, data: { channelId: target.id } }),
+    db.channelAlias.upsert({
+      where: { teamId_slug: { teamId: source.teamId, slug: source.slug } },
+      update: { channelId: target.id },
+      create: { teamId: source.teamId, slug: source.slug, channelId: target.id },
+    }),
+    db.channel.delete({ where: { id: source.id } }),
+  ]);
+  refreshAll();
+  redirect(`/t/${target.team.slug}/${target.slug}?fusion=${encodeURIComponent(source.name)}`);
+}
+
 /* ---------- Messages ---------- */
 
 export async function postMessage(channelId: string, _: FormState, formData: FormData): Promise<FormState> {
@@ -245,7 +290,8 @@ export async function postMessage(channelId: string, _: FormState, formData: For
     const parent = await db.message.findUnique({ where: { id: parentId } });
     if (!parent || parent.channelId !== channelId || parent.parentId) return { error: "Cette conversation n’existe plus." };
   }
-  await db.message.create({ data: { channelId, authorId: user.id, body, parentId, subject } });
+  const created = await db.message.create({ data: { channelId, authorId: user.id, body, parentId, subject } });
+  notifyChannelMessage(created.id);
   refreshAll();
   return { ok: "sent" };
 }
@@ -334,6 +380,7 @@ export async function startConversation(_: FormState, formData: FormData): Promi
       db.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: now } }),
       db.conversationMember.update({ where: { conversationId_userId: { conversationId, userId: user.id } }, data: { lastReadAt: now } }),
     ]);
+    notifyChatMessage(conversationId, user.id, body);
   }
   refreshAll();
   redirect(`/conversations/${conversationId}`);
@@ -351,6 +398,7 @@ export async function sendChatMessage(conversationId: string, body: string): Pro
     db.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: now } }),
     db.conversationMember.update({ where: { conversationId_userId: { conversationId, userId: user.id } }, data: { lastReadAt: now } }),
   ]);
+  notifyChatMessage(conversationId, user.id, text);
   refreshAll();
   return { ok: "sent" };
 }

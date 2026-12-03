@@ -23,23 +23,28 @@ enum TeamRole {
 }
 
 model User {
-  id            String               @id @default(cuid())
-  name          String
-  email         String               @unique
-  passwordHash  String
-  title         String?
-  avatarColor   String               @default("#0E5E5A")
-  role          UserRole             @default(USER)
-  active        Boolean              @default(true)
-  createdAt     DateTime             @default(now())
-  memberships   Membership[]
-  messages      Message[]
-  files         File[]
-  reactions     Reaction[]
-  teamsCreated  Team[]               @relation("TeamCreator")
-  chats         ConversationMember[]
-  chatMessages  ChatMessage[]
-  chatReactions ChatReaction[]
+  id               String               @id @default(cuid())
+  name             String
+  email            String               @unique
+  passwordHash     String
+  title            String?
+  avatarColor      String               @default("#0E5E5A")
+  role             UserRole             @default(USER)
+  active           Boolean              @default(true)
+  /// Préférences de notification par e-mail
+  emailOnMention   Boolean              @default(true)
+  emailOnReply     Boolean              @default(true)
+  emailOnChat      Boolean              @default(true)
+  emailOnTeamAdded Boolean              @default(true)
+  createdAt        DateTime             @default(now())
+  memberships      Membership[]
+  messages         Message[]
+  files            File[]
+  reactions        Reaction[]
+  teamsCreated     Team[]               @relation("TeamCreator")
+  chats            ConversationMember[]
+  chatMessages     ChatMessage[]
+  chatReactions    ChatReaction[]
 }
 
 model Team {
@@ -71,16 +76,17 @@ model Membership {
 }
 
 model Channel {
-  id          String    @id @default(cuid())
+  id          String         @id @default(cuid())
   teamId      String
   name        String
   slug        String
   description String?
-  isDefault   Boolean   @default(false)
-  createdAt   DateTime  @default(now())
-  team        Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  isDefault   Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  team        Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
   messages    Message[]
   files       File[]
+  aliases     ChannelAlias[]
 
   @@unique([teamId, slug])
 }
@@ -94,6 +100,8 @@ model Message {
   parentId  String?
   createdAt DateTime   @default(now())
   editedAt  DateTime?
+  /// Nom du canal d'origine quand la publication a été déplacée par une fusion de canaux
+  movedFrom String?
   channel   Channel    @relation(fields: [channelId], references: [id], onDelete: Cascade)
   author    User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
   parent    Message?   @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
@@ -202,4 +210,36 @@ model AppLink {
   createdAt DateTime @default(now())
 
   @@index([position])
+}
+
+/// Ancienne adresse d'un canal fusionné : /t/<équipe>/<slug> redirige vers le canal cible.
+model ChannelAlias {
+  id        String   @id @default(cuid())
+  teamId    String
+  slug      String
+  channelId String
+  createdAt DateTime @default(now())
+  channel   Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, slug])
+}
+
+/// File d'attente des e-mails : chaque e-mail est enregistré avant l'envoi, puis retenté en cas d'échec.
+model EmailOutbox {
+  id            String    @id @default(cuid())
+  userId        String
+  to            String
+  subject       String
+  html          String
+  text          String
+  kind          String
+  dedupeKey     String?
+  attempts      Int       @default(0)
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  nextAttemptAt DateTime  @default(now())
+  sentAt        DateTime?
+
+  @@index([sentAt, nextAttemptAt])
+  @@index([userId, kind, dedupeKey, createdAt])
 }
