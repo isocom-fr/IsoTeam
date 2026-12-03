@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { postMessage } from "@/lib/actions";
 import { formatBytes, initials } from "@/lib/utils";
 import { IconPaperclip, IconSend, IconX } from "@/components/icons";
-import { EmojiButton, GifButton, GifPreview, insertAtCaret, type Gif } from "@/components/client/expression-picker";
+import { EmojiButton, GifButton, GifPreview, insertAtCaret, withGif, type Gif } from "@/components/client/expression-picker";
 
 export type Member = { id: string; name: string; color: string };
 
@@ -150,8 +150,7 @@ export function Composer({
   function send() {
     if (!canSend) return;
     setError(null);
-    // Le GIF est envoyé comme un lien GIPHY sur sa propre ligne, affiché en image dans le message.
-    const text = [body.trim(), gif?.url].filter(Boolean).join("\n");
+    const text = withGif(body, gif);
     startTransition(async () => {
       try {
         if (files.length > 0) {

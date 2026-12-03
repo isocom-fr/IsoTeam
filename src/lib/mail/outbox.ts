@@ -29,16 +29,30 @@ export async function enqueue(mails: QueuedMail[]) {
     (await db.user.findMany({ where: { id: { in: [...new Set(mails.map((m) => m.userId))] } } })).map((u) => [u.id, u]),
   );
   const rows = [];
+  const quietCache = new Map<string, Date | null>();
   for (const m of mails) {
     const u = users.get(m.userId);
     if (!u) continue;
     // Déjà devant l'application : la notification serait redondante.
     if (u.emailSkipWhenActive && u.lastSeenAt && now.getTime() - u.lastSeenAt.getTime() < ACTIVE_WINDOW_MS) continue;
-    const until = quietUntil(now, u);
+    if (!quietCache.has(u.id)) quietCache.set(u.id, quietUntil(now, u));
+    const until = quietCache.get(u.id);
     rows.push({ ...m, ...(until ? { nextAttemptAt: until, deferred: true } : {}) });
   }
   if (rows.length === 0) return 0;
   const r = await db.emailOutbox.createMany({ data: rows });
+  return r.count;
+}
+
+/** Durée de conservation des e-mails envoyés ou abandonnés : ils contiennent des extraits de messages. */
+const RETENTION_DAYS = 30;
+
+/** Supprime de la file les e-mails envoyés ou abandonnés depuis plus de RETENTION_DAYS jours. */
+export async function purgeOutbox() {
+  const before = new Date(Date.now() - RETENTION_DAYS * 24 * 3600_000);
+  const r = await db.emailOutbox.deleteMany({
+    where: { createdAt: { lt: before }, OR: [{ sentAt: { not: null } }, { attempts: { gte: MAX_ATTEMPTS } }] },
+  });
   return r.count;
 }
 

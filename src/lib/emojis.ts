@@ -91,14 +91,24 @@ export function searchEmojis(q: string, limit = 64) {
   return [...new Set(out)].slice(0, limit);
 }
 
-/** Lien d'image GIPHY affichable en ligne (CDN GIPHY uniquement, https). */
-export const GIPHY_URL_RE = /^https:\/\/(?:media\d*|i)\.giphy\.com\/[\w./-]+\.(?:gif|webp)(?:\?[\w=&.-]*)?$/;
+const GIPHY_HOST_RE = /^(?:media\d*|i)\.giphy\.com$/;
+
+/** Lien d'image GIPHY affichable en ligne : https, hôte du CDN GIPHY exact, image .gif ou .webp. */
+export function isGiphyUrl(value: string) {
+  let u: URL;
+  try {
+    u = new URL(value);
+  } catch {
+    return false;
+  }
+  return u.protocol === "https:" && !u.username && !u.port && GIPHY_HOST_RE.test(u.hostname) && /\.(?:gif|webp)$/i.test(u.pathname);
+}
 
 /** Texte lisible d'un message pour les aperçus et les e-mails : les liens GIF deviennent « [GIF] ». */
 export function plainText(body: string) {
   return body
     .split("\n")
-    .map((l) => (GIPHY_URL_RE.test(l.trim()) ? "[GIF]" : l))
+    .map((l) => (isGiphyUrl(l.trim()) ? "[GIF]" : l))
     .join("\n")
     .trim();
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { GIPHY_URL_RE } from "@/lib/emojis";
+import { isGiphyUrl } from "@/lib/emojis";
 
 /**
  * Recherche de GIF via l'API GIPHY, côté serveur : la clé GIPHY_API_KEY n'est jamais envoyée au navigateur.
@@ -52,7 +52,7 @@ export async function GET(req: Request) {
           height: Number(full?.height) || 200,
         };
       })
-      .filter((g) => GIPHY_URL_RE.test(g.url) && GIPHY_URL_RE.test(g.preview));
+      .filter((g) => isGiphyUrl(g.url) && isGiphyUrl(g.preview));
     const p = json.pagination ?? {};
     const next = (p.offset ?? offset) + (p.count ?? gifs.length);
     return NextResponse.json({ gifs, next: p.total_count && next < p.total_count ? next : null });

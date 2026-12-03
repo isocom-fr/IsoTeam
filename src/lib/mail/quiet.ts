@@ -21,12 +21,15 @@ export function isQuiet(d: Date, p: QuietPrefs) {
     : minutes >= p.quietStart || minutes < p.quietEnd;
 }
 
-/** Fin de la période de tranquillité en cours (au quart d'heure près), ou null si l'instant n'est pas en période calme. */
+const MINUTE = 60_000;
+/** Recherche bornée à 8 jours (week-end + plages calmes) : au-delà, on n'attend plus. */
+const MAX_SEARCH_MINUTES = 8 * 24 * 60;
+
+/** Fin de la période de tranquillité en cours (à la minute près), ou null si l'instant n'est pas en période calme. */
 export function quietUntil(now: Date, p: QuietPrefs) {
   if (!isQuiet(now, p)) return null;
-  const step = 15 * 60_000;
-  let t = new Date(Math.ceil(now.getTime() / step) * step);
-  for (let i = 0; i < 4 * 24 * 4 && isQuiet(t, p); i++) t = new Date(t.getTime() + step);
+  let t = new Date(Math.ceil(now.getTime() / MINUTE) * MINUTE);
+  for (let i = 0; i < MAX_SEARCH_MINUTES && isQuiet(t, p); i++) t = new Date(t.getTime() + MINUTE);
   return t;
 }
 

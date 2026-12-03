@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   const form = await req.formData();
   const channelId = String(form.get("channelId") ?? "");
   const asMessage = form.get("asMessage") === "1";
-  const body = String(form.get("body") ?? "").trim().slice(0, 4000);
+  const body = String(form.get("body") ?? "").trim();
   const parentId = String(form.get("parentId") ?? "") || null;
   const subject = parentId ? null : String(form.get("subject") ?? "").trim().slice(0, 200) || null;
   const files = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
@@ -28,6 +28,7 @@ export async function POST(req: Request) {
   const member = await db.membership.findUnique({ where: { userId_teamId: { userId, teamId: channel.teamId } } });
   if (!member) return NextResponse.json({ error: "Rejoignez l’équipe pour partager des fichiers." }, { status: 403 });
   if (files.length === 0 && !body) return NextResponse.json({ error: "Rien à envoyer." }, { status: 400 });
+  if (body.length > 4000) return NextResponse.json({ error: "4 000 caractères maximum." }, { status: 400 });
   if (files.length > 10) return NextResponse.json({ error: "10 fichiers maximum à la fois." }, { status: 400 });
 
   const maxBytes = Number(process.env.MAX_UPLOAD_MB ?? 25) * 1024 * 1024;

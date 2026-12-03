@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { GIPHY_URL_RE } from "@/lib/emojis";
+import { isGiphyUrl } from "@/lib/emojis";
 import { fileKind, formatBytes, initials, type FileKind } from "@/lib/utils";
 
 export function Avatar({ name, color, size = 32 }: { name: string; color: string; size?: number }) {
@@ -85,7 +85,7 @@ export function MessageBody({ text, names = [], className = "" }: { text: string
   return (
     <div className={`whitespace-pre-wrap break-words text-[14px] leading-relaxed ${className}`}>
       {parts.map((p, i) =>
-        i % 2 === 1 && GIPHY_URL_RE.test(p) ? (
+        i % 2 === 1 && isGiphyUrl(p) ? (
           // eslint-disable-next-line @next/next/no-img-element -- GIF animé servi par le CDN GIPHY
           <img key={i} src={p} alt="GIF" loading="lazy" referrerPolicy="no-referrer" className="my-1 block max-h-60 max-w-full rounded-md sm:max-w-xs" />
         ) : i % 2 === 1 ? (

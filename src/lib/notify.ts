@@ -32,12 +32,19 @@ function schedule(work: () => Promise<QueuedMail[]>) {
 
 /** Personnes mentionnées : le texte contient « @Prénom Nom » d'un membre de l'équipe. */
 export function findMentions<T extends { name: string }>(body: string, members: T[]) {
-  return members.filter((m) => {
-    const i = body.indexOf("@" + m.name);
-    if (i < 0) return false;
-    const next = body[i + 1 + m.name.length];
-    return next === undefined || !/[\p{L}\p{N}]/u.test(next);
-  });
+  // Noms les plus longs d'abord : « @Marc Dupont » ne doit pas aussi mentionner « Marc ».
+  const taken: boolean[] = new Array(body.length).fill(false);
+  const found = new Set<T>();
+  for (const m of [...members].sort((a, b) => b.name.length - a.name.length)) {
+    const token = "@" + m.name;
+    for (let i = body.indexOf(token); i >= 0; i = body.indexOf(token, i + 1)) {
+      const end = i + token.length;
+      if (taken[i] || /[\p{L}\p{N}]/u.test(body[end] ?? "")) continue; // déjà pris, ou « @Marcel » pour « Marc »
+      taken.fill(true, i, end);
+      found.add(m);
+    }
+  }
+  return members.filter((m) => found.has(m));
 }
 
 /** Nouvelle publication ou réponse dans un canal : mentions et réponses à « mes » conversations. */
@@ -106,13 +113,17 @@ export function notifyChatMessage(conversationId: string, authorId: string, body
     const author = conv.members.find((m) => m.userId === authorId)?.user;
     if (!author) return [];
     const since = new Date(Date.now() - CHAT_THROTTLE_MS);
+    const recentlyMailed = new Set(
+      (
+        await db.emailOutbox.findMany({
+          where: { kind: "chat", dedupeKey: conversationId, createdAt: { gt: since } },
+          select: { userId: true },
+        })
+      ).map((r) => r.userId),
+    );
     const out: QueuedMail[] = [];
     for (const { user: u } of conv.members) {
-      if (u.id === authorId || !u.active || !u.emailOnChat) continue;
-      const recent = await db.emailOutbox.count({
-        where: { userId: u.id, kind: "chat", dedupeKey: conversationId, createdAt: { gt: since } },
-      });
-      if (recent > 0) continue;
+      if (u.id === authorId || !u.active || !u.emailOnChat || recentlyMailed.has(u.id)) continue;
       const label = conv.isGroup ? (conv.title ?? "une conversation de groupe") : null;
       out.push(
         mail(u, "chat", label ? `Nouveau message dans ${label}` : `Nouveau message de ${author.name}`, {

@@ -190,6 +190,9 @@ export function GifButton({ onPick }: { onPick: (gif: Gif) => void }) {
   );
 }
 
+/** Texte du message envoyé : le GIF est un lien GIPHY sur sa propre ligne, affiché en image dans le message. */
+export const withGif = (body: string, gif: Gif | null) => [body.trim(), gif?.url].filter(Boolean).join("\n");
+
 /** Aperçu du GIF choisi, avant envoi. */
 export function GifPreview({ gif, onRemove }: { gif: Gif; onRemove: () => void }) {
   return (

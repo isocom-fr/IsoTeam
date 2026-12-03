@@ -16,7 +16,7 @@ import {
 import { initials } from "@/lib/utils";
 import { IconEdit, IconSend, IconTrash, IconX } from "@/components/icons";
 import { MentionTextarea, type Member } from "@/components/client/composer";
-import { EmojiButton, GifButton, GifPreview, insertAtCaret, type Gif } from "@/components/client/expression-picker";
+import { EmojiButton, GifButton, GifPreview, insertAtCaret, withGif, type Gif } from "@/components/client/expression-picker";
 
 /** Sur mobile : liste OU conversation ouverte. Sur ordinateur : les deux côte à côte. */
 export function ConversationShell({ panel, children }: { panel: React.ReactNode; children: React.ReactNode }) {
@@ -49,7 +49,7 @@ export function ChatComposer({ conversationId, members, placeholder }: { convers
   function send() {
     if (!canSend) return;
     const before = { body, gif };
-    const text = [body.trim(), gif?.url].filter(Boolean).join("\n");
+    const text = withGif(body, gif);
     setError(null);
     setBody("");
     setGif(null);
