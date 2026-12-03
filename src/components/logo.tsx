@@ -13,7 +13,7 @@ export function Logo({ light = false }: { light?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2">
       <LogoMark size={30} />
-      <span className={`font-display text-xl font-bold ${light ? "text-white" : "text-ink"}`}>Kinfold</span>
+      <span className={`font-display text-xl font-bold ${light ? "text-white" : "text-ink"}`}>IsoTeams</span>
     </span>
   );
 }

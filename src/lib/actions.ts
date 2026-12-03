@@ -153,7 +153,7 @@ export async function addMember(teamId: string, _: FormState, formData: FormData
   await requireOwner(teamId);
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const target = await db.user.findUnique({ where: { email } });
-  if (!target) return { error: "No one with that email has a Kinfold account yet." };
+  if (!target) return { error: "No one with that email has a IsoTeams account yet." };
   const exists = await db.membership.findUnique({ where: { userId_teamId: { userId: target.id, teamId } } });
   if (exists) return { error: `${target.name} is already in this team.` };
   await db.membership.create({ data: { userId: target.id, teamId } });

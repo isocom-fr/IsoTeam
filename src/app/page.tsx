@@ -6,7 +6,7 @@ import { Logo, LogoMark } from "@/components/logo";
 async function HeaderCta() {
   const session = await auth();
   return session?.user ? (
-    <Link href="/teams" className="btn btn-primary">Open Kinfold</Link>
+    <Link href="/teams" className="btn btn-primary">Open IsoTeams</Link>
   ) : (
     <div className="flex items-center gap-2">
       <Link href="/login" className="btn btn-ghost">Sign in</Link>
@@ -41,7 +41,7 @@ export default function Landing() {
               Bring your people<br className="hidden sm:block" /> and their work together.
             </h1>
             <p className="mt-5 max-w-xl text-lg text-muted">
-              Kinfold gives every team a shared home: channels for each topic, threaded conversations, and one library for the files you pass around.
+              IsoTeams gives every team a shared home: channels for each topic, threaded conversations, and one library for the files you pass around.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/signup" className="btn btn-primary px-5 py-2.5 text-base">Create your team</Link>
@@ -95,7 +95,7 @@ export default function Landing() {
           ))}
         </section>
       </main>
-      <footer className="border-t border-line py-6 text-center text-xs text-muted">Kinfold · a place for your people</footer>
+      <footer className="border-t border-line py-6 text-center text-xs text-muted">IsoTeams · a place for your people</footer>
     </div>
   );
 }

@@ -83,7 +83,7 @@ async function TeamsContent() {
       {discover.length > 0 && (
         <section className="mt-12">
           <h2 className="font-display text-xl font-bold text-ink">Discover public teams</h2>
-          <p className="mb-4 text-sm text-muted">Anyone in Kinfold can join these.</p>
+          <p className="mb-4 text-sm text-muted">Anyone in IsoTeams can join these.</p>
           <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
             {discover.map((t) => (
               <li key={t.id} className="flex items-center gap-3 p-4">

@@ -34,7 +34,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <div className="flex h-dvh overflow-hidden">
       <aside className="hidden w-[72px] shrink-0 flex-col items-center justify-between bg-ink py-3 md:flex">
         <div className="flex flex-col items-center gap-4">
-          <Link href="/teams" aria-label="Kinfold home"><LogoMark size={34} /></Link>
+          <Link href="/teams" aria-label="IsoTeams home"><LogoMark size={34} /></Link>
           <Suspense fallback={<div className="h-28 w-14" />}>
             <RailNav />
           </Suspense>
@@ -47,7 +47,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <header className="flex h-12 shrink-0 items-center justify-between border-b border-line bg-ink px-3 md:hidden">
           <Link href="/teams" className="flex items-center gap-2">
             <LogoMark size={26} />
-            <span className="font-display text-lg font-bold text-white">Kinfold</span>
+            <span className="font-display text-lg font-bold text-white">IsoTeams</span>
           </Link>
           <Suspense fallback={<span className="h-8 w-8 rounded-full bg-white/10" />}>
             <UserMenu placement="top" />

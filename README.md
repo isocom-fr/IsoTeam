@@ -1,4 +1,4 @@
-# Kinfold
+# IsoTeams
 
 Team workspace with teams, channels, threaded posts and file libraries. See [PLAN.md](PLAN.md) for the data model, screens and scope.
 
@@ -13,8 +13,8 @@ npm run setup                   # applies migrations + seeds demo data
 npm run dev
 ```
 
-Open http://localhost:3000 and use **Try the demo workspace**, or sign in with `maya@kinfold.dev` / `kinfold-demo`.
-Every seeded user (`amara@`, `lucas@`, `priya@`, `tom@`, `sofia@`, `kenji@`, `elena@`, `noah@`, `chloe@` …`@kinfold.dev`) shares that password.
+Open http://localhost:3000 and use **Try the demo workspace**, or sign in with `maya@isoteams.dev` / `isoteams-demo`.
+Every seeded user (`amara@`, `lucas@`, `priya@`, `tom@`, `sofia@`, `kenji@`, `elena@`, `noah@`, `chloe@` …`@isoteams.dev`) shares that password.
 
 `npm run db:seed` resets the database to the demo data (it deletes everything first).
 
@@ -35,7 +35,7 @@ Every seeded user (`amara@`, `lucas@`, `priya@`, `tom@`, `sofia@`, `kenji@`, `el
 Local disk storage does not survive on serverless hosts, so production needs `STORAGE_DRIVER=supabase` (or another adapter implementing `StorageProvider`).
 
 **Vercel + Supabase**
-1. Create a Supabase project. Copy the Postgres connection string (use the pooled one for `DATABASE_URL`) and create a **private** Storage bucket `kinfold-files`.
+1. Create a Supabase project. Copy the Postgres connection string (use the pooled one for `DATABASE_URL`) and create a **private** Storage bucket `isoteams-files`.
 2. Import the repo in Vercel and set `DATABASE_URL`, `AUTH_SECRET`, `STORAGE_DRIVER=supabase`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET`.
 3. Run migrations once from your machine: `DATABASE_URL=... npx prisma migrate deploy` (optionally `npm run db:seed`).
 4. Note: Vercel limits request bodies to about 4.5 MB on serverless functions, so large uploads need direct-to-bucket signed uploads (not built in v1).

@@ -6,8 +6,8 @@ const body = Manrope({ subsets: ["latin"], variable: "--font-body" });
 const head = Fraunces({ subsets: ["latin"], variable: "--font-head", weight: ["600", "700"] });
 
 export const metadata: Metadata = {
-  title: { default: "Kinfold", template: "%s · Kinfold" },
-  description: "Kinfold keeps every team's conversations and files under one roof.",
+  title: { default: "IsoTeams", template: "%s · IsoTeams" },
+  description: "IsoTeams keeps every team's conversations and files under one roof.",
 };
 
 export const viewport: Viewport = { themeColor: "#12302e" };

@@ -13,18 +13,18 @@ async function LoginForm({ searchParams }: { searchParams: PageProps<"/login">["
     <>
       {demo && (
         <p className="mb-4 rounded-lg bg-brand-soft px-3 py-2 text-sm text-brand">
-          Demo account filled in. Password: <code className="font-semibold">kinfold-demo</code>
+          Demo account filled in. Password: <code className="font-semibold">isoteams-demo</code>
         </p>
       )}
       <ActionForm action={login} className="space-y-4">
         <input type="hidden" name="next" value={next} />
         <div>
           <label className="label" htmlFor="email">Email</label>
-          <input className="input" id="email" name="email" type="email" autoComplete="email" required defaultValue={demo ? "maya@kinfold.dev" : ""} />
+          <input className="input" id="email" name="email" type="email" autoComplete="email" required defaultValue={demo ? "maya@isoteams.dev" : ""} />
         </div>
         <div>
           <label className="label" htmlFor="password">Password</label>
-          <input className="input" id="password" name="password" type="password" autoComplete="current-password" required defaultValue={demo ? "kinfold-demo" : ""} />
+          <input className="input" id="password" name="password" type="password" autoComplete="current-password" required defaultValue={demo ? "isoteams-demo" : ""} />
         </div>
         <SubmitButton className="btn btn-primary w-full" pendingText="Signing in…">Sign in</SubmitButton>
       </ActionForm>

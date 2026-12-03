@@ -13,7 +13,7 @@ export function TeamFields({ defaults }: { defaults?: { name?: string; descripti
         <legend className="label">Who can join</legend>
         <div className="grid gap-2 sm:grid-cols-2">
           {[
-            ["PUBLIC", "Public", "Anyone in Kinfold can find and join."],
+            ["PUBLIC", "Public", "Anyone in IsoTeams can find and join."],
             ["PRIVATE", "Private", "Only people an owner adds."],
           ].map(([v, t, d]) => (
             <label key={v} className="flex cursor-pointer gap-3 rounded-lg border border-line p-3 has-[:checked]:border-brand has-[:checked]:bg-brand-soft/50">

@@ -13,7 +13,7 @@ export function getStorage(): StorageProvider {
     if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
       throw new Error("STORAGE_DRIVER=supabase needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY");
     }
-    instance = new SupabaseStorage(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_BUCKET ?? "kinfold-files");
+    instance = new SupabaseStorage(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_BUCKET ?? "isoteams-files");
   } else {
     const dir = process.env.LOCAL_STORAGE_DIR ?? path.join(process.cwd(), ".data", "uploads");
     instance = new LocalDiskStorage(dir);

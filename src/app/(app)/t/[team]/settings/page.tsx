@@ -41,7 +41,7 @@ async function Settings({ params }: { params: Promise<{ team: string }> }) {
           <ActionForm action={addMember.bind(null, team.id)} className="mt-3" resetOnOk>
             <div className="flex flex-col gap-2 sm:flex-row">
               <label className="sr-only" htmlFor="email">Email of the person to add</label>
-              <input className="input" id="email" name="email" type="email" required placeholder="Add someone by their Kinfold email" />
+              <input className="input" id="email" name="email" type="email" required placeholder="Add someone by their IsoTeams email" />
               <SubmitButton pendingText="Adding…">Add member</SubmitButton>
             </div>
           </ActionForm>

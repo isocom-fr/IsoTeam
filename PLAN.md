@@ -1,8 +1,9 @@
-# Kinfold: plan for version one
+# IsoTeams: plan for version one
 
-Kinfold is a team workspace: people belong to teams, teams have channels, channels hold threaded
-conversations and a file library. Original name, logo (a roof over two people), palette
+IsoTeams is a team workspace: people belong to teams, teams have channels, channels hold threaded
+conversations and a file library. Name chosen by the client; original logo (a roof over two people), palette
 (deep teal `#0E5E5A`, ink `#12302E`, ember `#E0703A`, warm paper `#F7F4EE`) and copy.
+Note: "Teams" is also the name of a Microsoft product; check trademark clearance before commercial use.
 
 ## Stack
 - Next.js 16 (App Router, TypeScript, Tailwind v4, Cache Components on)

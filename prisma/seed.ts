@@ -139,7 +139,7 @@ A config default changed between minor versions of the storage client. Our confi
     name: "messages.openapi.json",
     mime: "application/json",
     data: () =>
-      Buffer.from(JSON.stringify({ openapi: "3.1.0", info: { title: "Kinfold Messages API", version: "2.0.0-beta" }, paths: { "/channels/{id}/messages": { get: { parameters: [{ name: "cursor", in: "query" }], responses: { "200": { description: "A page of messages" } } } } } }, null, 2)),
+      Buffer.from(JSON.stringify({ openapi: "3.1.0", info: { title: "IsoTeams Messages API", version: "2.0.0-beta" }, paths: { "/channels/{id}/messages": { get: { parameters: [{ name: "cursor", in: "query" }], responses: { "200": { description: "A page of messages" } } } } } }, null, 2)),
   },
   signupsCsv: {
     name: "weekly-signups.csv",
@@ -372,10 +372,10 @@ async function main() {
   await db.team.deleteMany();
   await db.user.deleteMany();
 
-  const passwordHash = await bcrypt.hash("kinfold-demo", 10);
+  const passwordHash = await bcrypt.hash("isoteams-demo", 10);
   const users: Record<string, string> = {};
   for (const [key, name, title, color] of USERS) {
-    const u = await db.user.create({ data: { name, email: `${key}@kinfold.dev`, title, avatarColor: color, passwordHash, createdAt: ago(40 * D) } });
+    const u = await db.user.create({ data: { name, email: `${key}@isoteams.dev`, title, avatarColor: color, passwordHash, createdAt: ago(40 * D) } });
     users[key] = u.id;
   }
 
@@ -413,7 +413,7 @@ async function main() {
 
   const counts = await Promise.all([db.user.count(), db.team.count(), db.channel.count(), db.message.count(), db.file.count()]);
   console.log(`Done: ${counts[0]} users, ${counts[1]} teams, ${counts[2]} channels, ${counts[3]} messages, ${counts[4]} files.`);
-  console.log("Sign in with maya@kinfold.dev / kinfold-demo (any *@kinfold.dev user works).");
+  console.log("Sign in with maya@isoteams.dev / isoteams-demo (any *@isoteams.dev user works).");
 }
 
 main()
