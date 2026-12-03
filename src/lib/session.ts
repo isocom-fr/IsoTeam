@@ -1,0 +1,42 @@
+import "server-only";
+import { redirect, notFound } from "next/navigation";
+import { auth } from "@/auth";
+import { db } from "@/lib/db";
+
+export async function requireUser() {
+  const session = await auth();
+  const id = session?.user?.id;
+  if (!id) redirect("/login");
+  const user = await db.user.findUnique({ where: { id } });
+  if (!user) redirect("/login");
+  return user;
+}
+
+/** Loads a team by slug and the viewer's membership. 404 if private and not a member. */
+export async function getTeamForUser(slug: string, userId: string) {
+  const team = await db.team.findUnique({
+    where: { slug },
+    include: {
+      channels: { orderBy: [{ isDefault: "desc" }, { name: "asc" }] },
+      memberships: { where: { userId } },
+      _count: { select: { memberships: true } },
+    },
+  });
+  if (!team) notFound();
+  const membership = team.memberships[0] ?? null;
+  if (!membership && team.visibility === "PRIVATE") notFound();
+  return { team, membership };
+}
+
+export async function requireMember(teamId: string, userId: string) {
+  const m = await db.membership.findUnique({ where: { userId_teamId: { userId, teamId } } });
+  if (!m) throw new Error("You are not a member of this team.");
+  return m;
+}
+
+export async function getChannelForUser(teamSlug: string, channelSlug: string, userId: string) {
+  const { team, membership } = await getTeamForUser(teamSlug, userId);
+  const channel = team.channels.find((c) => c.slug === decodeURIComponent(channelSlug));
+  if (!channel) notFound();
+  return { team, channel, membership };
+}

@@ -1,36 +1,49 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Kinfold
 
-## Getting Started
+Team workspace with teams, channels, threaded posts and file libraries. See [PLAN.md](PLAN.md) for the data model, screens and scope.
 
-First, run the development server:
+## Run it locally
+
+Requires Node 20+ and Postgres 14+.
 
 ```bash
+cp .env.example .env            # then set DATABASE_URL and AUTH_SECRET
+npm install
+npm run setup                   # applies migrations + seeds demo data
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000 and use **Try the demo workspace**, or sign in with `maya@kinfold.dev` / `kinfold-demo`.
+Every seeded user (`amara@`, `lucas@`, `priya@`, `tom@`, `sofia@`, `kenji@`, `elena@`, `noah@`, `chloe@` …`@kinfold.dev`) shares that password.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`npm run db:seed` resets the database to the demo data (it deletes everything first).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Environment variables
 
-## Learn More
+| Name | Required | Purpose |
+|---|---|---|
+| `DATABASE_URL` | yes | Postgres connection string |
+| `AUTH_SECRET` | yes | Signs session tokens (`openssl rand -base64 32`) |
+| `AUTH_TRUST_HOST` | self-hosting | Set to `true` behind a reverse proxy |
+| `STORAGE_DRIVER` | no | `local` (default) or `supabase` |
+| `LOCAL_STORAGE_DIR` | no | Defaults to `./.data/uploads` |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET` | with `supabase` | Private bucket for uploads |
+| `MAX_UPLOAD_MB` | no | Per-file limit, default 25 |
 
-To learn more about Next.js, take a look at the following resources:
+## Deploy
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Local disk storage does not survive on serverless hosts, so production needs `STORAGE_DRIVER=supabase` (or another adapter implementing `StorageProvider`).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+**Vercel + Supabase**
+1. Create a Supabase project. Copy the Postgres connection string (use the pooled one for `DATABASE_URL`) and create a **private** Storage bucket `kinfold-files`.
+2. Import the repo in Vercel and set `DATABASE_URL`, `AUTH_SECRET`, `STORAGE_DRIVER=supabase`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET`.
+3. Run migrations once from your machine: `DATABASE_URL=... npx prisma migrate deploy` (optionally `npm run db:seed`).
+4. Note: Vercel limits request bodies to about 4.5 MB on serverless functions, so large uploads need direct-to-bucket signed uploads (not built in v1).
 
-## Deploy on Vercel
+**Any Node host / VM / Docker**: `npm ci && npx prisma migrate deploy && npm run build && npm start`, with `AUTH_TRUST_HOST=true`. Local storage works if `LOCAL_STORAGE_DIR` is on a persistent volume.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Project layout
+- `src/app` routes (`(auth)`, `(app)`), `src/app/api` upload/download/auth handlers
+- `src/lib/actions.ts` server actions (all permission checks), `src/lib/session.ts` auth helpers
+- `src/lib/storage` storage interface + local and Supabase adapters
+- `prisma/` schema, migrations, seed (generates real PNG/SVG/PDF/CSV/Markdown files)

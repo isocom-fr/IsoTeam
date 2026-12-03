@@ -1,0 +1,70 @@
+import { randomUUID } from "node:crypto";
+import { NextResponse } from "next/server";
+import { auth } from "@/auth";
+import { db } from "@/lib/db";
+import { getStorage } from "@/lib/storage";
+import { slugify } from "@/lib/utils";
+
+/**
+ * Multipart upload. Fields: channelId, files[] (1..10), optional body + parentId.
+ * With `asMessage=1` the files are posted to the channel as a message.
+ */
+export async function POST(req: Request) {
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+
+  const form = await req.formData();
+  const channelId = String(form.get("channelId") ?? "");
+  const asMessage = form.get("asMessage") === "1";
+  const body = String(form.get("body") ?? "").trim().slice(0, 4000);
+  const parentId = String(form.get("parentId") ?? "") || null;
+  const files = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+
+  const channel = await db.channel.findUnique({ where: { id: channelId } });
+  if (!channel) return NextResponse.json({ error: "Channel not found." }, { status: 404 });
+  const member = await db.membership.findUnique({ where: { userId_teamId: { userId, teamId: channel.teamId } } });
+  if (!member) return NextResponse.json({ error: "Join the team to share files." }, { status: 403 });
+  if (files.length === 0 && !body) return NextResponse.json({ error: "Nothing to upload." }, { status: 400 });
+  if (files.length > 10) return NextResponse.json({ error: "Up to 10 files at a time." }, { status: 400 });
+
+  const maxBytes = Number(process.env.MAX_UPLOAD_MB ?? 25) * 1024 * 1024;
+  const tooBig = files.find((f) => f.size > maxBytes);
+  if (tooBig) return NextResponse.json({ error: `${tooBig.name} is over ${process.env.MAX_UPLOAD_MB ?? 25} MB.` }, { status: 413 });
+
+  const storage = getStorage();
+  const stored: { key: string; file: File }[] = [];
+  try {
+    for (const file of files) {
+      const ext = file.name.includes(".") ? "." + slugify(file.name.split(".").pop() ?? "") : "";
+      const key = `${channel.teamId}/${channel.id}/${randomUUID()}${ext}`;
+      await storage.put(key, Buffer.from(await file.arrayBuffer()), file.type || "application/octet-stream");
+      stored.push({ key, file });
+    }
+  } catch (err) {
+    await Promise.all(stored.map((s) => storage.delete(s.key).catch(() => {})));
+    console.error(err);
+    return NextResponse.json({ error: "Upload failed. Try again." }, { status: 500 });
+  }
+
+  const result = await db.$transaction(async (tx) => {
+    const message = asMessage || body
+      ? await tx.message.create({ data: { channelId, authorId: userId, body, parentId } })
+      : null;
+    await tx.file.createMany({
+      data: stored.map(({ key, file }) => ({
+        teamId: channel.teamId,
+        channelId,
+        uploaderId: userId,
+        messageId: message?.id ?? null,
+        name: file.name.slice(0, 200),
+        mimeType: file.type || "application/octet-stream",
+        size: file.size,
+        storageKey: key,
+      })),
+    });
+    return { messageId: message?.id ?? null, count: stored.length };
+  });
+
+  return NextResponse.json(result);
+}

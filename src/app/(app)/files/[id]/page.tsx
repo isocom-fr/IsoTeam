@@ -1,0 +1,112 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { db } from "@/lib/db";
+import { deleteFile } from "@/lib/actions";
+import { requireUser } from "@/lib/session";
+import { getStorage } from "@/lib/storage";
+import { fileKind, formatBytes } from "@/lib/utils";
+import { Avatar, FileIcon, PageSkeleton } from "@/components/ui";
+import { IconBack, IconDownload, IconExternal } from "@/components/icons";
+import { ConfirmAction } from "@/components/client/forms";
+import { LocalTime } from "@/components/client/misc";
+
+const TEXT_PREVIEW_LIMIT = 200_000;
+
+function CsvPreview({ text }: { text: string }) {
+  const rows = text.trim().split(/\r?\n/).slice(0, 101).map((r) => r.split(","));
+  const [head, ...body] = rows;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <thead className="bg-paper text-xs uppercase text-muted">
+          <tr>{head.map((h, i) => <th key={i} className="whitespace-nowrap px-3 py-2 font-semibold">{h}</th>)}</tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {body.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className="whitespace-nowrap px-3 py-1.5">{c}</td>)}</tr>)}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+async function Preview({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const user = await requireUser();
+  const file = await db.file.findUnique({ where: { id }, include: { uploader: true, team: true, channel: true, message: true } });
+  if (!file) notFound();
+  const membership = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: file.teamId } } });
+  if (!membership && file.team.visibility !== "PUBLIC") notFound();
+
+  const kind = fileKind(file.mimeType, file.name);
+  const ext = file.name.split(".").pop()?.toLowerCase();
+  const isTextual = file.mimeType.startsWith("text/") || ["md", "txt", "json", "csv", "log"].includes(ext ?? "");
+  let text: string | null = null;
+  if (isTextual && file.size <= TEXT_PREVIEW_LIMIT) {
+    text = (await getStorage().get(file.storageKey))?.toString("utf8") ?? null;
+  }
+  const canDelete = file.uploaderId === user.id || membership?.role === "OWNER";
+  const src = `/api/files/${file.id}`;
+
+  return (
+    <div className="mx-auto w-full max-w-5xl p-4 sm:p-8">
+      <Link href={`/t/${file.team.slug}/${file.channel.slug}/files`} className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-text">
+        <IconBack width={16} height={16} /> {file.team.name} › #{file.channel.name}
+      </Link>
+      <div className="mb-5 flex flex-wrap items-start gap-3">
+        <FileIcon mime={file.mimeType} name={file.name} size={44} />
+        <div className="min-w-0 flex-1">
+          <h1 className="break-words font-display text-2xl font-bold text-ink">{file.name}</h1>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+            <Avatar name={file.uploader.name} color={file.uploader.avatarColor} size={20} />
+            {file.uploader.name} · <LocalTime iso={file.createdAt.toISOString()} mode="datetime" /> · {formatBytes(file.size)}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <a href={src} target="_blank" rel="noreferrer" className="btn btn-outline"><IconExternal width={16} height={16} /> Open</a>
+          <a href={`${src}?download=1`} className="btn btn-primary"><IconDownload width={16} height={16} /> Download</a>
+        </div>
+      </div>
+
+      {file.message?.body && (
+        <blockquote className="mb-5 rounded-lg border-l-4 border-brand/60 bg-white px-4 py-3 text-sm">
+          <span className="text-muted">Posted with: </span>{file.message.body}
+        </blockquote>
+      )}
+
+      <div className="card overflow-hidden">
+        {kind === "image" ? (
+          <div className="flex justify-center bg-[repeating-conic-gradient(#f3f0ea_0%_25%,#fff_0%_50%)] bg-[length:20px_20px] p-4">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={src} alt={file.name} className="max-h-[70vh] max-w-full rounded-md shadow" />
+          </div>
+        ) : kind === "pdf" ? (
+          <iframe src={src} title={file.name} className="h-[75vh] w-full" />
+        ) : text !== null ? (
+          ext === "csv" ? <CsvPreview text={text} /> : <pre className="max-h-[70vh] overflow-auto whitespace-pre-wrap break-words p-5 text-sm leading-relaxed">{text}</pre>
+        ) : (
+          <div className="flex flex-col items-center gap-3 p-12 text-center">
+            <FileIcon mime={file.mimeType} name={file.name} size={64} />
+            <p className="text-sm text-muted">No preview for this file type. Download it to open it on your device.</p>
+          </div>
+        )}
+      </div>
+
+      {canDelete && (
+        <div className="mt-6 flex justify-end">
+          <ConfirmAction action={async () => { "use server"; await deleteFile(file.id); const { redirect } = await import("next/navigation"); redirect(`/t/${file.team.slug}/${file.channel.slug}/files`); }} confirmText={`Delete "${file.name}"?`}>
+            Delete file
+          </ConfirmAction>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function Page({ params }: PageProps<"/files/[id]">) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <Preview params={params} />
+    </Suspense>
+  );
+}

@@ -1,0 +1,113 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TeamVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum TeamRole {
+  OWNER
+  MEMBER
+}
+
+model User {
+  id           String       @id @default(cuid())
+  name         String
+  email        String       @unique
+  passwordHash String
+  title        String?
+  avatarColor  String       @default("#0E5E5A")
+  createdAt    DateTime     @default(now())
+  memberships  Membership[]
+  messages     Message[]
+  files        File[]
+  teamsCreated Team[]       @relation("TeamCreator")
+}
+
+model Team {
+  id          String         @id @default(cuid())
+  name        String
+  slug        String         @unique
+  description String?
+  color       String         @default("#0E5E5A")
+  visibility  TeamVisibility @default(PUBLIC)
+  createdAt   DateTime       @default(now())
+  createdById String
+  createdBy   User           @relation("TeamCreator", fields: [createdById], references: [id])
+  memberships Membership[]
+  channels    Channel[]
+  files       File[]
+}
+
+model Membership {
+  id       String   @id @default(cuid())
+  userId   String
+  teamId   String
+  role     TeamRole @default(MEMBER)
+  joinedAt DateTime @default(now())
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team     Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, teamId])
+  @@index([teamId])
+}
+
+model Channel {
+  id          String    @id @default(cuid())
+  teamId      String
+  name        String
+  slug        String
+  description String?
+  isDefault   Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  team        Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  messages    Message[]
+  files       File[]
+
+  @@unique([teamId, slug])
+}
+
+model Message {
+  id        String    @id @default(cuid())
+  channelId String
+  authorId  String
+  body      String
+  parentId  String?
+  createdAt DateTime  @default(now())
+  editedAt  DateTime?
+  channel   Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent    Message?  @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   Message[] @relation("Replies")
+  files     File[]
+
+  @@index([channelId, createdAt])
+  @@index([parentId])
+}
+
+model File {
+  id         String   @id @default(cuid())
+  teamId     String
+  channelId  String
+  uploaderId String
+  messageId  String?
+  name       String
+  mimeType   String
+  size       Int
+  storageKey String   @unique
+  createdAt  DateTime @default(now())
+  team       Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  channel    Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  uploader   User     @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+  message    Message? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@index([teamId, createdAt])
+  @@index([channelId, createdAt])
+}

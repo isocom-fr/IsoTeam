@@ -1,26 +1,64 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-ink: #12302e;
+  --color-ink-2: #1b4240;
+  --color-brand: #0e5e5a;
+  --color-brand-600: #0b4c49;
+  --color-brand-soft: #e2efec;
+  --color-ember: #e0703a;
+  --color-ember-soft: #fbe9df;
+  --color-paper: #f7f4ee;
+  --color-card: #ffffff;
+  --color-line: #e7e1d6;
+  --color-muted: #6b6a63;
+  --color-text: #1d1f1e;
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-head), var(--font-body), ui-sans-serif, system-ui, sans-serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  height: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-paper);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+.btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+.btn-primary {
+  @apply bg-brand text-white hover:bg-brand-600;
+}
+.btn-ghost {
+  @apply text-text hover:bg-black/5;
+}
+.btn-outline {
+  @apply border border-line bg-white text-text hover:bg-paper;
+}
+.btn-danger {
+  @apply border border-red-200 bg-white text-red-700 hover:bg-red-50;
+}
+.input {
+  @apply w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-2 focus:ring-brand/20;
+}
+.label {
+  @apply mb-1 block text-sm font-medium;
+}
+.card {
+  @apply rounded-xl border border-line bg-card;
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
 }

@@ -1,0 +1,24 @@
+import path from "node:path";
+import { LocalDiskStorage } from "./local";
+import { SupabaseStorage } from "./supabase";
+import type { StorageProvider } from "./types";
+
+let instance: StorageProvider | null = null;
+
+export function getStorage(): StorageProvider {
+  if (instance) return instance;
+  const driver = process.env.STORAGE_DRIVER ?? "local";
+  if (driver === "supabase") {
+    const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_BUCKET } = process.env;
+    if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+      throw new Error("STORAGE_DRIVER=supabase needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY");
+    }
+    instance = new SupabaseStorage(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_BUCKET ?? "kinfold-files");
+  } else {
+    const dir = process.env.LOCAL_STORAGE_DIR ?? path.join(process.cwd(), ".data", "uploads");
+    instance = new LocalDiskStorage(dir);
+  }
+  return instance;
+}
+
+export type { StorageProvider };
