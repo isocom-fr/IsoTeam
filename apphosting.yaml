@@ -37,6 +37,9 @@ env:
   #   value: https://URL-APP-HOSTING
   # - variable: CRON_SECRET
   #   secret: isoteams-cron-secret
+  # GIF dans les messages : décommenter après avoir créé le secret isoteams-giphy-key.
+  # - variable: GIPHY_API_KEY
+  #   secret: isoteams-giphy-key
   # SSO Google Workspace : décommenter ces 6 lignes APRÈS avoir créé les secrets
   # isoteams-google-client-id et isoteams-google-client-secret (sinon le build échoue).
   # - variable: GOOGLE_WORKSPACE_DOMAIN

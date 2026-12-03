@@ -15,6 +15,7 @@ Espace de travail d'équipe aux couleurs Isocom : équipes, canaux, publications
 | ![Connexion Google](docs/apercu/13-connexion-google.png) | ![Notifications par e-mail](docs/apercu/14-notifications-email.png) |
 | ![E-mail de mention](docs/apercu/15-email-mention.png) | ![Fusion de canaux](docs/apercu/16-fusion-canal.png) |
 | ![Canal fusionné](docs/apercu/17-canal-fusionne.png) | ![Récapitulatif](docs/apercu/18-email-recapitulatif.png) |
+| ![Émojis](docs/apercu/19-emojis.png) | ![GIF](docs/apercu/20-gif.png) |
 
 ![Mobile](docs/apercu/7-mobile.png)
 ![Mobile conversations et administration](docs/apercu/10-mobile-conversation-admin.png)
@@ -53,6 +54,8 @@ Pour développer avec des données d'exemple fictives (efface toute la base, ref
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | avec `smtp` | Serveur d'envoi ; port 465 = TLS direct, 587 = STARTTLS |
 | `APP_URL` | avec `smtp` | Adresse publique du site, utilisée dans les liens des e-mails |
 | `CRON_SECRET` | non | Protège `POST /api/cron/mail`, qui relance les e-mails en échec |
+| `GIPHY_API_KEY` | non | Active le bouton GIF dans les messages (clé créée sur developers.giphy.com). Sans clé, le bouton n'apparaît pas |
+| `GIPHY_RATING` | non | Classement des GIF autorisés, `g` (tout public) par défaut |
 | `ALLOW_SIGNUP` | non | `true` rouvre l'inscription publique. Par défaut fermée : les comptes sont créés dans Administration. Lu au build : rebuild après changement |
 
 ## Déployer
@@ -89,6 +92,15 @@ Chacun règle dans **Mon compte > Notifications par e-mail**, sur le modèle de 
 - « Période de tranquillité » (activée par défaut, 19 h à 7 h et tout le week-end, heure de Paris) : les e-mails sont mis en attente puis envoyés à la fin de la période, regroupés en un seul récapitulatif s'il y en a plusieurs.
 
 Fonctionnement : l'e-mail est d'abord enregistré dans la table `EmailOutbox`, puis envoyé juste après la réponse HTTP (`after()` de Next.js). En cas d'échec, il est retenté avec un délai croissant, 5 fois au maximum. Les récapitulatifs de fin de période de tranquillité et les e-mails restés en attente après un arrêt du serveur ne partent que si la file est relancée : appeler toutes les 10 minutes `POST /api/cron/mail` avec l'en-tête `Authorization: Bearer $CRON_SECRET` (Cloud Scheduler sur Firebase).
+
+## Émojis et GIF
+
+Dans les publications, les réponses et les conversations :
+- **Émojis** : sélecteur par catégories (Smileys, Gestes, Cœurs et symboles, Travail, Nourriture et fête, Nature et météo), recherche en français (« merci », « bravo », « colis »…), onglet « Récents » mémorisé sur l'appareil. Les émojis tapés directement au clavier fonctionnent aussi.
+- **GIF** : recherche GIPHY (tendances à l'ouverture), aperçu avant envoi, texte et GIF dans le même message. La recherche passe par le serveur (`/api/gifs`), la clé n'est jamais envoyée au navigateur. Seules les images du CDN GIPHY sont affichées en ligne ; tout autre lien d'image reste un simple lien.
+- Dans les aperçus, la recherche, l'activité et les e-mails, un GIF apparaît comme « [GIF] ».
+
+À savoir : les images GIF sont chargées directement depuis les serveurs de GIPHY par le navigateur de chacun (GIPHY voit donc l'adresse IP des personnes qui affichent un GIF). La clé GIPHY gratuite de départ est limitée en nombre de requêtes ; vérifier les conditions et la mention « Powered by GIPHY » exigée dans les conditions d'utilisation de GIPHY au moment de créer la clé.
 
 ## Fusion de canaux
 

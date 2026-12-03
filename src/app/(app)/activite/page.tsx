@@ -6,6 +6,7 @@ import { Avatar, EmptyState, PageSkeleton } from "@/components/ui";
 import { channelLabel } from "@/components/channel-header";
 import { ThreadView } from "@/components/thread-view";
 import { LocalTime } from "@/components/client/misc";
+import { plainText } from "@/lib/emojis";
 
 export const metadata = { title: "Activité" };
 
@@ -71,7 +72,7 @@ async function loadActivity(userId: string, userName: string): Promise<Item[]> {
       kind: "mention" as const,
       at: m.createdAt,
       who: m.author,
-      text: m.subject ? `${m.subject} · ${m.body}` : m.body,
+      text: m.subject ? `${m.subject} · ${plainText(m.body)}` : plainText(m.body),
       threadId: m.parentId ?? m.id,
       team: m.channel.team.name,
       channel: channelLabel(m.channel),

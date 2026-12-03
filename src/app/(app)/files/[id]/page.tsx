@@ -10,6 +10,7 @@ import { Avatar, FileIcon, PageSkeleton } from "@/components/ui";
 import { IconBack, IconDownload, IconExternal } from "@/components/icons";
 import { ConfirmAction } from "@/components/client/forms";
 import { LocalTime } from "@/components/client/misc";
+import { plainText } from "@/lib/emojis";
 
 const TEXT_PREVIEW_LIMIT = 200_000;
 
@@ -70,7 +71,7 @@ async function Preview({ params }: { params: Promise<{ id: string }> }) {
 
       {file.message?.body && (
         <blockquote className="mb-5 rounded-md border-l-4 border-coral bg-white px-4 py-3 text-sm">
-          <span className="text-muted">Publié avec : </span>{file.message.body}
+          <span className="text-muted">Publié avec : </span>{plainText(file.message.body)}
         </blockquote>
       )}
 

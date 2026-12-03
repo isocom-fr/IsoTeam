@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { postMessage } from "@/lib/actions";
 import { formatBytes, initials } from "@/lib/utils";
 import { IconPaperclip, IconSend, IconX } from "@/components/icons";
+import { EmojiButton, GifButton, GifPreview, insertAtCaret, type Gif } from "@/components/client/expression-picker";
 
 export type Member = { id: string; name: string; color: string };
 
@@ -18,6 +19,7 @@ export function MentionTextarea({
   rows,
   autoFocus,
   id,
+  textareaRef,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -27,8 +29,10 @@ export function MentionTextarea({
   rows: number;
   autoFocus?: boolean;
   id: string;
+  textareaRef?: React.RefObject<HTMLTextAreaElement | null>;
 }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const innerRef = useRef<HTMLTextAreaElement>(null);
+  const ref = textareaRef ?? innerRef;
   const pendingCaret = useRef<number | null>(null);
   const [query, setQuery] = useState<string | null>(null);
 
@@ -138,19 +142,23 @@ export function Composer({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const fileInput = useRef<HTMLInputElement>(null);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const [gif, setGif] = useState<Gif | null>(null);
 
-  const canSend = (body.trim().length > 0 || files.length > 0 || subject.trim().length > 0) && !pending;
+  const canSend = (body.trim().length > 0 || files.length > 0 || subject.trim().length > 0 || !!gif) && !pending;
 
   function send() {
     if (!canSend) return;
     setError(null);
+    // Le GIF est envoyé comme un lien GIPHY sur sa propre ligne, affiché en image dans le message.
+    const text = [body.trim(), gif?.url].filter(Boolean).join("\n");
     startTransition(async () => {
       try {
         if (files.length > 0) {
           const fd = new FormData();
           fd.set("channelId", channelId);
           fd.set("asMessage", "1");
-          fd.set("body", body);
+          fd.set("body", text);
           fd.set("subject", subject);
           if (parentId) fd.set("parentId", parentId);
           files.forEach((f) => fd.append("files", f));
@@ -159,7 +167,7 @@ export function Composer({
           router.refresh();
         } else {
           const fd = new FormData();
-          fd.set("body", body);
+          fd.set("body", text);
           fd.set("subject", subject);
           if (parentId) fd.set("parentId", parentId);
           const res = await postMessage(channelId, undefined, fd);
@@ -168,6 +176,7 @@ export function Composer({
         setBody("");
         setSubject("");
         setFiles([]);
+        setGif(null);
         onDone?.();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Envoi impossible.");
@@ -192,7 +201,8 @@ export function Composer({
         </>
       )}
       <label className="sr-only" htmlFor={id}>{placeholder}</label>
-      <MentionTextarea id={id} value={body} onChange={setBody} onSubmit={send} members={members} placeholder={placeholder} rows={withSubject ? 3 : 1} autoFocus={autoFocus} />
+      <MentionTextarea id={id} textareaRef={textarea} value={body} onChange={setBody} onSubmit={send} members={members} placeholder={placeholder} rows={withSubject ? 3 : 1} autoFocus={autoFocus} />
+      {gif && <GifPreview gif={gif} onRemove={() => setGif(null)} />}
       {files.length > 0 && (
         <ul className="flex flex-wrap gap-2 px-3 pb-2">
           {files.map((f, i) => (
@@ -221,6 +231,8 @@ export function Composer({
           <button type="button" onClick={() => fileInput.current?.click()} className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text" aria-label="Joindre des fichiers" title="Joindre des fichiers">
             <IconPaperclip width={18} height={18} />
           </button>
+          <EmojiButton onPick={(e) => insertAtCaret(textarea.current, body, e, setBody)} />
+          <GifButton onPick={setGif} />
           {error ? <span className="truncate text-xs text-red-700">{error}</span> : <span className="hidden truncate text-xs text-muted lg:inline">Entrée pour envoyer · Maj+Entrée pour aller à la ligne</span>}
         </div>
         <button type="button" onClick={send} disabled={!canSend} className="rounded p-1.5 text-navy hover:bg-navy-50 disabled:text-muted/50 disabled:hover:bg-transparent" aria-label="Envoyer" title="Envoyer">

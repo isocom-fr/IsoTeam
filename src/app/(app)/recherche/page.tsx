@@ -7,6 +7,7 @@ import { formatBytes } from "@/lib/utils";
 import { Avatar, EmptyState, FileIcon, PageSkeleton } from "@/components/ui";
 import { channelLabel } from "@/components/channel-header";
 import { LocalTime } from "@/components/client/misc";
+import { plainText } from "@/lib/emojis";
 
 export const metadata = { title: "Recherche" };
 
@@ -100,7 +101,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
                           <span className="truncate text-sm font-semibold">{m.author.name}</span>
                           <span className="shrink-0 text-xs text-muted"><LocalTime iso={m.createdAt.toISOString()} mode="list" /></span>
                         </span>
-                        <span className="line-clamp-2 text-sm text-text/85"><Highlight text={m.body} q={q} /></span>
+                        <span className="line-clamp-2 text-sm text-text/85"><Highlight text={plainText(m.body)} q={q} /></span>
                         <span className="block truncate text-xs text-muted">Conversation · {conversationTitle(m.conversation, user.id)}</span>
                       </span>
                     </Link>
@@ -123,7 +124,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
                           <span className="shrink-0 text-xs text-muted"><LocalTime iso={m.createdAt.toISOString()} mode="list" /></span>
                         </span>
                         {m.subject && <span className="block truncate text-sm font-semibold text-text/90"><Highlight text={m.subject} q={q} /></span>}
-                        <span className="line-clamp-2 text-sm text-text/85"><Highlight text={m.body} q={q} /></span>
+                        <span className="line-clamp-2 text-sm text-text/85"><Highlight text={plainText(m.body)} q={q} /></span>
                         <span className="block truncate text-xs text-muted">{m.channel.team.name} › {channelLabel(m.channel)}</span>
                       </span>
                     </Link>

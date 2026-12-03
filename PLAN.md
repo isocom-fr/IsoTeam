@@ -83,6 +83,7 @@ Aucun service payant n'est nécessaire.
 - Temps réel (rafraîchissement toutes les 10 s au lieu de websockets)
 - Réunions, appels, calendrier ; pièces jointes dans les conversations
 - Présence et statut affichés aux autres (les notifications par e-mail sont faites)
+- Réactions avec n'importe quel émoji (6 réactions fixes aujourd'hui ; le sélecteur d'émojis existe pour les messages)
 - Publications de type « Annonce », mise en forme riche, favoris / canaux épinglés
 - Invitations par e-mail, mot de passe oublié en libre-service, SSO Microsoft 365, journal d'audit de l'administration
 - Versions de fichiers, dossiers, édition Office en ligne, antivirus

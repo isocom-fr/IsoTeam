@@ -7,6 +7,7 @@ import { ConvAvatar } from "@/components/conv-avatar";
 import { ConversationShell, NewChatLink } from "@/components/client/chat";
 import { ChannelLink } from "@/components/client/nav";
 import { LocalTime } from "@/components/client/misc";
+import { plainText } from "@/lib/emojis";
 
 async function ConversationList() {
   const user = await requireUser();
@@ -21,7 +22,7 @@ async function ConversationList() {
     <ul className="space-y-px px-2 pb-4">
       {convs.map((c) => {
         const others = otherMembers(c, user.id);
-        const preview = c.last ? `${c.last.author.id === user.id ? "Vous : " : c.isGroup ? `${c.last.author.name.split(" ")[0]} : ` : ""}${c.last.body}` : "Aucun message";
+        const preview = c.last ? `${c.last.author.id === user.id ? "Vous : " : c.isGroup ? `${c.last.author.name.split(" ")[0]} : ` : ""}${plainText(c.last.body)}` : "Aucun message";
         const unread = c.unread > 0;
         return (
           <li key={c.id}>

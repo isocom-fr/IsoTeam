@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { db } from "@/lib/db";
 import { enqueue, processOutbox, type QueuedMail } from "@/lib/mail/outbox";
 import { renderMail, type MailContent } from "@/lib/mail/template";
+import { plainText } from "@/lib/emojis";
 
 /** Un message de conversation privée ne génère qu'un e-mail par destinataire et par conversation toutes les 30 minutes. */
 const CHAT_THROTTLE_MS = 30 * 60_000;
@@ -67,7 +68,7 @@ export function notifyChannelMessage(messageId: string) {
         mail(u, "mention", `${author.name} vous a mentionné dans ${channel.name}`, {
           title: `${author.name} vous a mentionné`,
           intro: `Dans ${where}${msg.subject ? `, « ${msg.subject} »` : ""} :`,
-          quote: msg.body,
+          quote: plainText(msg.body),
           cta: "Ouvrir la conversation",
           href,
         }, messageId),
@@ -83,7 +84,7 @@ export function notifyChannelMessage(messageId: string) {
           mail(u, "reply", `${author.name} a répondu ${own ? "à votre publication" : "à une conversation suivie"}`, {
             title: `Nouvelle réponse de ${author.name}`,
             intro: `${own ? "À votre publication" : "Dans une conversation à laquelle vous avez participé"}${msg.parent.subject ? ` « ${msg.parent.subject} »` : ""}, ${where} :`,
-            quote: msg.body,
+            quote: plainText(msg.body),
             cta: "Voir la réponse",
             href,
           }, messageId),
@@ -117,7 +118,7 @@ export function notifyChatMessage(conversationId: string, authorId: string, body
         mail(u, "chat", label ? `Nouveau message dans ${label}` : `Nouveau message de ${author.name}`, {
           title: label ? `${author.name} a écrit dans ${label}` : `${author.name} vous a écrit`,
           intro: "Message reçu dans IsoTeams :",
-          quote: body,
+          quote: plainText(body),
           cta: "Répondre",
           href: `/conversations/${conversationId}`,
         }, conversationId),

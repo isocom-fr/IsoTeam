@@ -9,6 +9,7 @@ import { channelLabel } from "@/components/channel-header";
 import { MessageItem, messageInclude } from "@/components/message";
 import { Composer } from "@/components/client/composer";
 import { AutoRefresh, ScrollToBottom } from "@/components/client/misc";
+import { plainText } from "@/lib/emojis";
 
 /** Fil de discussion complet : publication + toutes les réponses + "Répondre dans le thread". */
 export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { threadId: string; viewerId: string; backHref?: string; backLabel?: string }) {
@@ -41,7 +42,7 @@ export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { 
         <TeamBadge name={team.name} color={team.color} size={32} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{channelLabel(root.channel)} <span className="font-normal text-muted">· {team.name}</span></p>
-          <p className="truncate text-xs text-muted">{root.subject || root.body.slice(0, 90)}</p>
+          <p className="truncate text-xs text-muted">{root.subject || plainText(root.body).slice(0, 90)}</p>
         </div>
         <Link href={channelHref} className="btn btn-ghost shrink-0 text-navy">Accéder au canal</Link>
       </div>

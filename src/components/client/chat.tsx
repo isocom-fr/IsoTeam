@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState, useTransition } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSelectedLayoutSegment } from "next/navigation";
 import {
@@ -16,6 +16,7 @@ import {
 import { initials } from "@/lib/utils";
 import { IconEdit, IconSend, IconTrash, IconX } from "@/components/icons";
 import { MentionTextarea, type Member } from "@/components/client/composer";
+import { EmojiButton, GifButton, GifPreview, insertAtCaret, type Gif } from "@/components/client/expression-picker";
 
 /** Sur mobile : liste OU conversation ouverte. Sur ordinateur : les deux côte à côte. */
 export function ConversationShell({ panel, children }: { panel: React.ReactNode; children: React.ReactNode }) {
@@ -39,20 +40,25 @@ export function MarkRead({ conversationId, lastId }: { conversationId: string; l
 
 export function ChatComposer({ conversationId, members, placeholder }: { conversationId: string; members: Member[]; placeholder: string }) {
   const [body, setBody] = useState("");
+  const [gif, setGif] = useState<Gif | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const canSend = body.trim().length > 0 && !pending;
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const canSend = (body.trim().length > 0 || !!gif) && !pending;
 
   function send() {
     if (!canSend) return;
-    const text = body;
+    const before = { body, gif };
+    const text = [body.trim(), gif?.url].filter(Boolean).join("\n");
     setError(null);
     setBody("");
+    setGif(null);
     start(async () => {
       const res = await sendChatMessage(conversationId, text);
       if (res?.error) {
         setError(res.error);
-        setBody(text);
+        setBody(before.body);
+        setGif(before.gif);
       }
     });
   }
@@ -60,8 +66,11 @@ export function ChatComposer({ conversationId, members, placeholder }: { convers
   return (
     <div className="rounded-md border border-line bg-white focus-within:border-b-2 focus-within:border-b-navy">
       <label className="sr-only" htmlFor={`chat-${conversationId}`}>{placeholder}</label>
-      <MentionTextarea id={`chat-${conversationId}`} value={body} onChange={setBody} onSubmit={send} members={members} placeholder={placeholder} rows={1} autoFocus />
+      <MentionTextarea id={`chat-${conversationId}`} textareaRef={textarea} value={body} onChange={setBody} onSubmit={send} members={members} placeholder={placeholder} rows={1} autoFocus />
+      {gif && <GifPreview gif={gif} onRemove={() => setGif(null)} />}
       <div className="flex items-center justify-between gap-2 px-1.5 pb-1.5">
+        <EmojiButton onPick={(e) => insertAtCaret(textarea.current, body, e, setBody)} />
+        <GifButton onPick={setGif} />
         {error ? <span className="truncate px-1.5 text-xs text-red-700">{error}</span> : <span className="hidden truncate px-1.5 text-xs text-muted lg:inline">Entrée pour envoyer · Maj+Entrée pour aller à la ligne</span>}
         <button type="button" onClick={send} disabled={!canSend} className="ml-auto rounded p-1.5 text-navy hover:bg-navy-50 disabled:text-muted/50 disabled:hover:bg-transparent" aria-label="Envoyer" title="Envoyer">
           <IconSend width={18} height={18} />
