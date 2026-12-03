@@ -8,11 +8,11 @@
     "start": "next start",
     "lint": "eslint",
     "db:migrate": "prisma migrate deploy",
-    "db:seed": "tsx prisma/seed.ts",
-    "setup": "prisma migrate deploy && tsx prisma/seed.ts",
+    "setup": "prisma migrate deploy",
     "postinstall": "prisma generate",
     "typecheck": "tsc --noEmit",
-    "admin:create": "tsx prisma/create-admin.ts"
+    "admin:create": "tsx prisma/create-admin.ts",
+    "db:exemple": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@google-cloud/storage": "^7.22.0",
@@ -37,8 +37,5 @@
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5"
-  },
-  "prisma": {
-    "seed": "tsx prisma/seed.ts"
   }
 }

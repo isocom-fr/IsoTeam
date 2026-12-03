@@ -45,12 +45,8 @@ export default function Landing() {
               IsoTeams réunit les équipes, les canaux, les fils de discussion et les fichiers de chaque pôle. Fini les BAT perdus dans les e-mails.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/login?demo=1" className="btn btn-primary px-5 py-2.5 text-base">Essayer la démo</Link>
-              {signupOpen() ? (
-                <Link href="/signup" className="btn btn-outline px-5 py-2.5 text-base">Créer un compte</Link>
-              ) : (
-                <Link href="/login" className="btn btn-outline px-5 py-2.5 text-base">Se connecter</Link>
-              )}
+              <Link href="/login" className="btn btn-primary px-5 py-2.5 text-base">Se connecter</Link>
+              {signupOpen() && <Link href="/signup" className="btn btn-outline px-5 py-2.5 text-base">Créer un compte</Link>}
             </div>
           </div>
           <div aria-hidden="true" className="overflow-hidden rounded-xl border border-line bg-paper shadow-2xl">

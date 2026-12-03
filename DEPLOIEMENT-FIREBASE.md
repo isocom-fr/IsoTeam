@@ -1,6 +1,6 @@
 # Déployer IsoTeams sur Firebase
 
-Firebase App Hosting fait tourner l'application Next.js. Firebase ne fournit pas de base PostgreSQL « classique » : la base est soit **Cloud SQL for PostgreSQL** (Google, même console), soit un **Postgres managé externe** (Neon, Supabase…). Les fichiers vont dans **Cloud Storage for Firebase**.
+Firebase App Hosting fait tourner l'application Next.js. La base PostgreSQL peut être celle de **Firebase SQL Connect** (instance Cloud SQL for PostgreSQL gérée par Firebase) ou un **Postgres managé externe** (Neon, Supabase…). Les fichiers vont dans **Cloud Storage for Firebase**.
 
 > Vérifie ces points avant d'agir : App Hosting et Cloud SQL demandent le forfait **Blaze** (paiement à l'usage) ; les tarifs et les libellés de la console évoluent. Les commandes ci-dessous sont celles de la CLI Firebase au moment de l'écriture.
 
@@ -12,7 +12,8 @@ Firebase App Hosting fait tourner l'application Next.js. Firebase ne fournit pas
 ## 2. Base PostgreSQL
 **Option A, Postgres managé externe (le plus simple)** : créer une base (ex. Neon, région Europe), copier la chaîne de connexion avec `sslmode=require`.
 
-**Option B, Cloud SQL for PostgreSQL** : créer une instance PostgreSQL dans la même région qu'App Hosting. La connexion depuis App Hosting passe par une IP publique avec SSL ou par un accès VPC : configuration à valider sur ton projet (je n'ai pas pu la tester).
+**Option B, Firebase SQL Connect (PostgreSQL chez Firebase)** : SQL Connect crée une instance Cloud SQL for PostgreSQL (région au choix, ex. `europe-west1`). IsoTeams n'utilise pas l'API GraphQL de SQL Connect : il se connecte directement à cette base avec Prisma, ce que la doc Firebase prévoit (« connect to the SQL Connect-managed Cloud SQL database directly via a SQL client », rôle IAM `roles/cloudsql.client` puis `firebase dataconnect:sql:grant`). À la création, refuser que SQL Connect gère les migrations : c'est Prisma qui s'en charge. Points à valider sur ton projet : la chaîne de connexion depuis App Hosting (IP publique + SSL, ou socket Cloud SQL) n'est pas documentée côté Firebase et je n'ai pas pu la tester. Essai gratuit 90 jours (Spark) ou 3 mois (Blaze), puis Cloud SQL à partir d'environ 9,37 $/mois selon la page tarifaire Firebase : vérifie les montants au moment de décider.
+Source : https://firebase.google.com/docs/sql-connect
 
 ## 3. Secrets
 ```bash
@@ -32,7 +33,7 @@ Depuis un poste ayant accès à la base :
 ```bash
 DATABASE_URL="..." ADMIN_EMAIL=prenom.nom@iso-com.fr ADMIN_NAME="Prénom Nom" ADMIN_PASSWORD='...' npm run admin:create
 ```
-Ne pas lancer `npm run db:seed` en production : il efface tout.
+Il n'existe aucun compte de démonstration. Le script de données d'exemple (`db:exemple`) est réservé au développement local et refuse de s'exécuter en production.
 
 ## 6. Domaine et SSO
 Ajouter le domaine personnalisé dans App Hosting, puis l'URI `https://DOMAINE/api/auth/callback/google` dans le client OAuth Google (voir README).

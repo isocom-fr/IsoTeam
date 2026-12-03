@@ -24,16 +24,14 @@ Node 20+ et Postgres 14+.
 ```bash
 cp .env.example .env            # renseigner DATABASE_URL et AUTH_SECRET
 npm install
-npm run setup                   # migrations + données de démonstration
+npm run setup                   # applique les migrations
+ADMIN_EMAIL=vous@iso-com.fr ADMIN_NAME="Prénom Nom" ADMIN_PASSWORD='...' npm run admin:create
 npm run dev
 ```
 
-Ouvrir http://localhost:3000 puis **Essayer la démo**, ou se connecter avec `camille@isoteams.dev` / `isoteams-demo` (administratrice, comme `marc@`).
-Tous les comptes de démo (`julie@`, `hugo@`, `sarah@`, `thomas@`, `lea@`, `nicolas@`, `ines@`, `marc@`, `emma@` …`@isoteams.dev`) partagent ce mot de passe.
+Ouvrir http://localhost:3000 et se connecter avec ce compte administrateur, puis créer les utilisateurs et les équipes dans **Administration**. Il n'y a aucun compte de démonstration.
 
-`paul@isoteams.dev` est un compte désactivé (connexion refusée), pour la démo de l'administration.
-
-`npm run db:seed` remet la base à zéro avec les données de démo (tout est supprimé avant).
+Pour développer avec des données d'exemple fictives (efface toute la base, refusé en production) : `ISOTEAMS_DONNEES_EXEMPLE=oui npm run db:exemple`.
 
 ## Variables d'environnement
 
@@ -58,7 +56,7 @@ Le stockage disque local ne survit pas sur un hébergement serverless : en produ
 **Vercel + Supabase**
 1. Créer un projet Supabase, copier la chaîne Postgres (pooler pour `DATABASE_URL`) et créer un bucket Storage **privé** `isoteams-files`.
 2. Importer le dépôt dans Vercel et définir `DATABASE_URL`, `AUTH_SECRET`, `STORAGE_DRIVER=supabase`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET`.
-3. Lancer les migrations une fois : `DATABASE_URL=... npx prisma migrate deploy` (puis `npm run db:seed` si besoin).
+3. Lancer les migrations une fois : `DATABASE_URL=... npx prisma migrate deploy`.
 4. Vercel limite le corps des requêtes à environ 4,5 Mo : les gros fichiers demanderaient un envoi direct vers le bucket (non fait).
 
 **Firebase App Hosting** : voir [DEPLOIEMENT-FIREBASE.md](DEPLOIEMENT-FIREBASE.md).
@@ -79,7 +77,7 @@ Administration > Barre latérale : nom, adresse, icône (liste intégrée ou ima
 
 ## Premier administrateur
 
-L'inscription étant fermée, créez le premier compte admin en production (sans données de démo) :
+L'inscription étant fermée, créez le premier compte admin :
 
 ```bash
 ADMIN_EMAIL=prenom.nom@isocom.fr ADMIN_NAME="Prénom Nom" ADMIN_PASSWORD='un-mot-de-passe-solide' npm run admin:create

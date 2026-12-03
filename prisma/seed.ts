@@ -341,6 +341,11 @@ const CHATS: ChatSeed[] = [
 const slug = (s: string) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
 
 async function main() {
+  // Données d'exemple pour le développement local uniquement : efface TOUTE la base.
+  if (process.env.NODE_ENV === "production" || process.env.ISOTEAMS_DONNEES_EXEMPLE !== "oui") {
+    console.error("Refusé : ce script efface toute la base. Réservé au développement local : ISOTEAMS_DONNEES_EXEMPLE=oui npm run db:exemple");
+    process.exit(1);
+  }
   console.log(`Données de démo, stockage "${storage.name}"…`);
   const old = await db.file.findMany({ select: { storageKey: true } });
   await Promise.all(old.map((o) => storage.delete(o.storageKey).catch(() => {})));

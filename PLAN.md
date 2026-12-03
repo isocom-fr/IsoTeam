@@ -30,7 +30,7 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | Route | Écran |
 |---|---|
 | `/` | Page d'accueil |
-| `/login`, `/signup` | Authentification (`/login?demo=1` préremplit le compte de démo) |
+| `/login`, `/signup` | Authentification (mot de passe ou Google Workspace ; inscription fermée par défaut, aucun compte de démonstration) |
 | `/activite` | Flux d'activité : réponses, mentions, réactions (30 jours), filtres, fil ouvert à droite |
 | `/recherche?q=` | Recherche dans les messages, les conversations et les noms de fichiers |
 | `/conversations`, `/conversations/[id]` | Conversations privées : liste avec non-lus, bulles, réactions, modifier/supprimer, participants, renommer, quitter |
