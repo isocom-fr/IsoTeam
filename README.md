@@ -2,6 +2,16 @@
 
 Team workspace with teams, channels, threaded posts and file libraries. See [PLAN.md](PLAN.md) for the data model, screens and scope.
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Landing](docs/screenshots/1-accueil.png) | ![Teams](docs/screenshots/2-equipes.png) |
+| ![Team overview](docs/screenshots/3-vue-equipe.png) | ![Channel posts](docs/screenshots/4-canal-posts.png) |
+| ![Channel files](docs/screenshots/5-fichiers-canal.png) | ![File preview](docs/screenshots/6-apercu-fichier.png) |
+
+<img src="docs/screenshots/7-mobile-canal.png" alt="Channel on mobile" width="280">
+
 ## Run it locally
 
 Requires Node 20+ and Postgres 14+.
