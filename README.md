@@ -14,7 +14,7 @@ Espace de travail d'équipe aux couleurs Isocom : équipes, canaux, publications
 | ![Raccourcis](docs/apercu/11-raccourcis.png) | ![Barre latérale](docs/apercu/12-admin-barre-laterale.png) |
 | ![Connexion Google](docs/apercu/13-connexion-google.png) | ![Notifications par e-mail](docs/apercu/14-notifications-email.png) |
 | ![E-mail de mention](docs/apercu/15-email-mention.png) | ![Fusion de canaux](docs/apercu/16-fusion-canal.png) |
-| ![Canal fusionné](docs/apercu/17-canal-fusionne.png) | |
+| ![Canal fusionné](docs/apercu/17-canal-fusionne.png) | ![Récapitulatif](docs/apercu/18-email-recapitulatif.png) |
 
 ![Mobile](docs/apercu/7-mobile.png)
 ![Mobile conversations et administration](docs/apercu/10-mobile-conversation-admin.png)
@@ -83,9 +83,12 @@ Administration > Barre latérale : nom, adresse, icône (liste intégrée ou ima
 
 ## Notifications par e-mail
 
-Chacun choisit dans **Mon compte > Notifications par e-mail** : mentions, réponses à ses publications (ou à celles où il a répondu), messages privés (un e-mail au plus toutes les 30 minutes par conversation), ajout à une équipe. Tout est activé par défaut.
+Chacun règle dans **Mon compte > Notifications par e-mail**, sur le modèle de Teams :
+- un choix rapide : « Toutes les activités » (défaut), « Messages privés et mentions », « Aucun e-mail » ou « Personnalisé » (mentions, réponses à ses publications ou à celles où il a répondu, messages privés limités à un e-mail toutes les 30 minutes par conversation, ajout à une équipe) ;
+- « Quand j'utilise IsoTeams » (activé par défaut) : pas d'e-mail si l'application est ouverte, visible et utilisée depuis moins de 3 minutes sur un de ses appareils ;
+- « Période de tranquillité » (activée par défaut, 19 h à 7 h et tout le week-end, heure de Paris) : les e-mails sont mis en attente puis envoyés à la fin de la période, regroupés en un seul récapitulatif s'il y en a plusieurs.
 
-Fonctionnement : l'e-mail est d'abord enregistré dans la table `EmailOutbox`, puis envoyé juste après la réponse HTTP (`after()` de Next.js). En cas d'échec, il est retenté avec un délai croissant, 5 fois au maximum. Pour relancer aussi les e-mails restés en attente après un arrêt du serveur, appeler toutes les 10 minutes `POST /api/cron/mail` avec l'en-tête `Authorization: Bearer $CRON_SECRET` (Cloud Scheduler sur Firebase).
+Fonctionnement : l'e-mail est d'abord enregistré dans la table `EmailOutbox`, puis envoyé juste après la réponse HTTP (`after()` de Next.js). En cas d'échec, il est retenté avec un délai croissant, 5 fois au maximum. Les récapitulatifs de fin de période de tranquillité et les e-mails restés en attente après un arrêt du serveur ne partent que si la file est relancée : appeler toutes les 10 minutes `POST /api/cron/mail` avec l'en-tête `Authorization: Bearer $CRON_SECRET` (Cloud Scheduler sur Firebase).
 
 ## Fusion de canaux
 

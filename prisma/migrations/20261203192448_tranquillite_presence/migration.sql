@@ -1,0 +1,11 @@
+-- AlterTable
+ALTER TABLE "EmailOutbox" ADD COLUMN     "deferred" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "href" TEXT;
+
+-- AlterTable
+ALTER TABLE "User" ADD COLUMN     "emailSkipWhenActive" BOOLEAN NOT NULL DEFAULT true,
+ADD COLUMN     "lastSeenAt" TIMESTAMP(3),
+ADD COLUMN     "quietEnabled" BOOLEAN NOT NULL DEFAULT true,
+ADD COLUMN     "quietEnd" INTEGER NOT NULL DEFAULT 420,
+ADD COLUMN     "quietStart" INTEGER NOT NULL DEFAULT 1140,
+ADD COLUMN     "quietWeekend" BOOLEAN NOT NULL DEFAULT true;

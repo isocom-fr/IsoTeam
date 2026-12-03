@@ -26,7 +26,9 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | ChatMessage / ChatReaction | body, editedAt / emoji | séparés des messages de canal |
 | ChannelAlias | teamId, slug, channelId | ancienne adresse d'un canal fusionné, redirigée vers la cible |
 | Message.movedFrom | nom du canal d'origine | affiché « Déplacé depuis « … » » après une fusion |
-| User.emailOn* | Mention, Reply, Chat, TeamAdded | préférences de notification par e-mail |
+| User.emailOn* | Mention, Reply, Chat, TeamAdded | préférences de notification par e-mail (choix rapides calculés à partir de ces 4 valeurs) |
+| User.emailSkipWhenActive, lastSeenAt | booléen, date | pas d'e-mail si actif depuis moins de 3 min (signal envoyé par l'onglet visible et utilisé) |
+| User.quiet* | Enabled, Start, End (minutes, heure de Paris), Weekend | période de tranquillité : e-mails différés (EmailOutbox.deferred) puis regroupés en récapitulatif |
 | EmailOutbox | to, subject, html, text, kind, dedupeKey, attempts, nextAttemptAt, sentAt | file d'envoi durable, nouvelles tentatives |
 | File | teamId, channelId, uploaderId, messageId?, name, mimeType, size, storageKey | messageId nul = envoyé depuis l'onglet Fichiers |
 
@@ -80,11 +82,16 @@ Aucun service payant n'est nécessaire.
 ## Hors périmètre pour l'instant
 - Temps réel (rafraîchissement toutes les 10 s au lieu de websockets)
 - Réunions, appels, calendrier ; pièces jointes dans les conversations
-- Présence et statut, notifications push (les notifications par e-mail sont faites)
+- Présence et statut affichés aux autres (les notifications par e-mail sont faites)
 - Publications de type « Annonce », mise en forme riche, favoris / canaux épinglés
 - Invitations par e-mail, mot de passe oublié en libre-service, SSO Microsoft 365, journal d'audit de l'administration
 - Versions de fichiers, dossiers, édition Office en ligne, antivirus
 - Canaux privés dans une équipe, mode sombre
+
+## Prochaine étape envisagée : notifications sur le téléphone
+- Notifications web (Web Push) pour IsoTeams installé sur l'écran d'accueil (application web, sans App Store).
+- iPhone : Safari les accepte pour un site ajouté à l'écran d'accueil (iOS 16.4 et plus). Conditions à revérifier au moment de le faire.
+- Mêmes préférences que l'e-mail (choix rapides, tranquillité, blocage quand l'application est utilisée ailleurs).
 
 ## Prochaine étape envisagée : import depuis Microsoft Teams
 - Source retenue : **export du centre d'administration Teams** (archive ZIP de fichiers JSON), pas l'API Graph.

@@ -10,7 +10,7 @@ const CHAT_THROTTLE_MS = 30 * 60_000;
 type Recipient = { id: string; email: string; active: boolean };
 
 function mail(r: Recipient, kind: string, subject: string, content: MailContent, dedupeKey?: string): QueuedMail {
-  return { userId: r.id, to: r.email, subject, kind, dedupeKey, ...renderMail(content) };
+  return { userId: r.id, to: r.email, subject, kind, dedupeKey, href: content.href, ...renderMail(content) };
 }
 
 /**

@@ -1,16 +1,11 @@
 import { Suspense } from "react";
 import { requireUser } from "@/lib/session";
-import { changeOwnPassword, saveNotificationPrefs } from "@/lib/admin-actions";
+import { changeOwnPassword } from "@/lib/admin-actions";
+import { toHHMM } from "@/lib/mail/quiet";
+import { NotificationPrefs } from "@/components/client/notification-prefs";
 import { mailDriver } from "@/lib/mail/transport";
 import { ActionForm, SubmitButton } from "@/components/client/forms";
 import { Avatar, PageSkeleton } from "@/components/ui";
-
-const NOTIFS = [
-  { name: "emailOnMention", label: "On me mentionne", help: "Quelqu’un écrit @votre nom dans un canal." },
-  { name: "emailOnReply", label: "On répond à mes publications", help: "Réponse à une publication que vous avez lancée ou à laquelle vous avez répondu." },
-  { name: "emailOnChat", label: "Je reçois un message privé", help: "Un e-mail au plus toutes les 30 minutes par conversation, pour ne pas vous inonder." },
-  { name: "emailOnTeamAdded", label: "On m’ajoute à une équipe", help: "Un propriétaire ou un administrateur vous donne accès à une équipe." },
-] as const;
 
 async function Account() {
   const user = await requireUser();
@@ -26,23 +21,21 @@ async function Account() {
         </div>
       </div>
       <section id="notifications" className="scroll-mt-4">
-      <ActionForm action={saveNotificationPrefs} className="card space-y-3 p-5">
-        <div>
-          <h2 className="font-semibold">Notifications par e-mail</h2>
-          <p className="text-sm text-muted">Recevez un e-mail à <strong>{user.email}</strong> quand :</p>
-        </div>
-        {NOTIFS.map((n) => (
-          <label key={n.name} className="flex cursor-pointer items-start gap-3 rounded-md p-1.5 hover:bg-navy-50/60">
-            <input type="checkbox" name={n.name} defaultChecked={user[n.name]} className="mt-1 size-4 accent-coral" />
-            <span>
-              <span className="block text-sm font-medium">{n.label}</span>
-              <span className="block text-xs text-muted">{n.help}</span>
-            </span>
-          </label>
-        ))}
-        {mailDriver() === "off" && <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-800">L’envoi d’e-mails est désactivé sur ce serveur : vos choix seront appliqués dès son activation.</p>}
-        <div className="flex justify-end"><SubmitButton pendingText="Enregistrement…">Enregistrer</SubmitButton></div>
-      </ActionForm>
+        <NotificationPrefs
+          email={user.email}
+          mailOff={mailDriver() === "off"}
+          initial={{
+            emailOnMention: user.emailOnMention,
+            emailOnReply: user.emailOnReply,
+            emailOnChat: user.emailOnChat,
+            emailOnTeamAdded: user.emailOnTeamAdded,
+            emailSkipWhenActive: user.emailSkipWhenActive,
+            quietEnabled: user.quietEnabled,
+            quietStart: toHHMM(user.quietStart),
+            quietEnd: toHHMM(user.quietEnd),
+            quietWeekend: user.quietWeekend,
+          }}
+        />
       </section>
       <ActionForm action={changeOwnPassword} className="card space-y-4 p-5" resetOnOk>
         <h2 className="font-semibold">Changer de mot de passe</h2>

@@ -5,7 +5,7 @@ import { AuthError } from "next-auth";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { signIn, signOut } from "@/auth";
+import { auth, signIn, signOut } from "@/auth";
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
 import { requireConversationMember } from "@/lib/chat";
@@ -24,6 +24,16 @@ function refreshAll() {
 function safeNext(next: FormDataEntryValue | null) {
   const v = typeof next === "string" ? next : "";
   return v.startsWith("/") && !v.startsWith("//") ? v : "/teams";
+}
+
+/* ---------- Présence ---------- */
+
+/** Dernière activité visible dans l'application (voir le composant Presence). */
+export async function heartbeat() {
+  const session = await auth();
+  const id = session?.user?.id;
+  if (!id) return;
+  await db.user.updateMany({ where: { id, active: true }, data: { lastSeenAt: new Date() } });
 }
 
 /* ---------- Auth ---------- */

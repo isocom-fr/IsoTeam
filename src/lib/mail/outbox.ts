@@ -1,5 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { quietUntil } from "./quiet";
+import { renderDigest } from "./template";
 import { deliver, mailDriver } from "./transport";
 
 const MAX_ATTEMPTS = 5;
@@ -13,12 +15,30 @@ export type QueuedMail = {
   text: string;
   kind: string;
   dedupeKey?: string;
+  href?: string;
 };
+
+/** Une personne est « active » si IsoTeams est ouvert et visible chez elle depuis moins de 3 minutes. */
+export const ACTIVE_WINDOW_MS = 3 * 60_000;
 
 /** Enregistre les e-mails dans la file avant tout envoi : rien n'est perdu si le serveur s'arrête. */
 export async function enqueue(mails: QueuedMail[]) {
   if (mails.length === 0 || mailDriver() === "off") return 0;
-  const r = await db.emailOutbox.createMany({ data: mails });
+  const now = new Date();
+  const users = new Map(
+    (await db.user.findMany({ where: { id: { in: [...new Set(mails.map((m) => m.userId))] } } })).map((u) => [u.id, u]),
+  );
+  const rows = [];
+  for (const m of mails) {
+    const u = users.get(m.userId);
+    if (!u) continue;
+    // Déjà devant l'application : la notification serait redondante.
+    if (u.emailSkipWhenActive && u.lastSeenAt && now.getTime() - u.lastSeenAt.getTime() < ACTIVE_WINDOW_MS) continue;
+    const until = quietUntil(now, u);
+    rows.push({ ...m, ...(until ? { nextAttemptAt: until, deferred: true } : {}) });
+  }
+  if (rows.length === 0) return 0;
+  const r = await db.emailOutbox.createMany({ data: rows });
   return r.count;
 }
 
@@ -35,7 +55,34 @@ export async function processOutbox(limit = BATCH) {
     take: limit,
   });
   let sent = 0;
+  // Récapitulatif : plusieurs e-mails différés pour la même personne partent en un seul.
+  const deferredByUser = new Map<string, typeof due>();
+  for (const m of due) if (m.deferred) deferredByUser.set(m.userId, [...(deferredByUser.get(m.userId) ?? []), m]);
+  const digested = new Set<string>();
+  for (const group of deferredByUser.values()) {
+    if (group.length < 2) continue;
+    const ids = group.map((m) => m.id);
+    group.forEach((m) => digested.add(m.id));
+    const claimed = await db.emailOutbox.updateMany({
+      where: { id: { in: ids }, sentAt: null, nextAttemptAt: { lte: now } },
+      data: { nextAttemptAt: new Date(Date.now() + 5 * 60_000), attempts: { increment: 1 } },
+    });
+    if (claimed.count !== ids.length) continue; // un autre processus s'en occupe déjà
+    try {
+      await deliver({ to: group[0].to, ...renderDigest(group) });
+      await db.emailOutbox.updateMany({ where: { id: { in: ids } }, data: { sentAt: new Date(), lastError: null } });
+      sent += ids.length;
+    } catch (err) {
+      const attempts = Math.max(...group.map((m) => m.attempts)) + 1;
+      await db.emailOutbox.updateMany({
+        where: { id: { in: ids } },
+        data: { lastError: String(err instanceof Error ? err.message : err).slice(0, 500), nextAttemptAt: new Date(Date.now() + attempts * attempts * 60_000) },
+      });
+      console.error(`[mail] échec du récapitulatif pour ${group[0].to}`, err);
+    }
+  }
   for (const m of due) {
+    if (digested.has(m.id)) continue;
     const lease = new Date(Date.now() + 5 * 60_000);
     const claimed = await db.emailOutbox.updateMany({
       where: { id: m.id, sentAt: null, nextAttemptAt: m.nextAttemptAt },

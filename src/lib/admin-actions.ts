@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { fromHHMM } from "@/lib/mail/quiet";
 import { notifyTeamAdded } from "@/lib/notify";
 import { requireAdmin, requireUser } from "@/lib/session";
 import type { FormState } from "@/lib/actions";
@@ -170,12 +171,19 @@ export async function changeOwnPassword(_: FormState, formData: FormData): Promi
   return { ok: "Mot de passe modifié." };
 }
 
-const NOTIF_FIELDS = ["emailOnMention", "emailOnReply", "emailOnChat", "emailOnTeamAdded"] as const;
+const NOTIF_FIELDS = ["emailOnMention", "emailOnReply", "emailOnChat", "emailOnTeamAdded", "emailSkipWhenActive", "quietWeekend", "quietEnabled"] as const;
 
 /** Préférences de notification par e-mail de l'utilisateur connecté. */
 export async function saveNotificationPrefs(_: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const data = Object.fromEntries(NOTIF_FIELDS.map((f) => [f, formData.get(f) === "on"]));
+  const data: Record<string, boolean | number> = Object.fromEntries(NOTIF_FIELDS.map((f) => [f, formData.get(f) === "on"]));
+  if (data.quietEnabled) {
+    const start = fromHHMM(String(formData.get("quietStart") ?? ""));
+    const end = fromHHMM(String(formData.get("quietEnd") ?? ""));
+    if (start === null || end === null) return { error: "Indiquez des heures valides pour la période de tranquillité." };
+    data.quietStart = start;
+    data.quietEnd = end;
+  }
   await db.user.update({ where: { id: user.id }, data });
   return { ok: "Préférences enregistrées." };
 }

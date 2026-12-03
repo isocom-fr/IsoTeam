@@ -6,6 +6,7 @@ import { LogoMark } from "@/components/logo";
 import { Avatar } from "@/components/ui";
 import { IconSearch } from "@/components/icons";
 import { MobileNav, RailNav } from "@/components/client/nav";
+import { Presence } from "@/components/client/misc";
 import { unreadByConversation } from "@/lib/chat";
 import { db } from "@/lib/db";
 import { AppIcon } from "@/components/app-icons";
@@ -77,6 +78,7 @@ async function UserMenu() {
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
+      <Presence />
       <header className="flex h-12 shrink-0 items-center gap-3 bg-navy px-3 text-white">
         <Link href="/teams" className="flex shrink-0 items-center gap-2 md:w-[260px]" aria-label="IsoTeams, accueil">
           <LogoMark size={28} onDark />

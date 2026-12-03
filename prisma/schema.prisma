@@ -23,28 +23,36 @@ enum TeamRole {
 }
 
 model User {
-  id               String               @id @default(cuid())
-  name             String
-  email            String               @unique
-  passwordHash     String
-  title            String?
-  avatarColor      String               @default("#0E5E5A")
-  role             UserRole             @default(USER)
-  active           Boolean              @default(true)
+  id                  String               @id @default(cuid())
+  name                String
+  email               String               @unique
+  passwordHash        String
+  title               String?
+  avatarColor         String               @default("#0E5E5A")
+  role                UserRole             @default(USER)
+  active              Boolean              @default(true)
   /// Préférences de notification par e-mail
-  emailOnMention   Boolean              @default(true)
-  emailOnReply     Boolean              @default(true)
-  emailOnChat      Boolean              @default(true)
-  emailOnTeamAdded Boolean              @default(true)
-  createdAt        DateTime             @default(now())
-  memberships      Membership[]
-  messages         Message[]
-  files            File[]
-  reactions        Reaction[]
-  teamsCreated     Team[]               @relation("TeamCreator")
-  chats            ConversationMember[]
-  chatMessages     ChatMessage[]
-  chatReactions    ChatReaction[]
+  emailOnMention      Boolean              @default(true)
+  emailOnReply        Boolean              @default(true)
+  emailOnChat         Boolean              @default(true)
+  emailOnTeamAdded    Boolean              @default(true)
+  /// Pas d'e-mail quand la personne utilise IsoTeams en ce moment
+  emailSkipWhenActive Boolean              @default(true)
+  /// Période de tranquillité (heure de Paris, minutes depuis minuit) : e-mails différés puis regroupés
+  quietEnabled        Boolean              @default(true)
+  quietStart          Int                  @default(1140)
+  quietEnd            Int                  @default(420)
+  quietWeekend        Boolean              @default(true)
+  lastSeenAt          DateTime?
+  createdAt           DateTime             @default(now())
+  memberships         Membership[]
+  messages            Message[]
+  files               File[]
+  reactions           Reaction[]
+  teamsCreated        Team[]               @relation("TeamCreator")
+  chats               ConversationMember[]
+  chatMessages        ChatMessage[]
+  chatReactions       ChatReaction[]
 }
 
 model Team {
@@ -238,6 +246,10 @@ model EmailOutbox {
   lastError     String?
   createdAt     DateTime  @default(now())
   nextAttemptAt DateTime  @default(now())
+  /// Lien vers le contenu, pour le récapitulatif
+  href          String?
+  /// Différé par la période de tranquillité : regroupé dans un récapitulatif
+  deferred      Boolean   @default(false)
   sentAt        DateTime?
 
   @@index([sentAt, nextAttemptAt])
