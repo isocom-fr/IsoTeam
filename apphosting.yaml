@@ -14,18 +14,19 @@ env:
     value: gcs
   # À remplacer par le bucket Storage du projet Firebase (Console > Storage).
   - variable: GCS_BUCKET
-    value: REMPLACER-PAR-ID-PROJET.firebasestorage.app
+    value: isoteams-c267c.firebasestorage.app  # à confirmer dans Console > Storage
   - variable: AUTH_TRUST_HOST
     value: "true"
   - variable: MAX_UPLOAD_MB
     value: "25"
-  # SSO Google Workspace (facultatif : retirer ces 3 entrées pour le désactiver)
-  - variable: GOOGLE_WORKSPACE_DOMAIN
-    value: iso-com.fr
-  - variable: AUTH_GOOGLE_ID
-    secret: isoteams-google-client-id
-  - variable: AUTH_GOOGLE_SECRET
-    secret: isoteams-google-client-secret
+  # SSO Google Workspace : décommenter ces 6 lignes APRÈS avoir créé les secrets
+  # isoteams-google-client-id et isoteams-google-client-secret (sinon le build échoue).
+  # - variable: GOOGLE_WORKSPACE_DOMAIN
+  #   value: iso-com.fr
+  # - variable: AUTH_GOOGLE_ID
+  #   secret: isoteams-google-client-id
+  # - variable: AUTH_GOOGLE_SECRET
+  #   secret: isoteams-google-client-secret
   - variable: DATABASE_URL
     secret: isoteams-database-url
   - variable: AUTH_SECRET
