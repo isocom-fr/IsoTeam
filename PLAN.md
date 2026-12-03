@@ -80,3 +80,9 @@ Aucun service payant n'est nécessaire.
 - Invitations par e-mail, mot de passe oublié en libre-service, SSO Microsoft 365, journal d'audit de l'administration
 - Versions de fichiers, dossiers, édition Office en ligne, antivirus
 - Canaux privés dans une équipe, mode sombre
+
+## Prochaine étape envisagée : import depuis Microsoft Teams
+- Source retenue : **export du centre d'administration Teams** (archive ZIP de fichiers JSON), pas l'API Graph.
+- À recevoir d'abord : un échantillon (une équipe, une courte période) pour valider le format.
+- Principes : script lancé par un admin, relançable sans doublons (identifiant Teams conservé), personnes retrouvées par e-mail, anciens salariés importés en comptes désactivés, rapport d'import.
+- À trancher : périmètre (canaux seuls recommandé ; conversations privées seulement avec avis du DPO), période, fichiers SharePoint.
