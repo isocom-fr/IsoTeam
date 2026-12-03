@@ -52,9 +52,9 @@ export function makePng(w: number, h: number, from: string, to: string, blobs: {
 
 /* ---------- tiny single-page PDF writer ---------- */
 export function makePdf(title: string, lines: string[]) {
-  const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+  const esc = (s: string) => s.replace(/[’‘]/g, "'").replace(/[«»]/g, '"').replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
   let y = 760;
-  const ops = [`BT /F2 22 Tf 56 ${y} Td (${esc(title)}) Tj ET`, "0.05 0.37 0.35 RG 2 w 56 742 m 540 742 l S"];
+  const ops = [`BT /F2 22 Tf 56 ${y} Td (${esc(title)}) Tj ET`, "0.92 0.42 0.4 RG 2 w 56 742 m 540 742 l S"];
   y = 712;
   for (const l of lines) {
     const bold = l.startsWith("# ");
@@ -67,8 +67,8 @@ export function makePdf(title: string, lines: string[]) {
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>",
     `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
   ];
   let out = "%PDF-1.4\n";
   const offsets: number[] = [];
@@ -85,30 +85,30 @@ export function makePdf(title: string, lines: string[]) {
 
 /* ---------- SVG artwork ---------- */
 export function svgFlow() {
-  const steps = ["Sign up", "Create team", "Invite people", "First post", "Share a file"];
+  const steps = ["Devis validé", "BAT PAO", "Validation client", "Production", "Expédition"];
   const boxes = steps
     .map((s, i) => {
       const x = 30 + i * 150;
-      return `<rect x="${x}" y="70" width="120" height="56" rx="12" fill="${i === 3 ? "#e0703a" : "#0e5e5a"}"/><text x="${x + 60}" y="103" font-family="Helvetica" font-size="14" fill="#fff" text-anchor="middle">${s}</text>${i < steps.length - 1 ? `<path d="M${x + 124} 98h22" stroke="#12302e" stroke-width="2" marker-end="url(#a)"/>` : ""}`;
+      return `<rect x="${x}" y="70" width="120" height="56" rx="12" fill="${i === 3 ? "#eb6a65" : "#1e3151"}"/><text x="${x + 60}" y="103" font-family="Helvetica" font-size="14" fill="#fff" text-anchor="middle">${s}</text>${i < steps.length - 1 ? `<path d="M${x + 124} 98h22" stroke="#1e3151" stroke-width="2" marker-end="url(#a)"/>` : ""}`;
     })
     .join("");
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="790" height="200" viewBox="0 0 790 200"><defs><marker id="a" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0l8 4-8 4z" fill="#12302e"/></marker></defs><rect width="790" height="200" fill="#f7f4ee"/><text x="30" y="40" font-family="Helvetica" font-weight="bold" font-size="18" fill="#12302e">Onboarding flow v2</text>${boxes}<text x="30" y="170" font-family="Helvetica" font-size="12" fill="#6b6a63">Drop-off measured between each step. Highlighted step = biggest loss (38%).</text></svg>`);
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="790" height="200" viewBox="0 0 790 200"><defs><marker id="a" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0l8 4-8 4z" fill="#1e3151"/></marker></defs><rect width="790" height="200" fill="#f5f5f5"/><text x="30" y="40" font-family="Helvetica" font-weight="bold" font-size="18" fill="#1e3151">Circuit d’une commande personnalisée</text>${boxes}<text x="30" y="170" font-family="Helvetica" font-size="12" fill="#6b6a63">Étape en corail : là où les commandes attendent le plus (2,4 jours en moyenne).</text></svg>`);
 }
 
 export function svgLogos() {
-  const marks = ["#0e5e5a", "#4b4fb8", "#c2522d", "#2f7d3b"]
-    .map((c, i) => `<g transform="translate(${30 + i * 140} 40)"><rect width="100" height="100" rx="26" fill="${c}"/><path d="M22 52 50 28l28 24" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="38" cy="68" r="8" fill="#fff"/><circle cx="62" cy="68" r="8" fill="#f2c14e"/><text x="50" y="128" font-family="Helvetica" font-size="12" fill="#12302e" text-anchor="middle">Option ${String.fromCharCode(65 + i)}</text></g>`)
+  const marks = ["#1e3151", "#eb6a65", "#e7711b", "#3e7c6b"]
+    .map((c, i) => `<g transform="translate(${30 + i * 140} 40)"><rect width="100" height="100" rx="26" fill="${c}"/><path d="M22 52 50 28l28 24" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="38" cy="68" r="8" fill="#fff"/><circle cx="62" cy="68" r="8" fill="#f2c14e"/><text x="50" y="128" font-family="Helvetica" font-size="12" fill="#1e3151" text-anchor="middle">Proposition ${String.fromCharCode(65 + i)}</text></g>`)
     .join("");
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="590" height="200" viewBox="0 0 590 200"><rect width="590" height="200" fill="#fff"/>${marks}</svg>`);
 }
 
-export function svgChart(title: string, values: number[], color = "#0e5e5a") {
+export function svgChart(title: string, values: number[], color = "#1e3151") {
   const max = Math.max(...values);
   const bars = values
     .map((v, i) => {
       const h = (v / max) * 140;
-      return `<rect x="${40 + i * 44}" y="${190 - h}" width="30" height="${h}" rx="4" fill="${i === values.length - 1 ? "#e0703a" : color}"/><text x="${55 + i * 44}" y="210" font-family="Helvetica" font-size="10" fill="#6b6a63" text-anchor="middle">W${i + 1}</text>`;
+      return `<rect x="${40 + i * 44}" y="${190 - h}" width="30" height="${h}" rx="4" fill="${i === values.length - 1 ? "#eb6a65" : color}"/><text x="${55 + i * 44}" y="210" font-family="Helvetica" font-size="10" fill="#6b6a63" text-anchor="middle">S${i + 1}</text>`;
     })
     .join("");
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${80 + values.length * 44}" height="230"><rect width="100%" height="100%" fill="#fff"/><text x="40" y="30" font-family="Helvetica" font-weight="bold" font-size="15" fill="#12302e">${title}</text>${bars}</svg>`);
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${80 + values.length * 44}" height="230"><rect width="100%" height="100%" fill="#fff"/><text x="40" y="30" font-family="Helvetica" font-weight="bold" font-size="15" fill="#1e3151">${title}</text>${bars}</svg>`);
 }

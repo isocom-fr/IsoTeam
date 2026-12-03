@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { getStorage } from "../src/lib/storage";
 import { makePdf, makePng, svgChart, svgFlow, svgLogos } from "./seed-files";
 
+// Données de démonstration : personnes, clients et numéros de commande fictifs.
 const db = new PrismaClient();
 const storage = getStorage();
 const NOW = Date.now();
@@ -12,344 +13,266 @@ const H = 60;
 const D = 24 * H;
 
 const USERS = [
-  ["maya", "Maya Lindqvist", "Head of Product", "#0E5E5A"],
-  ["amara", "Amara Osei", "Content Strategist", "#C2522D"],
-  ["lucas", "Lucas Ferreira", "Senior Product Designer", "#4B4FB8"],
-  ["priya", "Priya Raman", "Engineering Manager", "#7A3E8C"],
-  ["tom", "Tom Becker", "Frontend Engineer", "#2B6CB0"],
-  ["sofia", "Sofia Marchetti", "Marketing Lead", "#B03A5B"],
-  ["kenji", "Kenji Watanabe", "Data Analyst", "#9A6B12"],
-  ["elena", "Elena Petrova", "Customer Success Lead", "#2F7D3B"],
-  ["noah", "Noah Adeyemi", "Backend Engineer", "#12302E"],
-  ["chloe", "Chloé Martin", "Operations Manager", "#C2522D"],
+  ["camille", "Camille Durand", "Responsable de production", "#1E3151"],
+  ["julie", "Julie Morel", "Chargée de clientèle", "#EB6A65"],
+  ["hugo", "Hugo Lefèvre", "Infographiste PAO", "#E7711B"],
+  ["sarah", "Sarah Benali", "Opératrice impression numérique", "#3E7C6B"],
+  ["thomas", "Thomas Girard", "Responsable expéditions", "#2A4470"],
+  ["lea", "Léa Fontaine", "Commerciale", "#B9403B"],
+  ["nicolas", "Nicolas Perrin", "Opérateur badges", "#7A4E9C"],
+  ["ines", "Inès Garnier", "Assistante de gestion", "#2B6CB0"],
+  ["marc", "Marc Rousseau", "Directeur", "#16243D"],
+  ["emma", "Emma Lambert", "Responsable PAO", "#C2522D"],
 ] as const;
 type U = (typeof USERS)[number][0];
 
 type SeedFile = { name: string; mime: string; data: () => Buffer };
-type Reply = [U, string, number, SeedFile[]?];
-type Thread = { by: U; at: number; body: string; files?: SeedFile[]; replies?: Reply[] };
-type ChannelSeed = { name: string; description: string; threads: Thread[]; looseFiles?: [U, number, SeedFile][] };
-type TeamSeed = {
-  name: string;
-  description: string;
-  color: string;
-  visibility: "PUBLIC" | "PRIVATE";
-  owners: U[];
-  members: U[];
-  channels: ChannelSeed[];
-};
+type Reaction = [U, string];
+type Reply = { by: U; at: number; body: string; files?: SeedFile[]; reactions?: Reaction[] };
+type Thread = { by: U; at: number; subject?: string; body: string; files?: SeedFile[]; reactions?: Reaction[]; replies?: Reply[] };
+type ChannelSeed = { name: string; general?: boolean; description: string; threads: Thread[]; looseFiles?: [U, number, SeedFile][] };
+type TeamSeed = { name: string; description: string; color: string; visibility: "PUBLIC" | "PRIVATE"; owners: U[]; members: U[]; channels: ChannelSeed[] };
+
+const pdf = (name: string, title: string, lines: string[]): SeedFile => ({ name, mime: "application/pdf", data: () => makePdf(title, lines) });
+const png = (name: string, ...args: Parameters<typeof makePng>): SeedFile => ({ name, mime: "image/png", data: () => makePng(...args) });
+const text = (name: string, mime: string, content: string): SeedFile => ({ name, mime, data: () => Buffer.from(content) });
 
 const f = {
-  heroA: { name: "homepage-hero-crop-a.png", mime: "image/png", data: () => makePng(960, 540, "#0e5e5a", "#f2c14e", [{ x: 0.7, y: 0.4, r: 0.18, c: "#e0703a" }, { x: 0.25, y: 0.7, r: 0.1, c: "#fbe9df" }]) },
-  heroB: { name: "homepage-hero-crop-b.png", mime: "image/png", data: () => makePng(720, 720, "#12302e", "#4b4fb8", [{ x: 0.5, y: 0.45, r: 0.22, c: "#e0703a" }]) },
-  moodboard: { name: "moodboard-warm-paper.png", mime: "image/png", data: () => makePng(800, 500, "#f7f4ee", "#e7c9a9", [{ x: 0.2, y: 0.3, r: 0.12, c: "#0e5e5a" }, { x: 0.6, y: 0.6, r: 0.15, c: "#c2522d" }, { x: 0.85, y: 0.25, r: 0.08, c: "#4b4fb8" }]) },
-  flow: { name: "onboarding-flow-v2.svg", mime: "image/svg+xml", data: svgFlow },
-  logos: { name: "logo-explorations.svg", mime: "image/svg+xml", data: svgLogos },
-  signupsChart: { name: "weekly-signups-chart.svg", mime: "image/svg+xml", data: () => svgChart("Weekly sign-ups (last 8 weeks)", [412, 438, 455, 431, 502, 548, 590, 671]) },
-  brief: {
-    name: "Q1-launch-brief.pdf",
-    mime: "application/pdf",
-    data: () =>
-      makePdf("Q1 Launch Brief: Shared Workspaces", [
-        "# Goal",
-        "Ship shared workspaces to all paid plans by 18 February.",
-        "Target: 30% of active teams create a second channel within 14 days.",
-        "# Audience",
-        "Team leads at 10-200 person companies who manage files in email today.",
-        "# Key messages",
-        "1. One home for every team's conversations and files.",
-        "2. Threads keep context; nobody digs through a wall of chat.",
-        "3. Files live next to the conversation that produced them.",
-        "# Milestones",
-        "6 Jan  Copy freeze      13 Jan  Beta cohort (40 teams)",
-        "27 Jan Pricing page     18 Feb  General availability",
-        "# Owners",
-        "Product: Maya L.   Design: Lucas F.   Marketing: Sofia M.   Eng: Priya R.",
-      ]),
-  },
-  research: {
-    name: "interview-synthesis-nov.pdf",
-    mime: "application/pdf",
-    data: () =>
-      makePdf("Customer interviews: November synthesis", [
-        "# Who we spoke to",
-        "14 interviews: 6 team leads, 5 individual contributors, 3 IT admins.",
-        "# Top themes",
-        "1. Files get lost in long chat histories (11 of 14).",
-        "2. People want to know what changed since they last looked (9 of 14).",
-        "3. Admins need simple member management, not a policy engine (3 of 3).",
-        "# Quotes",
-        "\"I search my email for the file someone posted in chat.\" - Ops lead",
-        "\"Threads are the only reason I can take a day off.\" - Designer",
-        "# Recommendation",
-        "Prioritise per-channel file libraries and a team-wide file search.",
-      ]),
-  },
-  postmortem: {
-    name: "postmortem-2026-11-18-upload-latency.md",
-    mime: "text/markdown",
-    data: () =>
-      Buffer.from(`# Postmortem: upload latency spike (18 Nov 2026)
-
-**Severity:** SEV-2  **Duration:** 47 minutes  **Author:** Noah Adeyemi
-
-## Summary
-Between 14:02 and 14:49 UTC, file uploads over 5 MB took 20-40 s (p95) instead of < 3 s.
-
-## Timeline
-- 14:02 Deploy of storage client 3.4.0 goes out
-- 14:09 Alert: upload p95 > 10 s
-- 14:21 Root cause identified: multipart chunk size reverted to 256 KB
-- 14:41 Hotfix 3.4.1 deployed
-- 14:49 Latency back to baseline
-
-## Root cause
-A config default changed between minor versions of the storage client. Our config relied on the default.
-
-## Action items
-- [x] Pin chunk size explicitly (Noah)
-- [ ] Add upload latency to the deploy canary checks (Tom)
-- [ ] Renovate: require changelog review for storage packages (Priya)
+  batMugs: pdf("BAT_CMD-2026-4812_minimugs_v1.pdf", "BAT - Brasserie La Cale - Mini mugs", [
+    "# Commande CMD-2026-4812",
+    "Client : Brasserie La Cale (fictif)",
+    "Article : Mini mug céramique blanc 15 cl - 50 ex.",
+    "Marquage : sublimation quadri, 2 faces, zone 70 x 50 mm",
+    "# Visuel",
+    "Logo client centré, Pantone 7621 C + noir. Texte : « La Cale - depuis 1998 »",
+    "# À valider par le client",
+    "[ ] Orthographe     [ ] Couleurs     [ ] Position du marquage",
+    "Bon pour accord : _____________     Date : ___/___/2026",
+  ]),
+  batGourdes: pdf("BAT_CMD-2026-4812_gourdes_inox_v2.pdf", "BAT - Brasserie La Cale - Gourdes inox 750 ml", [
+    "# Commande CMD-2026-4812 (complément)",
+    "Article : Gourde inox double paroi 750 ml, coloris noir mat - 30 ex.",
+    "Marquage : gravure laser, 1 position, 60 x 25 mm",
+    "# Modifications v2",
+    "Logo agrandi de 10 %, suppression de la baseline à la demande du client.",
+    "Bon pour accord : _____________     Date : ___/___/2026",
+  ]),
+  batBadges: pdf("BAT_badges_Festival_Escales_v3.pdf", "BAT - Badges nominatifs Festival Escales", [
+    "# Commande CMD-2026-4790",
+    "120 badges PVC 86 x 54 mm, impression recto, cordon tour de cou rouge",
+    "Fichier de noms : export_benevoles.csv (120 lignes)",
+    "# Points de contrôle",
+    "Police Poppins Bold 18 pt pour le prénom, 11 pt pour la fonction",
+    "Photo en option non retenue",
+  ]),
+  mockMug: png("rendu_minimug_face_A.png", 900, 600, "#f5f5f5", "#e9edf4", [{ x: 0.5, y: 0.55, r: 0.22, c: "#ffffff" }, { x: 0.5, y: 0.55, r: 0.09, c: "#b9403b" }]),
+  mockGourde: png("rendu_gourde_inox_noir.png", 600, 900, "#f5f5f5", "#d9d9d9", [{ x: 0.5, y: 0.5, r: 0.28, c: "#242424" }, { x: 0.5, y: 0.45, r: 0.08, c: "#bdbdbd" }]),
+  photoPalette: png("photo_palette_recue_quai2.png", 900, 600, "#c9a875", "#8d6e46", [{ x: 0.5, y: 0.45, r: 0.3, c: "#e9dcc3" }, { x: 0.3, y: 0.8, r: 0.12, c: "#6b5233" }]),
+  photoDefaut: png("photo_defaut_impression_tshirt.png", 800, 800, "#ffffff", "#f0f0f0", [{ x: 0.5, y: 0.5, r: 0.25, c: "#1e3151" }, { x: 0.62, y: 0.42, r: 0.05, c: "#ffffff" }]),
+  logos: { name: "propositions_logo_salon_pro.svg", mime: "image/svg+xml", data: svgLogos } as SeedFile,
+  circuit: { name: "circuit_commande_personnalisee.svg", mime: "image/svg+xml", data: svgFlow } as SeedFile,
+  chart: { name: "commandes_par_semaine.svg", mime: "image/svg+xml", data: () => svgChart("Commandes expédiées par semaine", [86, 92, 101, 97, 118, 124, 131, 142]) } as SeedFile,
+  planning: text("planning_production_semaine_49.csv", "text/csv", `poste,lundi,mardi,mercredi,jeudi,vendredi
+Impression numérique,CMD-4812 mugs,CMD-4812 gourdes,CMD-4820 tote bags,CMD-4820 tote bags,Maintenance
+Badges,CMD-4790 (120 ex.),CMD-4803 (60 ex.),Stock badges vierges,CMD-4811 (300 ex.),CMD-4811 (suite)
+Gravure laser,CMD-4812 gourdes,CMD-4799 stylos,CMD-4799 stylos,Libre,Libre
+Brodure (sous-traitance),Départ CMD-4795,,,Retour CMD-4795,
 `),
-  },
-  apiGuide: {
-    name: "api-v2-migration-guide.md",
-    mime: "text/markdown",
-    data: () =>
-      Buffer.from(`# API v2 migration guide (draft)
-
-## What changes
-| v1 | v2 |
-|----|----|
-| \`GET /channels/:id/messages?page=2\` | \`GET /channels/:id/messages?cursor=...\` |
-| Offset pagination | Cursor pagination |
-| \`file_url\` (public) | \`file_id\` + signed download URL |
-
-## Timeline
-1. 15 Jan: v2 in beta behind \`X-Api-Version: 2\`
-2. 1 Mar: v2 default, v1 deprecated
-3. 1 Jun: v1 removed
-
-## Open questions
-- Do we keep \`include=replies\` or always nest replies?
-- Rate limits: per token or per team?
+  bl: text("BL_CMD-2026-4795_Domaine_des_Coteaux.csv", "text/csv", `ref,designation,quantite,colis,poids_kg
+TSH-ORG-M,T-shirt coton bio brodé - M,40,2,9.6
+TSH-ORG-L,T-shirt coton bio brodé - L,35,2,8.4
+SWT-NAV-L,Sweat marine brodé - L,20,1,11.2
+TOT-NAT,Tote bag naturel sérigraphié,100,1,7.5
 `),
-  },
-  openapi: {
-    name: "messages.openapi.json",
-    mime: "application/json",
-    data: () =>
-      Buffer.from(JSON.stringify({ openapi: "3.1.0", info: { title: "IsoTeams Messages API", version: "2.0.0-beta" }, paths: { "/channels/{id}/messages": { get: { parameters: [{ name: "cursor", in: "query" }], responses: { "200": { description: "A page of messages" } } } } } }, null, 2)),
-  },
-  signupsCsv: {
-    name: "weekly-signups.csv",
-    mime: "text/csv",
-    data: () =>
-      Buffer.from(`week,signups,activated,activation_rate,top_channel
-2026-10-05,412,231,56.1%,organic
-2026-10-12,438,249,56.8%,organic
-2026-10-19,455,262,57.6%,referral
-2026-10-26,431,240,55.7%,organic
-2026-11-02,502,297,59.2%,paid-social
-2026-11-09,548,334,60.9%,paid-social
-2026-11-16,590,366,62.0%,referral
-2026-11-23,671,428,63.8%,newsletter
+  procedure: text("procedure_reception_marchandises.md", "text/markdown", `# Procédure : réception des marchandises
+
+1. Contrôler le nombre de colis ou de palettes avec le bon de livraison.
+2. Ouvrir un colis au hasard : quantité, coloris, tailles.
+3. Toute anomalie : photo + réserve écrite sur le bon du transporteur.
+4. Publier dans **Réception palettes et colis** avec le numéro de commande.
+5. Ranger en zone « à produire » avec l’étiquette commande.
+
+> Les réserves doivent être confirmées au transporteur sous 3 jours ouvrés.
 `),
-  },
-  budget: {
-    name: "budget-2027-draft.csv",
-    mime: "text/csv",
-    data: () =>
-      Buffer.from(`department,2026_actual,2027_proposed,change,notes
-Product & Design,1240000,1385000,+11.7%,2 hires (designer + researcher)
-Engineering,3410000,3760000,+10.3%,3 hires + infra growth
-Marketing,980000,1120000,+14.3%,Launch campaign Q1
-Customer Success,610000,690000,+13.1%,EU coverage
-Operations,420000,435000,+3.6%,Flat headcount
-Total,6660000,7390000,+11.0%,
+  litiges: text("reporting_litiges_novembre.csv", "text/csv", `date,commande,client,motif,statut,geste_commercial
+2026-11-04,CMD-4701,Cabinet Avalis,Couleur logo non conforme,Clos,Réimpression
+2026-11-12,CMD-4733,Festival Escales,Retard livraison 2 jours,Clos,Frais de port offerts
+2026-11-19,CMD-4752,Clinique du Parc,10 pièces manquantes,En cours,Envoi complément
+2026-11-27,CMD-4768,Brasserie La Cale,Retour positif client,Clos,
 `),
-  },
-  scorecard: {
-    name: "interview-scorecard-designer.md",
-    mime: "text/markdown",
-    data: () =>
-      Buffer.from(`# Interview scorecard: Product Designer
-
-Score each area 1-4. Write evidence, not impressions.
-
-1. **Problem framing**: Did they ask who the user is before sketching?
-2. **Craft**: Hierarchy, spacing, type. Would we ship it?
-3. **Collaboration**: How do they handle pushback from engineering?
-4. **Communication**: Can they explain a trade-off in two sentences?
-
-Overall recommendation: Strong yes / Yes / No / Strong no
+  budget: text("budget_2027_previsionnel.csv", "text/csv", `poste,realise_2026,previsionnel_2027,evolution,commentaire
+Matières et textiles,412000,455000,+10.4%,Hausse coton bio
+Sous-traitance broderie,96000,88000,-8.3%,Nouvelle brodeuse interne
+Machines,35000,62000,+77.1%,Remplacement imprimante UV
+Transport,48000,51000,+6.3%,
+Salaires,690000,735000,+6.5%,1 recrutement PAO
 `),
-  },
-  campaignCopy: {
-    name: "launch-email-copy-v4.txt",
-    mime: "text/plain",
-    data: () =>
-      Buffer.from(`Subject A: Your team finally has a home
-Subject B: Stop digging through chat for that file
+  ficheposte: text("fiche_de_poste_infographiste.md", "text/markdown", `# Fiche de poste : Infographiste PAO (CDI)
 
-Preheader: Channels, threads and files, together.
+**Missions**
+- Préparer les BAT à partir des fichiers clients (vectorisation, colorimétrie)
+- Échanger avec les chargées de clientèle pour les validations
+- Préparer les fichiers de production (impression, gravure, broderie)
 
-Hi {first_name},
-
-Every team has the same problem: the conversation is in one place and the files are somewhere else.
-Shared workspaces fix that. Each team gets channels for every topic, and every file lands in the channel where it was discussed.
-
-[Create your first workspace]
-
-Talk soon,
-Sofia and the team
+**Profil** : Illustrator, InDesign, notions de chaînes graphiques textile.
 `),
-  },
-  roadmap: { name: "roadmap-h1-2027.png", mime: "image/png", data: () => makePng(1000, 420, "#ffffff", "#e2efec", [{ x: 0.15, y: 0.5, r: 0.06, c: "#0e5e5a" }, { x: 0.4, y: 0.5, r: 0.06, c: "#0e5e5a" }, { x: 0.65, y: 0.5, r: 0.06, c: "#e0703a" }, { x: 0.9, y: 0.5, r: 0.06, c: "#c9c3b8" }]) },
-  offsite: { name: "offsite-lisbon-photo.png", mime: "image/png", data: () => makePng(900, 600, "#f2c14e", "#2b6cb0", [{ x: 0.5, y: 0.75, r: 0.35, c: "#e7c9a9" }, { x: 0.8, y: 0.2, r: 0.08, c: "#fff6d5" }]) },
-  feedbackCsv: {
-    name: "nps-comments-november.csv",
-    mime: "text/csv",
-    data: () =>
-      Buffer.from(`score,segment,comment
-10,Team lead,"Threads changed how we run standups"
-9,IC,"Love that files stay with the conversation"
-6,Admin,"Need bulk add for members"
-4,IC,"Notifications are too noisy on mobile"
-8,Team lead,"Search across teams would be great"
-`),
-  },
-} satisfies Record<string, SeedFile>;
+  charte: pdf("guide_BAT_bonnes_pratiques.pdf", "Guide BAT : bonnes pratiques", [
+    "# Avant d'envoyer un BAT",
+    "1. Vérifier l'orthographe avec le bon de commande.",
+    "2. Indiquer les références Pantone et la technique de marquage.",
+    "3. Préciser les dimensions de la zone de marquage en mm.",
+    "# Nommage des fichiers",
+    "BAT_<numéro de commande>_<article>_v<version>.pdf",
+    "# Délai de relance client",
+    "48 h sans réponse : relance par la chargée de clientèle.",
+  ]),
+};
 
 const TEAMS: TeamSeed[] = [
   {
-    name: "Northwind Studio",
-    description: "Product and design for the shared workspaces launch.",
-    color: "#0E5E5A",
+    name: "Flux de production tous pôles",
+    description: "Suivi des commandes de la validation du BAT jusqu’à l’expédition.",
+    color: "#1E3151",
     visibility: "PUBLIC",
-    owners: ["maya"],
-    members: ["amara", "lucas", "tom", "sofia", "kenji", "priya"],
+    owners: ["camille"],
+    members: ["julie", "hugo", "sarah", "thomas", "lea", "nicolas", "emma", "ines"],
     channels: [
       {
-        name: "General",
-        description: "Team-wide news and questions.",
+        name: "Général", general: true, description: "Informations communes à tous les pôles de production.",
         threads: [
-          { by: "maya", at: 6 * D, body: "Welcome to the new home for Northwind Studio 👋 Design work goes in #design-crit, launch logistics in #launch-q1, and interview notes in #research.", replies: [["lucas", "Finally. My bookmarks folder thanks you.", 6 * D - 20], ["amara", "Moving the copy doc links over today.", 6 * D - 45]] },
-          { by: "priya", at: 3 * D + 4 * H, body: "Heads up: staging will be down Thursday 07:00-08:00 UTC for the database upgrade. Nothing to do on your side.", replies: [["tom", "Noted, I'll avoid merging anything risky Wednesday evening.", 3 * D + 3 * H]] },
-          { by: "chloe", at: 26 * H, body: "Lisbon offsite is confirmed for 12-14 March 🎉 Flights are booked through ops this time, please send me your preferred departure airport by Friday.", files: [f.offsite], replies: [["kenji", "Amsterdam for me, thanks Chloé!", 25 * H], ["amara", "London Heathrow. Can't wait.", 24 * H], ["maya", "@Chloé Martin can we hold one afternoon for the roadmap review?", 22 * H], ["chloe", "Done, Thursday afternoon is blocked.", 21 * H]] },
-          { by: "maya", at: 90, body: "Reminder: roadmap review tomorrow at 10:00. Please skim the H1 draft before then so we can spend the time on trade-offs, not reading.", files: [f.roadmap], replies: [["sofia", "Will do. I'll bring the launch timing questions.", 70]] },
+          { by: "camille", at: 6 * D, subject: "Planning de production semaine 49", body: "Bonjour à tous,\nVoici le planning de la semaine. La gravure laser est libre jeudi et vendredi si vous avez des urgences.", files: [f.planning], reactions: [["sarah", "👍"], ["nicolas", "👍"], ["thomas", "🙏"]], replies: [{ by: "nicolas", at: 6 * D - 40, body: "Noté pour les badges. On aura besoin de cordons rouges supplémentaires pour la CMD-4811." }, { by: "camille", at: 6 * D - 75, body: "@Nicolas Perrin je passe la commande de cordons aujourd’hui." }] },
+          { by: "emma", at: 3 * D, subject: "Rappel : nommage des fichiers BAT", body: "Pour retrouver les BAT facilement, merci d’utiliser le format BAT_numéro de commande_article_version. Le guide est joint.", files: [f.charte], reactions: [["hugo", "👍"], ["julie", "👍"], ["camille", "❤️"]] },
+          { by: "marc", at: 5 * H, subject: "Visite client jeudi 10 h", body: "Le Domaine des Coteaux vient visiter l’atelier jeudi à 10 h. Merci de garder les postes rangés et de prévoir une démonstration de gravure laser.", reactions: [["camille", "👍"], ["sarah", "👍"]], replies: [{ by: "sarah", at: 4 * H, body: "Je prépare quelques gourdes pour la démonstration." }] },
         ],
       },
       {
-        name: "design-crit",
-        description: "Share work in progress. Be kind, be specific.",
+        name: "Flux commandes Pôle Numérique", description: "Impression numérique, sublimation, gravure : demandes de BAT et lancements de production.",
         threads: [
-          { by: "lucas", at: 4 * D, body: "Moodboard for the new marketing site direction. Leaning into warm paper tones and our teal, with ember as the only accent. Thoughts?", files: [f.moodboard], replies: [["amara", "The paper texture makes it feel calmer than every other SaaS site. Big yes.", 4 * D - 30], ["tom", "From a build point of view: can we keep the texture as a CSS gradient instead of an image? Saves ~200 KB.", 4 * D - 50], ["lucas", "Good call, I'll check if it survives as a gradient.", 4 * D - 80]] },
-          { by: "lucas", at: 2 * D + 5 * H, body: "Logo explorations round 2. Option A is the current mark refined, B-D push the colour. I'm still on A.", files: [f.logos], replies: [["maya", "A. The teal is already recognisable for our beta users.", 2 * D + 4 * H], ["sofia", "A for the product, but D would be fun for the launch merch.", 2 * D + 3 * H], ["kenji", "A 👍", 2 * D + 2 * H], ["amara", "A, and I like Sofia's merch idea.", 2 * D + H]] },
-          { by: "lucas", at: 5 * H, body: "Two crops of the homepage hero for review. A is for wide screens, B is the square we'd use on social.", files: [f.heroA, f.heroB], replies: [["maya", "A feels more like us. On B the ember circle fights with the headline.", 4 * H], ["amara", "Agree with Maya. Could B have the circle lower so the headline sits above it?", 3 * H], ["lucas", "Trying that now.", 2 * H]] },
+          {
+            by: "julie", at: 7 * D + 2 * H, subject: "BAT Brasserie La Cale : mini mugs x 50 + gourdes inox 750 ml x 30",
+            body: "Bonjour @Hugo Lefèvre,\n\nPeux-tu me préparer un BAT pour cette demande ?\n\\\\SRV-FICHIERS\\Visuels_clients\\B\\Brasserie La Cale\\CMD-2026-4812\n\nMerci pour ton aide, bonne journée",
+            reactions: [["hugo", "👍"]],
+            replies: [
+              { by: "hugo", at: 6 * D + 22 * H, body: "@Julie Morel le BAT des mini mugs est disponible.", files: [f.batMugs, f.mockMug], reactions: [["julie", "🙏"]] },
+              { by: "julie", at: 4 * D, body: "@Hugo Lefèvre en complément, peux-tu préparer le BAT des gourdes inox ? Même dossier, sous-dossier GOURDES." },
+              { by: "hugo", at: 3 * D, body: "@Julie Morel BAT des gourdes disponible (v2 : logo agrandi, sans baseline).", files: [f.batGourdes, f.mockGourde], reactions: [["julie", "👍"], ["camille", "👍"]] },
+              { by: "julie", at: 26 * H, body: "Les deux BAT sont validés par le client 🎉" },
+              { by: "julie", at: 3 * H, body: "@Sarah Benali peux-tu lancer la production des mini mugs et des gourdes ? Merci d’avance", reactions: [["sarah", "👍"]] },
+              { by: "sarah", at: 50, body: "C’est lancé, les mugs sortent ce soir et les gourdes passent en gravure demain matin.", reactions: [["julie", "❤️"]] },
+            ],
+          },
+          {
+            by: "lea", at: 2 * D, subject: "Tote bags Clinique du Parc : 200 ex., délai serré",
+            body: "Commande CMD-2026-4820 confirmée ce matin. Livraison souhaitée le 16/12. @Camille Durand est-ce que c’est jouable avec le planning actuel ?",
+            replies: [
+              { by: "camille", at: 2 * D - 60, body: "Oui si le BAT est validé avant jeudi. Je réserve mercredi et jeudi sur la machine." },
+              { by: "emma", at: 2 * D - 90, body: "Je prends le BAT, retour demain matin." },
+            ],
+          },
+          { by: "sarah", at: 30 * H, subject: "Maintenance imprimante UV vendredi", body: "Le technicien passe vendredi de 8 h à 12 h. Aucune impression UV possible sur ce créneau.", reactions: [["camille", "👍"], ["julie", "👍"]] },
         ],
       },
       {
-        name: "launch-q1",
-        description: "Everything for the shared workspaces launch on 18 Feb.",
+        name: "Flux commandes Pôle Badges", description: "Badges nominatifs, cordons et porte-badges.",
         threads: [
-          { by: "maya", at: 5 * D, body: "Here's the launch brief. Milestones and owners are on page 1. Shout if your name is next to something you didn't agree to 😅", files: [f.brief], replies: [["priya", "Engineering milestones look right. Beta cohort on 13 Jan is tight but doable.", 5 * D - 60], ["sofia", "Pricing page on 27 Jan works for us.", 5 * D - 90]] },
-          { by: "amara", at: 30 * H, body: "Launch email copy v4. Two subject lines to A/B test. I'd love a second pair of eyes on the opening paragraph.", files: [f.campaignCopy], replies: [["sofia", "Subject B will win on open rate, I'd bet on it.", 29 * H], ["maya", "Opening paragraph reads well. Maybe cut \"finally\" from subject A, it sounds like we were late.", 28 * H], ["amara", "Ha, fair. v5 coming tomorrow.", 27 * H]] },
-          { by: "kenji", at: 3 * H, body: "Sign-ups are up 14% week on week, mostly from the newsletter. Chart and raw numbers attached.", files: [f.signupsChart, f.signupsCsv], replies: [["sofia", "That's the newsletter feature on shared workspaces paying off.", 2 * H], ["maya", "Great news. Can we split activation by acquisition channel next week?", H + 20], ["kenji", "Yes, I'll add it to Monday's report.", H]] },
+          {
+            by: "lea", at: 4 * D, subject: "Badges Festival Escales : 120 bénévoles",
+            body: "Le fichier des noms est arrivé. @Emma Lambert tu peux préparer le BAT ? Cordons rouges demandés.",
+            replies: [
+              { by: "emma", at: 3 * D + 20 * H, body: "BAT v3 en pièce jointe : police agrandie pour les prénoms.", files: [f.batBadges] },
+              { by: "lea", at: 3 * D, body: "Validé par le client ✅" },
+              { by: "nicolas", at: 2 * D, body: "Badges imprimés et contrôlés, 120/120. Prêts pour l’expédition.", reactions: [["lea", "🙏"], ["thomas", "👍"]] },
+            ],
+          },
+          { by: "nicolas", at: 9 * H, subject: "Stock de badges PVC vierges", body: "Il reste environ 400 badges vierges. Avec la CMD-4811 (300 ex.), il faudra recommander cette semaine.", replies: [{ by: "ines", at: 8 * H, body: "Commande fournisseur passée, livraison prévue mardi." }] },
         ],
       },
       {
-        name: "research",
-        description: "Interview notes, synthesis and open questions.",
+        name: "Retours clients (litiges ou positifs)", description: "Tous les retours clients, bons ou mauvais, pour s’améliorer.",
         threads: [
-          { by: "maya", at: 8 * D, body: "November interview synthesis is ready. TL;DR: files get lost in chat, and people want a quick 'what changed' view.", files: [f.research], replies: [["lucas", "The quote about searching email for a chat file is painfully real.", 8 * D - 40], ["elena", "Matches what I hear in support tickets every week.", 7 * D]] },
-          { by: "lucas", at: 2 * D, body: "Updated onboarding flow based on the interviews. The biggest drop-off is at 'First post', so I'm proposing a pre-filled welcome post.", files: [f.flow], replies: [["tom", "Pre-filled post is easy to build. Do we let people edit it before posting?", 2 * D - 30], ["lucas", "Yes, editable and skippable.", 2 * D - 45]] },
+          { by: "julie", at: 5 * D, subject: "Défaut d’impression : t-shirts Cabinet Avalis", body: "Le client signale un léger décalage du logo sur 6 t-shirts. Photo jointe. On propose une réimpression ?", files: [f.photoDefaut], replies: [{ by: "camille", at: 5 * D - 120, body: "Oui, réimpression des 6 pièces en priorité. @Sarah Benali tu peux caler ça demain ?" }, { by: "sarah", at: 4 * D, body: "Fait, envoyé ce matin." }] },
+          { by: "lea", at: 20 * H, subject: "Retour très positif : Brasserie La Cale", body: "Le gérant a adoré les premiers mugs reçus en échantillon. Il parle d’une recommande pour l’été 😊", reactions: [["julie", "❤️"], ["hugo", "😆"], ["camille", "👍"], ["sarah", "❤️"]] },
         ],
       },
     ],
   },
   {
-    name: "Platform Engineering",
-    description: "APIs, infrastructure and on-call.",
-    color: "#4B4FB8",
+    name: "Expéditions - Livraisons",
+    description: "Réceptions fournisseurs, départs transporteurs et suivi des colis.",
+    color: "#E7711B",
     visibility: "PUBLIC",
-    owners: ["priya"],
-    members: ["tom", "noah", "maya", "kenji"],
+    owners: ["thomas"],
+    members: ["camille", "ines", "julie", "nicolas"],
     channels: [
+      { name: "Général", general: true, description: "Infos logistique.", threads: [{ by: "thomas", at: 4 * D, subject: "Procédure de réception mise à jour", body: "J’ai mis à jour la procédure de réception. Merci de la relire, surtout le point sur les réserves transporteur.", files: [f.procedure], reactions: [["ines", "👍"], ["camille", "👍"]] }] },
       {
-        name: "General",
-        description: "Engineering announcements.",
+        name: "Réception palettes et colis", description: "Une publication par arrivage, avec le numéro de commande.",
         threads: [
-          { by: "priya", at: 2 * D, body: "On-call rotation for December is up. Noah has the holiday week, thank you Noah 🙏", replies: [["noah", "Happy to. I'll be the one eating cake next to my laptop.", 2 * D - 15]] },
-          { by: "tom", at: 6 * H, body: "Node 22 upgrade is merged. CI is 18% faster. Please rebase open PRs.", replies: [["noah", "Nice. My branch went green first try after rebasing.", 5 * H]] },
+          { by: "thomas", at: 26 * H, subject: "1 palette textile reçue : CMD-2026-4795", body: "Palette conforme au bon de livraison, rangée en zone à produire.", files: [f.photoPalette, f.bl], replies: [{ by: "camille", at: 25 * H, body: "Merci Thomas, la broderie part en sous-traitance lundi." }] },
+          { by: "thomas", at: 3 * H, body: "1 colis reçu : badges PVC vierges (commande fournisseur).", reactions: [["nicolas", "🙏"]] },
         ],
       },
-      {
-        name: "incidents",
-        description: "Live incidents and postmortems.",
-        threads: [
-          { by: "noah", at: 15 * D, body: "Postmortem for the 18 Nov upload latency spike. Root cause was a changed default in the storage client. Two action items still open.", files: [f.postmortem], replies: [["priya", "Thanks for the clear write-up. Tom, can you take the canary check this sprint?", 15 * D - 60], ["tom", "On it.", 15 * D - 70]] },
-        ],
-      },
-      {
-        name: "api-v2",
-        description: "Design and rollout of the v2 public API.",
-        threads: [
-          { by: "noah", at: 3 * D, body: "Draft migration guide for API v2. Biggest change is cursor pagination. Open questions at the bottom.", files: [f.apiGuide, f.openapi], replies: [["tom", "Always nest replies. Clients keep asking for it.", 3 * D - 30], ["priya", "Rate limits per team, otherwise one noisy integration starves everyone else's tokens.", 3 * D - 60], ["maya", "From the product side: 3 months between deprecation and removal feels short for enterprise customers.", 2 * D], ["noah", "Fair. I'll move removal to 1 September.", 2 * D - 30]] },
-        ],
-      },
-      { name: "code-review", description: "Ask for reviews, share patterns.", threads: [{ by: "tom", at: 50, body: "Small one: https://example.com/pr/482 adds keyboard shortcuts to the composer. Anyone around to review?", replies: [["noah", "Looking now.", 40]] }] },
+      { name: "Départs transporteurs", description: "Enlèvements du jour.", threads: [{ by: "thomas", at: 70, subject: "Enlèvements du jour", body: "Chronopost 16 h : CMD-4790 (Festival Escales, 2 colis).\nMessagerie palette 17 h : CMD-4801.", replies: [{ by: "ines", at: 45, body: "@Thomas Girard les étiquettes de la CMD-4801 sont imprimées et posées sur la palette." }] }] },
     ],
   },
   {
-    name: "Growth & Marketing",
-    description: "Campaigns, content and the numbers behind them.",
-    color: "#B03A5B",
+    name: "Pôle commercial - Négoce et production",
+    description: "Devis, suivi clients et reporting.",
+    color: "#EB6A65",
     visibility: "PUBLIC",
-    owners: ["sofia"],
-    members: ["amara", "kenji", "maya"],
+    owners: ["lea"],
+    members: ["julie", "marc", "camille", "ines"],
     channels: [
-      { name: "General", description: "Marketing team updates.", threads: [{ by: "sofia", at: 4 * D, body: "Q1 campaign calendar is final. Launch week is 16-20 Feb, newsletter goes out on the 18th.", replies: [["amara", "Blog post draft will be ready by 2 Feb.", 4 * D - 60]] }] },
-      { name: "campaigns", description: "Plans and creative for each campaign.", threads: [{ by: "amara", at: 20 * H, body: "Social cut of the hero image for launch day.", files: [f.heroB], replies: [["sofia", "Love it. Schedule it for 09:00 CET on the 18th.", 19 * H]] }] },
-      { name: "analytics", description: "Dashboards and data questions.", threads: [{ by: "kenji", at: 3 * H, body: "Same sign-up data as in #launch-q1, posting here for the marketing folks.", files: [f.signupsCsv] }] },
+      { name: "Général", general: true, description: "Vie du pôle commercial.", threads: [{ by: "lea", at: 2 * D, subject: "Salon pro de mars : visuels du stand", body: "Hugo a proposé 4 déclinaisons du logo pour les goodies du salon. Votre préférée ?", files: [f.logos], reactions: [["julie", "👍"], ["marc", "👍"]], replies: [{ by: "julie", at: 2 * D - 30, body: "La A, elle reste fidèle à la charte." }, { by: "marc", at: 2 * D - 60, body: "A pour le stand, C pour les tote bags." }] }] },
+      { name: "Reporting litiges clients", description: "Tableau mensuel des litiges et gestes commerciaux.", threads: [{ by: "ines", at: 3 * D, subject: "Reporting litiges : novembre", body: "4 dossiers ce mois-ci, dont 1 encore en cours (Clinique du Parc, pièces manquantes).", files: [f.litiges], replies: [{ by: "lea", at: 3 * D - 30, body: "Le complément Clinique du Parc part jeudi." }] }] },
     ],
   },
   {
-    name: "Leadership",
-    description: "Private space for the leadership group.",
-    color: "#9A6B12",
+    name: "Pôle PAO",
+    description: "Préparation des fichiers, BAT et bibliothèque de logos clients.",
+    color: "#3E7C6B",
+    visibility: "PUBLIC",
+    owners: ["emma"],
+    members: ["hugo", "julie", "camille"],
+    channels: [
+      { name: "Général", general: true, description: "Organisation du pôle PAO.", threads: [{ by: "emma", at: 5 * D, subject: "Circuit d’une commande personnalisée", body: "Schéma du circuit actuel. L’étape « Validation client » est celle qui nous fait perdre le plus de temps : idées bienvenues.", files: [f.circuit], replies: [{ by: "julie", at: 5 * D - 50, body: "On pourrait relancer automatiquement à 48 h ?" }, { by: "emma", at: 5 * D - 80, body: "Bonne idée, je l’ajoute au guide BAT." }] }] },
+      { name: "Validations BAT", description: "BAT en attente de retour client.", threads: [{ by: "hugo", at: 7 * H, subject: "BAT en attente au 03/12", body: "• CMD-4820 Clinique du Parc : envoyé hier\n• CMD-4811 badges salon : à envoyer demain\n• CMD-4799 stylos gravés : validé" }] },
+    ],
+  },
+  {
+    name: "Isocom - Vie de l’entreprise",
+    description: "Infos internes, CSE, bons plans et informatique.",
+    color: "#2A4470",
+    visibility: "PUBLIC",
+    owners: ["ines"],
+    members: ["camille", "julie", "hugo", "sarah", "thomas", "lea", "nicolas", "marc", "emma"],
+    channels: [
+      { name: "Général", general: true, description: "Discussion générale vie d’entreprise.", threads: [{ by: "marc", at: 8 * D, subject: "Bienvenue sur IsoTeams", body: "Toutes nos discussions d’équipe passent désormais ici. Un canal par sujet, une publication par commande : merci de jouer le jeu !", reactions: [["camille", "👍"], ["julie", "❤️"], ["hugo", "👍"], ["ines", "🙏"]] }] },
+      { name: "CSE - réunions et animations", description: "Comptes rendus et événements.", threads: [{ by: "ines", at: 2 * D, subject: "Repas de fin d’année : vendredi 19/12", body: "Le repas aura lieu à midi à l’atelier. Pensez à indiquer vos contraintes alimentaires en réponse.", replies: [{ by: "sarah", at: 2 * D - 20, body: "Végétarienne pour moi, merci !" }, { by: "thomas", at: 2 * D - 40, body: "Rien de spécial, j’apporte le dessert 🍰" }] }] },
+      { name: "Informatique : PC, téléphone, internet", description: "Demandes et incidents informatiques.", threads: [{ by: "hugo", at: 4 * H, subject: "Accès lent au serveur de fichiers", body: "Depuis ce matin, l’ouverture des dossiers Visuels_clients est très lente. Quelqu’un d’autre ?", replies: [{ by: "emma", at: 3 * H, body: "Pareil de mon côté." }, { by: "ines", at: 2 * H, body: "Le prestataire est prévenu, intervention cet après-midi." }] }] },
+    ],
+  },
+  {
+    name: "Direction",
+    description: "Espace privé de la direction et des responsables.",
+    color: "#16243D",
     visibility: "PRIVATE",
-    owners: ["maya"],
-    members: ["priya", "sofia", "chloe"],
+    owners: ["marc"],
+    members: ["camille", "ines", "lea"],
     channels: [
-      { name: "General", description: "Leadership discussions.", threads: [{ by: "maya", at: 2 * D, body: "Agenda for Monday: 2027 budget, hiring plan, offsite goals.", replies: [["chloe", "Added the offsite logistics doc to the agenda.", 2 * D - 30]] }] },
-      { name: "budget-2027", description: "Budget planning for next year.", threads: [{ by: "chloe", at: 26 * H, body: "First draft of the 2027 budget. Total is +11%, driven by headcount in Engineering and Product.", files: [f.budget], replies: [["priya", "Engineering number includes the infra growth we discussed.", 25 * H], ["sofia", "Marketing +14% is mostly the Q1 launch campaign, it drops back in H2.", 24 * H]] }] },
-      { name: "hiring", description: "Open roles and interview loops.", threads: [{ by: "maya", at: 9 * H, body: "Scorecard for the product designer loop. Please use it for every interview so we compare like with like.", files: [f.scorecard] }] },
+      { name: "Général", general: true, description: "Échanges de direction.", threads: [{ by: "marc", at: 2 * D, subject: "Ordre du jour de lundi", body: "Budget 2027, recrutement PAO, remplacement de l’imprimante UV.", replies: [{ by: "camille", at: 2 * D - 30, body: "J’ajoute le point sur les délais de validation BAT." }] }] },
+      { name: "Budget 2027", description: "Préparation du budget.", threads: [{ by: "ines", at: 26 * H, subject: "Budget prévisionnel 2027 : première version", body: "Le poste machines augmente fortement avec le remplacement de l’imprimante UV.", files: [f.budget, f.chart], replies: [{ by: "marc", at: 24 * H, body: "OK pour l’imprimante, on en reparle lundi pour le financement." }] }] },
+      { name: "Recrutement", description: "Postes ouverts.", threads: [{ by: "marc", at: 9 * H, subject: "Infographiste PAO en CDI", body: "Fiche de poste jointe. @Camille Durand tu participes aux entretiens ?", files: [f.ficheposte], replies: [{ by: "camille", at: 8 * H, body: "Oui, avec Emma." }] }] },
     ],
   },
   {
-    name: "Customer Voice",
-    description: "What customers tell us, straight from support and success.",
-    color: "#2F7D3B",
+    name: "Club sport & sorties",
+    description: "Course du midi, foot du jeudi et sorties d’équipe.",
+    color: "#B9403B",
     visibility: "PUBLIC",
-    owners: ["elena"],
-    members: ["amara", "kenji"],
-    channels: [
-      { name: "General", description: "Customer insights.", threads: [{ by: "elena", at: 5 * H, body: "November NPS comments are in. 62 overall, up from 54. Mobile notifications are the top complaint.", files: [f.feedbackCsv], replies: [["kenji", "I'll break it down by plan tier.", 4 * H]] }] },
-      { name: "feedback", description: "Feature requests from customers.", threads: [{ by: "elena", at: 2 * D, body: "Three enterprise customers asked for bulk member import this month." }] },
-    ],
-  },
-  {
-    name: "Social Club",
-    description: "Lunch spots, book club and pet photos.",
-    color: "#2B6CB0",
-    visibility: "PUBLIC",
-    owners: ["chloe"],
-    members: ["tom", "lucas", "noah", "elena"],
-    channels: [
-      { name: "General", description: "Anything goes.", threads: [{ by: "tom", at: 8 * H, body: "New ramen place on Kinkerstraat is excellent. Who's in for Friday lunch?", replies: [["lucas", "Me!", 7 * H], ["noah", "Count me in.", 6 * H]] }] },
-      { name: "book-club", description: "One book a month.", threads: [{ by: "elena", at: 3 * D, body: "December pick: 'The Design of Everyday Things'. Discussion on the 19th." }] },
-    ],
+    owners: ["thomas"],
+    members: ["sarah", "nicolas", "hugo"],
+    channels: [{ name: "Général", general: true, description: "Tout le sport.", threads: [{ by: "nicolas", at: 6 * H, subject: "Foot jeudi 12 h 15", body: "Il manque deux joueurs, qui est partant ?", replies: [{ by: "hugo", at: 5 * H, body: "Partant !" }] }] }],
   },
 ];
 
@@ -361,10 +284,13 @@ async function storeFile(file: SeedFile, teamId: string, channelId: string, uplo
   await db.file.create({ data: { teamId, channelId, uploaderId, messageId, name: file.name, mimeType: file.mime, size: data.length, storageKey: key, createdAt } });
 }
 
+const slug = (s: string) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
+
 async function main() {
-  console.log(`Seeding with storage driver "${storage.name}"…`);
+  console.log(`Données de démo, stockage "${storage.name}"…`);
   const old = await db.file.findMany({ select: { storageKey: true } });
   await Promise.all(old.map((o) => storage.delete(o.storageKey).catch(() => {})));
+  await db.reaction.deleteMany();
   await db.file.deleteMany();
   await db.message.deleteMany();
   await db.channel.deleteMany();
@@ -379,17 +305,15 @@ async function main() {
     users[key] = u.id;
   }
 
+  const react = async (messageId: string, reactions: Reaction[] | undefined, at: number) => {
+    for (const [i, [u, emoji]] of (reactions ?? []).entries()) {
+      await db.reaction.create({ data: { messageId, userId: users[u], emoji, createdAt: ago(Math.max(1, at - 5 - i * 3)) } });
+    }
+  };
+
   for (const [ti, t] of TEAMS.entries()) {
     const team = await db.team.create({
-      data: {
-        name: t.name,
-        slug: t.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
-        description: t.description,
-        color: t.color,
-        visibility: t.visibility,
-        createdById: users[t.owners[0]],
-        createdAt: ago(30 * D - ti * D),
-      },
+      data: { name: t.name, slug: slug(t.name), description: t.description, color: t.color, visibility: t.visibility, createdById: users[t.owners[0]], createdAt: ago(30 * D - ti * D) },
     });
     const everyone = [...new Set([...t.owners, ...t.members])];
     for (const [i, u] of everyone.entries()) {
@@ -397,23 +321,25 @@ async function main() {
     }
     for (const c of t.channels) {
       const channel = await db.channel.create({
-        data: { teamId: team.id, name: c.name, slug: c.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), description: c.description, isDefault: c.name === "General", createdAt: ago(29 * D - ti * D) },
+        data: { teamId: team.id, name: c.name, slug: c.general ? "general" : slug(c.name), description: c.description, isDefault: !!c.general, createdAt: ago(29 * D - ti * D) },
       });
       for (const th of c.threads) {
-        const msg = await db.message.create({ data: { channelId: channel.id, authorId: users[th.by], body: th.body, createdAt: ago(th.at) } });
+        const msg = await db.message.create({ data: { channelId: channel.id, authorId: users[th.by], subject: th.subject ?? null, body: th.body, createdAt: ago(th.at) } });
         for (const file of th.files ?? []) await storeFile(file, team.id, channel.id, users[th.by], msg.id, ago(th.at));
-        for (const [by, body, at, files] of th.replies ?? []) {
-          const r = await db.message.create({ data: { channelId: channel.id, authorId: users[by], body, parentId: msg.id, createdAt: ago(at) } });
-          for (const file of files ?? []) await storeFile(file, team.id, channel.id, users[by], r.id, ago(at));
+        await react(msg.id, th.reactions, th.at);
+        for (const r of th.replies ?? []) {
+          const reply = await db.message.create({ data: { channelId: channel.id, authorId: users[r.by], body: r.body, parentId: msg.id, createdAt: ago(r.at) } });
+          for (const file of r.files ?? []) await storeFile(file, team.id, channel.id, users[r.by], reply.id, ago(r.at));
+          await react(reply.id, r.reactions, r.at);
         }
       }
       for (const [by, at, file] of c.looseFiles ?? []) await storeFile(file, team.id, channel.id, users[by], null, ago(at));
     }
   }
 
-  const counts = await Promise.all([db.user.count(), db.team.count(), db.channel.count(), db.message.count(), db.file.count()]);
-  console.log(`Done: ${counts[0]} users, ${counts[1]} teams, ${counts[2]} channels, ${counts[3]} messages, ${counts[4]} files.`);
-  console.log("Sign in with maya@isoteams.dev / isoteams-demo (any *@isoteams.dev user works).");
+  const counts = await Promise.all([db.user.count(), db.team.count(), db.channel.count(), db.message.count(), db.file.count(), db.reaction.count()]);
+  console.log(`Terminé : ${counts[0]} utilisateurs, ${counts[1]} équipes, ${counts[2]} canaux, ${counts[3]} messages, ${counts[4]} fichiers, ${counts[5]} réactions.`);
+  console.log("Connexion : camille@isoteams.dev / isoteams-demo (tous les comptes *@isoteams.dev ont ce mot de passe).");
 }
 
 main()

@@ -1,19 +1,31 @@
 @import "tailwindcss";
 
+/* Charte Isocom : bleu marine #1E3151, corail #EB6A65, orange #E7711B, Poppins + Open Sans */
 @theme {
-  --color-ink: #12302e;
-  --color-ink-2: #1b4240;
-  --color-brand: #0e5e5a;
-  --color-brand-600: #0b4c49;
-  --color-brand-soft: #e2efec;
-  --color-ember: #e0703a;
-  --color-ember-soft: #fbe9df;
-  --color-paper: #f7f4ee;
+  --color-navy: #1e3151;
+  --color-navy-700: #16243d;
+  --color-navy-600: #2a4470;
+  --color-navy-50: #e9edf4;
+  --color-coral: #eb6a65;
+  --color-coral-700: #b9403b;
+  --color-coral-50: #fdeeed;
+  --color-orange: #e7711b;
+
+  /* Noms sémantiques utilisés partout dans l'app */
+  --color-ink: #1e3151;
+  --color-brand: #1e3151;
+  --color-brand-600: #16243d;
+  --color-brand-soft: #e9edf4;
+  --color-ember: #b9403b;
+  --color-ember-soft: #fdeeed;
+  --color-paper: #f5f5f5;
+  --color-panel: #fafafa;
   --color-card: #ffffff;
-  --color-line: #e7e1d6;
-  --color-muted: #6b6a63;
-  --color-text: #1d1f1e;
-  --font-sans: var(--font-body), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-line: #e1e1e1;
+  --color-muted: #616161;
+  --color-text: #242424;
+
+  --font-sans: var(--font-body), "Segoe UI", ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-head), var(--font-body), ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -26,19 +38,19 @@ body {
   background: var(--color-paper);
   color: var(--color-text);
   font-family: var(--font-sans);
+  font-size: 14px;
   -webkit-font-smoothing: antialiased;
 }
 
 .font-display {
   font-family: var(--font-display);
-  letter-spacing: -0.01em;
 }
 
 .btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-1.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
 }
 .btn-primary {
-  @apply bg-brand text-white hover:bg-brand-600;
+  @apply bg-navy text-white hover:bg-navy-600;
 }
 .btn-ghost {
   @apply text-text hover:bg-black/5;
@@ -50,15 +62,14 @@ body {
   @apply border border-red-200 bg-white text-red-700 hover:bg-red-50;
 }
 .input {
-  @apply w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-2 focus:ring-brand/20;
+  @apply w-full rounded-md border border-line bg-white px-3 py-2 text-sm outline-none transition placeholder:text-muted/80 focus:border-navy focus:ring-2 focus:ring-navy/15;
 }
 .label {
-  @apply mb-1 block text-sm font-medium;
+  @apply mb-1 block text-sm font-semibold;
 }
 .card {
-  @apply rounded-xl border border-line bg-card;
+  @apply rounded-lg border border-line bg-card;
 }
-
 .scrollbar-thin {
   scrollbar-width: thin;
 }

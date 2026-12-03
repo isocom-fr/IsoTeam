@@ -51,32 +51,32 @@ async function Preview({ params }: { params: Promise<{ id: string }> }) {
   return (
     <div className="mx-auto w-full max-w-5xl p-4 sm:p-8">
       <Link href={`/t/${file.team.slug}/${file.channel.slug}/files`} className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-text">
-        <IconBack width={16} height={16} /> {file.team.name} › #{file.channel.name}
+        <IconBack width={16} height={16} /> {file.team.name} › {file.channel.isDefault ? "Général" : file.channel.name}
       </Link>
       <div className="mb-5 flex flex-wrap items-start gap-3">
         <FileIcon mime={file.mimeType} name={file.name} size={44} />
         <div className="min-w-0 flex-1">
-          <h1 className="break-words font-display text-2xl font-bold text-ink">{file.name}</h1>
+          <h1 className="break-words font-display text-xl font-bold text-navy">{file.name}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
             <Avatar name={file.uploader.name} color={file.uploader.avatarColor} size={20} />
             {file.uploader.name} · <LocalTime iso={file.createdAt.toISOString()} mode="datetime" /> · {formatBytes(file.size)}
           </p>
         </div>
         <div className="flex gap-2">
-          <a href={src} target="_blank" rel="noreferrer" className="btn btn-outline"><IconExternal width={16} height={16} /> Open</a>
-          <a href={`${src}?download=1`} className="btn btn-primary"><IconDownload width={16} height={16} /> Download</a>
+          <a href={src} target="_blank" rel="noreferrer" className="btn btn-outline"><IconExternal width={16} height={16} /> Ouvrir</a>
+          <a href={`${src}?download=1`} className="btn btn-primary"><IconDownload width={16} height={16} /> Télécharger</a>
         </div>
       </div>
 
       {file.message?.body && (
-        <blockquote className="mb-5 rounded-lg border-l-4 border-brand/60 bg-white px-4 py-3 text-sm">
-          <span className="text-muted">Posted with: </span>{file.message.body}
+        <blockquote className="mb-5 rounded-md border-l-4 border-coral bg-white px-4 py-3 text-sm">
+          <span className="text-muted">Publié avec : </span>{file.message.body}
         </blockquote>
       )}
 
       <div className="card overflow-hidden">
         {kind === "image" ? (
-          <div className="flex justify-center bg-[repeating-conic-gradient(#f3f0ea_0%_25%,#fff_0%_50%)] bg-[length:20px_20px] p-4">
+          <div className="flex justify-center bg-[repeating-conic-gradient(#f0f0f0_0%_25%,#fff_0%_50%)] bg-[length:20px_20px] p-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={src} alt={file.name} className="max-h-[70vh] max-w-full rounded-md shadow" />
           </div>
@@ -87,15 +87,15 @@ async function Preview({ params }: { params: Promise<{ id: string }> }) {
         ) : (
           <div className="flex flex-col items-center gap-3 p-12 text-center">
             <FileIcon mime={file.mimeType} name={file.name} size={64} />
-            <p className="text-sm text-muted">No preview for this file type. Download it to open it on your device.</p>
+            <p className="text-sm text-muted">Pas d’aperçu pour ce type de fichier. Téléchargez-le pour l’ouvrir sur votre poste.</p>
           </div>
         )}
       </div>
 
       {canDelete && (
         <div className="mt-6 flex justify-end">
-          <ConfirmAction action={async () => { "use server"; await deleteFile(file.id); const { redirect } = await import("next/navigation"); redirect(`/t/${file.team.slug}/${file.channel.slug}/files`); }} confirmText={`Delete "${file.name}"?`}>
-            Delete file
+          <ConfirmAction action={async () => { "use server"; await deleteFile(file.id); const { redirect } = await import("next/navigation"); redirect(`/t/${file.team.slug}/${file.channel.slug}/files`); }} confirmText={`Supprimer « ${file.name} » ?`}>
+            Supprimer le fichier
           </ConfirmAction>
         </div>
       )}

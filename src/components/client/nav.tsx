@@ -2,21 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconFiles, IconTeams } from "@/components/icons";
+import { IconActivity, IconFiles, IconTeams } from "@/components/icons";
 
 const ITEMS = [
-  { href: "/teams", match: ["/teams", "/t/"], label: "Teams", Icon: IconTeams },
-  { href: "/files", match: ["/files"], label: "Files", Icon: IconFiles },
+  { href: "/activite", match: ["/activite"], label: "Activité", Icon: IconActivity },
+  { href: "/teams", match: ["/teams", "/t/"], label: "Équipes", Icon: IconTeams },
+  { href: "/files", match: ["/files"], label: "Fichiers", Icon: IconFiles },
 ];
 
 function isActive(path: string, match: string[]) {
-  return match.some((m) => path === m || path.startsWith(m.endsWith("/") ? m : m + "/") || path.startsWith(m));
+  return match.some((m) => path === m || path.startsWith(m.endsWith("/") ? m : m + "/"));
 }
 
 export function RailNav() {
   const path = usePathname();
   return (
-    <nav className="flex flex-col items-center gap-1" aria-label="Main">
+    <nav className="flex flex-col items-center gap-1 pt-2" aria-label="Navigation principale">
       {ITEMS.map(({ href, match, label, Icon }) => {
         const active = isActive(path, match);
         return (
@@ -24,11 +25,12 @@ export function RailNav() {
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`flex w-14 flex-col items-center gap-1 rounded-lg py-2 text-[11px] font-medium transition ${
-              active ? "bg-white/12 text-white" : "text-white/60 hover:bg-white/8 hover:text-white"
+            className={`relative flex w-[60px] flex-col items-center gap-0.5 rounded-md py-2 text-[10.5px] transition ${
+              active ? "font-semibold text-navy" : "text-muted hover:bg-black/5 hover:text-navy"
             }`}
           >
-            <Icon width={22} height={22} />
+            {active && <span className="absolute left-[-4px] top-2 bottom-2 w-[3px] rounded-full bg-coral" />}
+            <Icon width={22} height={22} strokeWidth={active ? 2.2 : 1.7} />
             {label}
           </Link>
         );
@@ -40,7 +42,7 @@ export function RailNav() {
 export function MobileNav() {
   const path = usePathname();
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex h-14 border-t border-line bg-white md:hidden">
+    <nav aria-label="Navigation principale" className="fixed inset-x-0 bottom-0 z-30 flex h-14 border-t border-line bg-white md:hidden">
       {ITEMS.map(({ href, match, label, Icon }) => {
         const active = isActive(path, match);
         return (
@@ -48,7 +50,7 @@ export function MobileNav() {
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${active ? "text-brand" : "text-muted"}`}
+            className={`flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] ${active ? "font-semibold text-navy" : "text-muted"}`}
           >
             <Icon width={22} height={22} />
             {label}
@@ -59,37 +61,48 @@ export function MobileNav() {
   );
 }
 
-export function ChannelLink({ href, children, exact = false }: { href: string; children: React.ReactNode; exact?: boolean }) {
+export function ChannelLink({
+  href,
+  children,
+  exact = false,
+  className = "",
+}: {
+  href: string;
+  children: React.ReactNode;
+  exact?: boolean;
+  className?: string;
+}) {
   const path = decodeURIComponent(usePathname());
   const active = exact ? path === href : path === href || path.startsWith(href + "/");
   return (
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm transition ${
-        active ? "bg-white font-semibold text-brand shadow-sm" : "text-text/80 hover:bg-black/5"
-      }`}
+      className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-[13.5px] transition ${
+        active ? "bg-white font-semibold text-navy shadow-[0_1px_2px_rgba(0,0,0,0.08)]" : "text-text hover:bg-black/[0.04]"
+      } ${className}`}
     >
       {children}
     </Link>
   );
 }
 
-export function Tabs({ tabs }: { tabs: { href: string; label: string }[] }) {
+export function Tabs({ tabs }: { tabs: { href: string; label: string; match?: string }[] }) {
   const path = decodeURIComponent(usePathname());
   return (
     <div className="flex gap-1" role="tablist">
       {tabs.map((t) => {
-        const active = path === t.href;
+        const active = path === t.href || (t.match ? path.startsWith(t.match) : false);
         return (
           <Link
             key={t.href}
             href={t.href}
             role="tab"
             aria-selected={active}
-            className={`border-b-2 px-3 py-2 text-sm font-medium transition ${active ? "border-brand text-brand" : "border-transparent text-muted hover:text-text"}`}
+            className={`relative px-2.5 py-3 text-sm transition ${active ? "font-semibold text-navy" : "text-muted hover:text-text"}`}
           >
             {t.label}
+            {active && <span className="absolute inset-x-2.5 bottom-0 h-[3px] rounded-t bg-coral" />}
           </Link>
         );
       })}

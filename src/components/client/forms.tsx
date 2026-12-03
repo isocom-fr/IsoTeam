@@ -10,7 +10,7 @@ export function SubmitButton({ children, className = "btn btn-primary", pendingT
   const { pending } = useFormStatus();
   return (
     <button type="submit" className={className} disabled={pending}>
-      {pending ? pendingText ?? "Working…" : children}
+      {pending ? pendingText ?? "Patientez…" : children}
     </button>
   );
 }
@@ -71,7 +71,7 @@ export function ConfirmAction({
           await action();
         } catch (e) {
           if (e && typeof e === "object" && "digest" in e && String((e as { digest: string }).digest).startsWith("NEXT_REDIRECT")) throw e;
-          alert(e instanceof Error ? e.message : "Something went wrong.");
+          alert(e instanceof Error ? e.message : "Une erreur est survenue.");
         }
       }}
       onSubmit={(e) => {

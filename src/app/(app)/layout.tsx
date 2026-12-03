@@ -4,26 +4,31 @@ import { logout } from "@/lib/actions";
 import { requireUser } from "@/lib/session";
 import { LogoMark } from "@/components/logo";
 import { Avatar } from "@/components/ui";
+import { IconSearch } from "@/components/icons";
 import { MobileNav, RailNav } from "@/components/client/nav";
 
-async function UserMenu({ placement }: { placement: "rail" | "top" }) {
+async function UserMenu() {
   const user = await requireUser();
   return (
-    <details className="group relative">
-      <summary className="flex cursor-pointer list-none items-center rounded-full ring-offset-2 focus-visible:ring-2 [&::-webkit-details-marker]:hidden" aria-label="Account menu">
-        <Avatar name={user.name} color={user.avatarColor} size={placement === "rail" ? 36 : 32} />
+    <details className="relative">
+      <summary className="flex cursor-pointer list-none items-center rounded-full outline-none ring-white/60 focus-visible:ring-2 [&::-webkit-details-marker]:hidden" aria-label="Mon compte">
+        <span className="rounded-full ring-2 ring-white/70"><Avatar name={user.name} color={user.avatarColor} size={30} /></span>
       </summary>
-      <div className={`absolute z-40 w-60 rounded-xl border border-line bg-white p-2 text-text shadow-lg ${placement === "rail" ? "bottom-0 left-12" : "right-0 top-10"}`}>
-        <div className="flex items-center gap-3 border-b border-line px-2 pb-3 pt-1">
-          <Avatar name={user.name} color={user.avatarColor} size={36} />
+      <div className="absolute right-0 top-11 z-50 w-72 rounded-lg border border-line bg-white p-3 text-text shadow-xl">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="font-display text-sm font-bold text-navy">ISOCOM</span>
+          <form action={logout}>
+            <button className="text-xs text-muted hover:text-text hover:underline">Se déconnecter</button>
+          </form>
+        </div>
+        <div className="flex items-center gap-3">
+          <Avatar name={user.name} color={user.avatarColor} size={48} />
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold">{user.name}</p>
+            <p className="truncate font-semibold">{user.name}</p>
             <p className="truncate text-xs text-muted">{user.email}</p>
+            {user.title && <p className="truncate text-xs text-muted">{user.title}</p>}
           </div>
         </div>
-        <form action={logout} className="pt-1">
-          <button className="w-full rounded-md px-2 py-2 text-left text-sm hover:bg-paper">Sign out</button>
-        </form>
       </div>
     </details>
   );
@@ -31,29 +36,41 @@ async function UserMenu({ placement }: { placement: "rail" | "top" }) {
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex h-dvh overflow-hidden">
-      <aside className="hidden w-[72px] shrink-0 flex-col items-center justify-between bg-ink py-3 md:flex">
-        <div className="flex flex-col items-center gap-4">
-          <Link href="/teams" aria-label="IsoTeams home"><LogoMark size={34} /></Link>
-          <Suspense fallback={<div className="h-28 w-14" />}>
-            <RailNav />
+    <div className="flex h-dvh flex-col overflow-hidden">
+      <header className="flex h-12 shrink-0 items-center gap-3 bg-navy px-3 text-white">
+        <Link href="/teams" className="flex shrink-0 items-center gap-2 md:w-[260px]" aria-label="IsoTeams, accueil">
+          <LogoMark size={28} onDark />
+          <span className="font-display text-[17px] font-bold tracking-tight">
+            Iso<span className="text-coral">Teams</span>
+          </span>
+        </Link>
+        <form action="/recherche" className="mx-auto hidden w-full max-w-xl sm:block" role="search">
+          <label className="relative block">
+            <span className="sr-only">Rechercher</span>
+            <IconSearch width={16} height={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-white/70" />
+            <input
+              name="q"
+              placeholder="Rechercher des messages et des fichiers"
+              className="h-8 w-full rounded-md border border-white/10 bg-white/12 pl-9 pr-3 text-sm text-white outline-none placeholder:text-white/65 focus:bg-white focus:text-text focus:placeholder:text-muted"
+            />
+          </label>
+        </form>
+        <Link href="/recherche" className="ml-auto rounded p-1.5 hover:bg-white/10 sm:hidden" aria-label="Rechercher">
+          <IconSearch width={20} height={20} />
+        </Link>
+        <div className="sm:ml-0">
+          <Suspense fallback={<span className="block h-8 w-8 rounded-full bg-white/15" />}>
+            <UserMenu />
           </Suspense>
         </div>
-        <Suspense fallback={<span className="h-9 w-9 rounded-full bg-white/10" />}>
-          <UserMenu placement="rail" />
-        </Suspense>
-      </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-12 shrink-0 items-center justify-between border-b border-line bg-ink px-3 md:hidden">
-          <Link href="/teams" className="flex items-center gap-2">
-            <LogoMark size={26} />
-            <span className="font-display text-lg font-bold text-white">IsoTeams</span>
-          </Link>
-          <Suspense fallback={<span className="h-8 w-8 rounded-full bg-white/10" />}>
-            <UserMenu placement="top" />
+      </header>
+      <div className="flex min-h-0 flex-1">
+        <aside className="hidden w-[68px] shrink-0 flex-col items-center border-r border-line bg-[#ebebeb] md:flex">
+          <Suspense fallback={null}>
+            <RailNav />
           </Suspense>
-        </header>
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-14 md:pb-0">{children}</div>
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto pb-14 md:pb-0">{children}</div>
       </div>
       <Suspense fallback={null}>
         <MobileNav />

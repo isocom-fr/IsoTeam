@@ -1,63 +1,65 @@
-# IsoTeams: plan for version one
+# IsoTeams : plan
 
-IsoTeams is a team workspace: people belong to teams, teams have channels, channels hold threaded
-conversations and a file library. Name chosen by the client; original logo (a roof over two people), palette
-(deep teal `#0E5E5A`, ink `#12302E`, ember `#E0703A`, warm paper `#F7F4EE`) and copy.
-Note: "Teams" is also the name of a Microsoft product; check trademark clearance before commercial use.
+IsoTeams est un espace de travail d'équipe : des personnes appartiennent à des équipes, les équipes ont des canaux, les canaux contiennent des publications (avec objet) et leurs fils de réponses, ainsi qu'une bibliothèque de fichiers.
+Charte graphique Isocom : bleu marine `#1e3151`, corail `#eb6a65`, orange `#e7711b`, polices Poppins (titres) et Open Sans (texte). Interface en français.
+Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le nom avant tout usage commercial. Aucun élément de marque Microsoft n'est utilisé.
 
 ## Stack
-- Next.js 16 (App Router, TypeScript, Tailwind v4, Cache Components on)
+- Next.js 16 (App Router, TypeScript, Tailwind v4, Cache Components activé)
 - Postgres via Prisma 6
-- Auth.js v5 (credentials: email + bcrypt password, JWT sessions)
-- File storage behind `StorageProvider` (`src/lib/storage`): local disk by default, Supabase Storage optional
+- Auth.js v5 (identifiants : e-mail + mot de passe bcrypt, sessions JWT)
+- Stockage des fichiers derrière `StorageProvider` (`src/lib/storage`) : disque local par défaut, Supabase Storage en option
 
-## Data model (`prisma/schema.prisma`)
-| Model | Key fields | Notes |
+## Modèle de données (`prisma/schema.prisma`)
+| Modèle | Champs clés | Notes |
 |---|---|---|
 | User | name, email (unique), passwordHash, title, avatarColor | |
 | Team | name, slug (unique), description, color, visibility PUBLIC/PRIVATE | createdBy → User |
 | Membership | userId, teamId, role OWNER/MEMBER | unique (userId, teamId) |
-| Channel | teamId, name, slug, description, isDefault | unique (teamId, slug); "General" is default and undeletable |
-| Message | channelId, authorId, body, parentId, editedAt | parentId = reply; one level of threading |
-| File | teamId, channelId, uploaderId, messageId?, name, mimeType, size, storageKey | messageId null = uploaded from the Files tab |
+| Channel | teamId, name, slug, description, isDefault | unique (teamId, slug) ; « Général » par défaut, non supprimable |
+| Message | channelId, authorId, subject?, body, parentId, editedAt | parentId = réponse ; un niveau de fil ; objet seulement sur la publication |
+| Reaction | messageId, userId, emoji | unique (messageId, userId, emoji) ; 6 émojis autorisés |
+| File | teamId, channelId, uploaderId, messageId?, name, mimeType, size, storageKey | messageId nul = envoyé depuis l'onglet Fichiers |
 
-## Screens
-| Route | Screen |
+## Écrans
+| Route | Écran |
 |---|---|
-| `/` | Landing page |
-| `/login`, `/signup` | Auth (`/login?demo=1` pre-fills the demo account) |
-| `/teams` | Your teams + discover public teams |
-| `/teams/new` | Create team |
-| `/t/[team]` | Team overview: channels with last activity, members, recent files (channel list on mobile) |
-| `/t/[team]/[channel]` | Posts: threads, replies, attachments, edit/delete |
-| `/t/[team]/[channel]/files` | Channel file library + upload |
-| `/t/[team]/[channel]/about` | Channel stats, rename, delete |
-| `/t/[team]/files` | All team files with search and type filter |
-| `/t/[team]/new-channel` | Create channel |
-| `/t/[team]/settings` | Team details, members (add by email, promote, remove), leave, delete |
-| `/files` | Files across all your teams |
-| `/files/[id]` | File preview (image, PDF, text, CSV table) + download |
+| `/` | Page d'accueil |
+| `/login`, `/signup` | Authentification (`/login?demo=1` préremplit le compte de démo) |
+| `/activite` | Flux d'activité : réponses, mentions, réactions (30 jours), filtres, fil ouvert à droite |
+| `/recherche?q=` | Recherche dans les messages et les noms de fichiers de mes équipes |
+| `/teams` | Mes équipes + équipes publiques à rejoindre |
+| `/teams/new` | Créer une équipe |
+| `/t/[team]` | Vue d'équipe : canaux, membres, fichiers récents |
+| `/t/[team]/[channel]` | Publications : nouvelle publication avec objet, « Ouvrir N réponses », 2 dernières réponses, répondre, réactions, mentions |
+| `/t/[team]/[channel]/fil/[id]` | Fil complet d'une publication, « Accéder au canal » |
+| `/t/[team]/[channel]/files` | Fichiers du canal + envoi |
+| `/t/[team]/[channel]/about` | Statistiques, renommer, supprimer |
+| `/t/[team]/files` | Tous les fichiers de l'équipe, recherche et filtre par type |
+| `/t/[team]/new-channel` | Créer un canal |
+| `/t/[team]/settings` | Détails, membres (ajout par e-mail, rôles, retrait), quitter, supprimer |
+| `/files`, `/files/[id]` | Fichiers de toutes mes équipes, aperçu (image, PDF, texte, CSV) + téléchargement |
 
-## Permissions
-- Public teams: anyone signed in can read and join. Private teams: invisible (404) to non-members.
-- Members post, reply, upload, create and rename channels.
-- Authors edit/delete their messages; owners can delete any message, file, channel; manage members; delete the team.
-- File downloads are checked against team membership on every request.
+Sur ordinateur, les pages d'équipe affichent le panneau « Équipes » (vues rapides Mentions/Réponses, arborescence équipes et canaux avec date du dernier message).
 
-## Third-party services
-| Service | Needed? | Local default |
+## Droits
+- Équipes publiques : tout utilisateur connecté peut lire et rejoindre. Équipes privées : invisibles (404) pour les non-membres.
+- Les membres publient, répondent, réagissent, envoient des fichiers, créent et renomment des canaux.
+- Les auteurs modifient/suppriment leurs messages ; les propriétaires peuvent supprimer tout message, fichier, canal, gérer les membres et supprimer l'équipe.
+- Chaque téléchargement est vérifié contre l'appartenance à l'équipe.
+
+## Services tiers
+| Service | Nécessaire ? | Par défaut en local |
 |---|---|---|
-| Postgres | yes | local Postgres (any host works: Supabase, Neon, RDS) |
-| Supabase Storage | optional | `LocalDiskStorage` writes to `./.data/uploads` |
-No paid service is required to run the app.
+| Postgres | oui | Postgres local (Supabase, Neon, RDS conviennent) |
+| Supabase Storage | optionnel | `LocalDiskStorage` écrit dans `./.data/uploads` |
+Aucun service payant n'est nécessaire.
 
-## Left out of version one
-- Realtime (posts refresh every 10 s while the tab is visible instead of websockets)
-- Chat (1:1/group DMs), meetings, calls, calendar
-- Notifications, unread counts, @mention autocomplete (mentions are only highlighted)
-- Reactions, rich text/markdown, emoji picker
-- Email invites and password reset (members are added by the email of an existing account)
-- OAuth / SSO sign-in
-- File versioning, folders, in-browser Office editing, virus scanning
-- Private channels inside a team, search across messages
-- Dark mode, i18n
+## Hors périmètre pour l'instant
+- Temps réel (rafraîchissement toutes les 10 s au lieu de websockets)
+- Conversations privées (chat 1:1 / groupe), réunions, appels, calendrier
+- Présence et statut, compteurs de non-lus, notifications push ou e-mail
+- Publications de type « Annonce », mise en forme riche, favoris / canaux épinglés
+- Invitations par e-mail, mot de passe oublié, SSO (Microsoft 365, Google)
+- Versions de fichiers, dossiers, édition Office en ligne, antivirus
+- Canaux privés dans une équipe, mode sombre

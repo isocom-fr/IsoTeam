@@ -5,7 +5,7 @@ import { formatBytes } from "@/lib/utils";
 import { EmptyState, PageSkeleton } from "@/components/ui";
 import { FileFilters, FileTable, typeWhere } from "@/components/file-table";
 
-export const metadata = { title: "Files" };
+export const metadata = { title: "Fichiers" };
 
 async function AllFiles({ searchParams }: { searchParams: PageProps<"/files">["searchParams"] }) {
   const sp = await searchParams;
@@ -26,14 +26,14 @@ async function AllFiles({ searchParams }: { searchParams: PageProps<"/files">["s
 
   return (
     <div className="mx-auto w-full max-w-6xl p-4 sm:p-8">
-      <h1 className="font-display text-3xl font-bold text-ink">Files</h1>
+      <h1 className="font-display text-2xl font-bold text-navy">Fichiers</h1>
       <p className="mb-5 mt-1 text-sm text-muted">
-        Recent files from all {teamIds.length} of your teams. You&apos;ve shared {mine._count} ({formatBytes(mine._sum.size ?? 0)}).
+        Les fichiers récents de vos {teamIds.length} équipes. Vous en avez partagé {mine._count} ({formatBytes(mine._sum.size ?? 0)}).
       </p>
       <div className="mb-4"><FileFilters q={q} type={type} action="/files" /></div>
       {files.length === 0 ? (
-        <EmptyState title={q || type ? "No files match" : "Nothing shared yet"}>
-          {q || type ? "Try another search." : "Files posted in your teams' channels will appear here."}
+        <EmptyState title={q || type ? "Aucun fichier ne correspond" : "Rien de partagé pour l’instant"}>
+          {q || type ? "Essayez une autre recherche." : "Les fichiers publiés dans vos équipes apparaîtront ici."}
         </EmptyState>
       ) : (
         <FileTable files={files} viewerId={user.id} ownerTeamIds={memberships.filter((m) => m.role === "OWNER").map((m) => m.teamId)} showLocation="team" />

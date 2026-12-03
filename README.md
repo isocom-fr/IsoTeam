@@ -1,59 +1,62 @@
 # IsoTeams
 
-Team workspace with teams, channels, threaded posts and file libraries. See [PLAN.md](PLAN.md) for the data model, screens and scope.
+Espace de travail d'équipe aux couleurs Isocom : équipes, canaux, publications avec objet et fils de réponses, mentions, réactions, fichiers, flux d'activité et recherche. Voir [PLAN.md](PLAN.md) pour le modèle de données, les écrans et le périmètre.
 
-## Screenshots
+## Aperçu
 
 | | |
 |---|---|
-| ![Landing](docs/screenshots/1-accueil.png) | ![Teams](docs/screenshots/2-equipes.png) |
-| ![Team overview](docs/screenshots/3-vue-equipe.png) | ![Channel posts](docs/screenshots/4-canal-posts.png) |
-| ![Channel files](docs/screenshots/5-fichiers-canal.png) | ![File preview](docs/screenshots/6-apercu-fichier.png) |
+| ![Canal](docs/apercu/1-canal-publications.png) | ![Fil](docs/apercu/2-fil.png) |
+| ![Activité](docs/apercu/3-activite.png) | ![Recherche](docs/apercu/4-recherche.png) |
+| ![Fichiers du canal](docs/apercu/5-fichiers-canal.png) | ![Accueil](docs/apercu/6-accueil.png) |
 
-<img src="docs/screenshots/7-mobile-canal.png" alt="Channel on mobile" width="280">
+![Mobile](docs/apercu/7-mobile.png)
 
-## Run it locally
+## Lancer en local
 
-Requires Node 20+ and Postgres 14+.
+Node 20+ et Postgres 14+.
 
 ```bash
-cp .env.example .env            # then set DATABASE_URL and AUTH_SECRET
+cp .env.example .env            # renseigner DATABASE_URL et AUTH_SECRET
 npm install
-npm run setup                   # applies migrations + seeds demo data
+npm run setup                   # migrations + données de démonstration
 npm run dev
 ```
 
-Open http://localhost:3000 and use **Try the demo workspace**, or sign in with `maya@isoteams.dev` / `isoteams-demo`.
-Every seeded user (`amara@`, `lucas@`, `priya@`, `tom@`, `sofia@`, `kenji@`, `elena@`, `noah@`, `chloe@` …`@isoteams.dev`) shares that password.
+Ouvrir http://localhost:3000 puis **Essayer la démo**, ou se connecter avec `camille@isoteams.dev` / `isoteams-demo`.
+Tous les comptes de démo (`julie@`, `hugo@`, `sarah@`, `thomas@`, `lea@`, `nicolas@`, `ines@`, `marc@`, `emma@` …`@isoteams.dev`) partagent ce mot de passe.
 
-`npm run db:seed` resets the database to the demo data (it deletes everything first).
+`npm run db:seed` remet la base à zéro avec les données de démo (tout est supprimé avant).
 
-## Environment variables
+## Variables d'environnement
 
-| Name | Required | Purpose |
+| Nom | Obligatoire | Rôle |
 |---|---|---|
-| `DATABASE_URL` | yes | Postgres connection string |
-| `AUTH_SECRET` | yes | Signs session tokens (`openssl rand -base64 32`) |
-| `AUTH_TRUST_HOST` | self-hosting | Set to `true` behind a reverse proxy |
-| `STORAGE_DRIVER` | no | `local` (default) or `supabase` |
-| `LOCAL_STORAGE_DIR` | no | Defaults to `./.data/uploads` |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET` | with `supabase` | Private bucket for uploads |
-| `MAX_UPLOAD_MB` | no | Per-file limit, default 25 |
+| `DATABASE_URL` | oui | Chaîne de connexion Postgres |
+| `AUTH_SECRET` | oui | Signature des sessions (`openssl rand -base64 32`) |
+| `AUTH_TRUST_HOST` | auto-hébergement | `true` derrière un reverse proxy |
+| `STORAGE_DRIVER` | non | `local` (défaut) ou `supabase` |
+| `LOCAL_STORAGE_DIR` | non | Défaut `./.data/uploads` |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET` | avec `supabase` | Bucket privé pour les fichiers |
+| `MAX_UPLOAD_MB` | non | Limite par fichier, 25 par défaut |
 
-## Deploy
+## Déployer
 
-Local disk storage does not survive on serverless hosts, so production needs `STORAGE_DRIVER=supabase` (or another adapter implementing `StorageProvider`).
+Le stockage disque local ne survit pas sur un hébergement serverless : en production il faut `STORAGE_DRIVER=supabase` (ou un autre adaptateur `StorageProvider`).
 
 **Vercel + Supabase**
-1. Create a Supabase project. Copy the Postgres connection string (use the pooled one for `DATABASE_URL`) and create a **private** Storage bucket `isoteams-files`.
-2. Import the repo in Vercel and set `DATABASE_URL`, `AUTH_SECRET`, `STORAGE_DRIVER=supabase`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET`.
-3. Run migrations once from your machine: `DATABASE_URL=... npx prisma migrate deploy` (optionally `npm run db:seed`).
-4. Note: Vercel limits request bodies to about 4.5 MB on serverless functions, so large uploads need direct-to-bucket signed uploads (not built in v1).
+1. Créer un projet Supabase, copier la chaîne Postgres (pooler pour `DATABASE_URL`) et créer un bucket Storage **privé** `isoteams-files`.
+2. Importer le dépôt dans Vercel et définir `DATABASE_URL`, `AUTH_SECRET`, `STORAGE_DRIVER=supabase`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET`.
+3. Lancer les migrations une fois : `DATABASE_URL=... npx prisma migrate deploy` (puis `npm run db:seed` si besoin).
+4. Vercel limite le corps des requêtes à environ 4,5 Mo : les gros fichiers demanderaient un envoi direct vers le bucket (non fait).
 
-**Any Node host / VM / Docker**: `npm ci && npx prisma migrate deploy && npm run build && npm start`, with `AUTH_TRUST_HOST=true`. Local storage works if `LOCAL_STORAGE_DIR` is on a persistent volume.
+**Serveur Node / VM / Docker** : `npm ci && npx prisma migrate deploy && npm run build && npm start`, avec `AUTH_TRUST_HOST=true`. Le stockage local fonctionne si `LOCAL_STORAGE_DIR` est sur un volume persistant.
 
-## Project layout
-- `src/app` routes (`(auth)`, `(app)`), `src/app/api` upload/download/auth handlers
-- `src/lib/actions.ts` server actions (all permission checks), `src/lib/session.ts` auth helpers
-- `src/lib/storage` storage interface + local and Supabase adapters
-- `prisma/` schema, migrations, seed (generates real PNG/SVG/PDF/CSV/Markdown files)
+Note : le dépôt GitHub utilise des objets SHA-256 ; certains outils (anciennes versions de Git, quelques intégrations CI) ne le gèrent pas. Vérifie la compatibilité de l'hébergeur avant de connecter le dépôt.
+
+## Organisation du code
+- `src/app` routes (`(auth)`, `(app)`, groupe `(app)/(equipes)` pour le panneau Équipes et canaux), `src/app/api` envoi, téléchargement, auth
+- `src/lib/actions.ts` actions serveur (toutes les vérifications de droits), `src/lib/session.ts` aides d'authentification
+- `src/lib/storage` interface de stockage + adaptateurs local et Supabase
+- `src/components` messages, fils, réactions, compositeur avec mentions
+- `prisma/` schéma, migrations, seed (génère de vrais PNG/SVG/PDF/CSV/Markdown)

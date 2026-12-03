@@ -4,7 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { IconUpload } from "@/components/icons";
 
-export function UploadButton({ channelId, label = "Upload" }: { channelId: string; label?: string }) {
+export function UploadButton({ channelId, label = "Charger" }: { channelId: string; label?: string }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [pending, start] = useTransition();
@@ -18,7 +18,7 @@ export function UploadButton({ channelId, label = "Upload" }: { channelId: strin
     setError(null);
     start(async () => {
       const res = await fetch("/api/upload", { method: "POST", body: fd });
-      if (!res.ok) setError((await res.json().catch(() => ({}))).error ?? "Upload failed.");
+      if (!res.ok) setError((await res.json().catch(() => ({}))).error ?? "L’envoi a échoué.");
       else router.refresh();
     });
   }
@@ -29,7 +29,7 @@ export function UploadButton({ channelId, label = "Upload" }: { channelId: strin
       <input ref={input} type="file" multiple className="hidden" onChange={(e) => { upload(e.target.files); e.target.value = ""; }} />
       <button type="button" className="btn btn-primary" onClick={() => input.current?.click()} disabled={pending}>
         <IconUpload width={16} height={16} />
-        {pending ? "Uploading…" : label}
+        {pending ? "Envoi…" : label}
       </button>
     </div>
   );

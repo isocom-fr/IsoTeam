@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { chatDate, listDate } from "@/lib/utils";
 
 /** Re-fetches server data on an interval while the tab is visible (v1 stand-in for realtime). */
 export function AutoRefresh({ ms = 10000 }: { ms?: number }) {
@@ -25,15 +26,19 @@ export function ScrollToBottom({ dep }: { dep: string }) {
   return <div ref={ref} />;
 }
 
-/** Renders a timestamp in the viewer's own time zone (the server renders in its zone, usually UTC). */
-export function LocalTime({ iso, mode = "time" }: { iso: string; mode?: "time" | "datetime" }) {
+/** Affiche une date dans le fuseau du navigateur (le serveur rend en UTC). */
+export function LocalTime({ iso, mode = "chat" }: { iso: string; mode?: "chat" | "list" | "time" | "datetime" }) {
   const d = new Date(iso);
   const text =
-    mode === "time"
-      ? d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-      : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    mode === "chat"
+      ? chatDate(d)
+      : mode === "list"
+        ? listDate(d)
+        : mode === "time"
+          ? d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
+          : d.toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" });
   return (
-    <time dateTime={iso} suppressHydrationWarning>
+    <time dateTime={iso} title={d.toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })} suppressHydrationWarning>
       {text}
     </time>
   );

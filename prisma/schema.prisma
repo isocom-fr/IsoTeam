@@ -28,6 +28,7 @@ model User {
   memberships  Membership[]
   messages     Message[]
   files        File[]
+  reactions    Reaction[]
   teamsCreated Team[]       @relation("TeamCreator")
 }
 
@@ -78,6 +79,7 @@ model Message {
   id        String    @id @default(cuid())
   channelId String
   authorId  String
+  subject   String?
   body      String
   parentId  String?
   createdAt DateTime  @default(now())
@@ -87,6 +89,7 @@ model Message {
   parent    Message?  @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
   replies   Message[] @relation("Replies")
   files     File[]
+  reactions Reaction[]
 
   @@index([channelId, createdAt])
   @@index([parentId])
@@ -110,4 +113,17 @@ model File {
 
   @@index([teamId, createdAt])
   @@index([channelId, createdAt])
+}
+
+model Reaction {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, emoji])
+  @@index([messageId])
 }

@@ -16,7 +16,7 @@ export function Avatar({ name, color, size = 32 }: { name: string; color: string
 export function TeamBadge({ name, color, size = 36 }: { name: string; color: string; size?: number }) {
   return (
     <span
-      className="inline-flex shrink-0 select-none items-center justify-center rounded-lg font-display font-bold text-white"
+      className="inline-flex shrink-0 select-none items-center justify-center rounded-md font-display font-semibold text-white"
       style={{ background: color, width: size, height: size, fontSize: size * 0.4 }}
       aria-hidden="true"
     >
@@ -53,7 +53,7 @@ export function FileChip({ file }: { file: { id: string; name: string; mimeType:
   return (
     <Link
       href={`/files/${file.id}`}
-      className="group flex max-w-full items-center gap-3 rounded-lg border border-line bg-paper/60 p-2 pr-3 transition hover:border-brand/40 hover:bg-brand-soft/40 sm:max-w-sm"
+      className="group flex max-w-full items-center gap-3 rounded-md border border-line bg-white p-2 pr-3 transition hover:border-navy/40 hover:bg-navy-50/50 sm:max-w-sm"
     >
       {isImage ? (
         // eslint-disable-next-line @next/next/no-img-element
@@ -71,49 +71,48 @@ export function FileChip({ file }: { file: { id: string; name: string; mimeType:
 
 const URL_RE = /(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g;
 
-export function MessageBody({ text }: { text: string }) {
+function escapeRe(s: string) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Texte d'un message : liens cliquables et @mentions des membres en surbrillance. */
+export function MessageBody({ text, names = [], className = "" }: { text: string; names?: string[]; className?: string }) {
+  const mentionRe = names.length
+    ? new RegExp(`(@(?:${[...names].sort((a, b) => b.length - a.length).map(escapeRe).join("|")}))`, "g")
+    : null;
   const parts = text.split(URL_RE);
   return (
-    <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">
+    <div className={`whitespace-pre-wrap break-words text-[14px] leading-relaxed ${className}`}>
       {parts.map((p, i) =>
         i % 2 === 1 ? (
-          <a key={i} href={p} target="_blank" rel="noreferrer noopener" className="text-brand underline underline-offset-2">
+          <a key={i} href={p} target="_blank" rel="noreferrer noopener" className="text-navy-600 underline underline-offset-2">
             {p}
           </a>
+        ) : mentionRe ? (
+          p.split(mentionRe).map((q, j) =>
+            j % 2 === 1 ? (
+              <span key={`${i}-${j}`} className="font-semibold text-coral-700">{q.slice(1)}</span>
+            ) : (
+              q
+            ),
+          )
         ) : (
-          <MentionText key={i} text={p} />
+          p
         ),
       )}
     </div>
   );
 }
 
-function MentionText({ text }: { text: string }) {
-  const parts = text.split(/(@[A-Z][a-z]+(?: [A-Z][a-z]+)?)/g);
-  return (
-    <>
-      {parts.map((p, i) =>
-        i % 2 === 1 ? (
-          <span key={i} className="rounded bg-brand-soft px-1 font-semibold text-brand">
-            {p}
-          </span>
-        ) : (
-          p
-        ),
-      )}
-    </>
-  );
-}
-
 export function EmptyState({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-white/50 px-6 py-12 text-center">
-      <svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true" className="mb-3 opacity-80">
-        <path d="M5 17 16 8l11 9" fill="none" stroke="#0e5e5a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="12" cy="22" r="2.4" fill="#0e5e5a" opacity=".35" />
-        <circle cx="20" cy="22" r="2.4" fill="#e0703a" opacity=".6" />
+    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-line bg-white/60 px-6 py-12 text-center">
+      <svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true" className="mb-3">
+        <path d="M22.4 12.6A8.6 8.6 0 1 0 22.4 24.8M8 11.2v8" fill="none" stroke="#eb6a65" strokeWidth="2.4" strokeLinecap="round" opacity=".7" />
+        <circle cx="8" cy="6.6" r="2.2" fill="#1e3151" />
+        <circle cx="13.2" cy="18.7" r="1.2" fill="#1e3151" /><circle cx="16.8" cy="18.7" r="1.2" fill="#1e3151" /><circle cx="20.4" cy="18.7" r="1.2" fill="#1e3151" />
       </svg>
-      <h3 className="font-display text-lg font-semibold">{title}</h3>
+      <h3 className="font-display text-base font-semibold text-navy">{title}</h3>
       {children && <div className="mt-1 max-w-sm text-sm text-muted">{children}</div>}
       {action && <div className="mt-4">{action}</div>}
     </div>

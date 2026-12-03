@@ -30,7 +30,7 @@ export async function getTeamForUser(slug: string, userId: string) {
 
 export async function requireMember(teamId: string, userId: string) {
   const m = await db.membership.findUnique({ where: { userId_teamId: { userId, teamId } } });
-  if (!m) throw new Error("You are not a member of this team.");
+  if (!m) throw new Error("Vous n’êtes pas membre de cette équipe.");
   return m;
 }
 
