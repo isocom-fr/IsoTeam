@@ -95,6 +95,18 @@ Chacun clique ensuite une fois sur « Connecter mon agenda Google » dans l'ongl
 
 À vérifier avant d'activer : avec un écran de consentement **Interne**, Google n'impose pas sa procédure de vérification pour ce champ d'application sensible ; avec un écran **Externe**, elle est obligatoire. Les libellés de la console changent souvent.
 
+## Tâches
+
+Module Kanban intégré (portage des fonctions de Planka Community 2.3.1, réécrites). **Tous les projets** : galerie avec favoris et recherche ; **Mes tâches** : projet personnel créé à la première visite, visible de vous seul ; **Cartes qui me sont attribuées** : toutes vos cartes, échéances proches en premier.
+
+- **Droits** : les gestionnaires d'un projet voient tous ses tableaux, en créent et gèrent les membres (« Partager ») ; un membre de tableau est éditeur (modifie) ou lecteur (consulte). Un projet personnel n'est jamais visible des autres, administrateurs compris.
+- **Tableau** : « + » dans l'en-tête de chaque liste pour ajouter une carte en haut (Entrée pour enchaîner, Échap pour fermer) ; glisser-déposer des cartes et des listes à la souris, au clavier (Espace, flèches, Espace) ou par appui long sur téléphone ; un clic sur le nom d'une liste la renomme, ⋯ pour sa couleur ou la supprimer.
+- **Carte** : titre, description, échéance (heure de Paris) avec case « Terminée », étiquettes du tableau, membres, déplacer (y compris vers un autre tableau du projet : les étiquettes ne suivent pas), dupliquer, copier le lien, supprimer.
+- **Téléphone** : une liste par écran, défilement horizontal aimanté.
+- Checklists, pièces jointes, commentaires, notifications et « Créer une tâche » depuis un message arrivent au lot suivant (T2). En attendant l'import de Planka (T4), la galerie garde un lien vers l'ancien outil.
+
+Les couleurs d'étiquettes et les dégradés de fond reprennent ceux de Planka (même identifiants, pour l'import). Planka est distribué sous licence PLANKA Community ; ce module en est une réécriture pour un usage interne.
+
 ## Raccourcis de la barre latérale
 
 Ordre de la barre latérale : Notifications, Messages, Équipes, Tâches, Agenda, Administration (admins seulement), puis, après un séparateur, les raccourcis externes.

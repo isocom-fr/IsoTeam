@@ -368,6 +368,7 @@ async function main() {
   await db.team.deleteMany();
   await db.mentionGroup.deleteMany();
   await db.activityState.deleteMany();
+  await db.taskProject.deleteMany();
   await db.user.deleteMany();
 
   const passwordHash = await bcrypt.hash("isoteams-demo", 10);
@@ -454,8 +455,85 @@ async function main() {
   await db.mentionGroup.create({ data: { handle: "prod", name: "Atelier de production", members: { create: (["camille", "sarah", "nicolas", "thomas"] as U[]).map((u) => ({ userId: users[u] })) } } });
   await db.mentionGroup.create({ data: { handle: "commerciaux", name: "Équipe commerciale", members: { create: (["julie", "lea"] as U[]).map((u) => ({ userId: users[u] })) } } });
 
+  // Tâches : un projet partagé « Production » (tableaux Atelier et Demandes PAO) et le projet personnel de Camille.
+  const G = 65536;
+  const days = (n: number, h = 17) => {
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    d.setHours(h, 0, 0, 0);
+    return d;
+  };
+  const prod = await db.taskProject.create({
+    data: { name: "Production", background: "blue-steel", description: "Suivi de l’atelier et des demandes PAO.", managers: { create: [{ userId: users.camille }] } },
+  });
+  const atelier = await db.taskBoard.create({
+    data: {
+      projectId: prod.id,
+      name: "Atelier",
+      position: G,
+      members: {
+        create: [
+          { userId: users.camille, role: "EDITOR" },
+          { userId: users.sarah, role: "EDITOR" },
+          { userId: users.nicolas, role: "EDITOR" },
+          { userId: users.thomas, role: "EDITOR" },
+          { userId: users.hugo, role: "VIEWER" },
+        ],
+      },
+    },
+  });
+  await db.taskBoard.create({
+    data: {
+      projectId: prod.id,
+      name: "Demandes PAO",
+      position: 2 * G,
+      members: { create: [{ userId: users.camille, role: "EDITOR" }, { userId: users.hugo, role: "EDITOR" }] },
+      lists: { create: ["Nouvelles demandes", "BAT en cours", "Validé"].map((name, i) => ({ name, position: (i + 1) * G })) },
+    },
+  });
+  const lbl: Record<string, string> = {};
+  for (const [i, [name, color]] of ([["Urgent", "berry-red"], ["Badges PVC", "pumpkin-orange"], ["Impression UV", "lilac-eyes"], ["Client", "wet-moss"], ["Fournisseur", "sweet-lilac"], ["Qualité", "turquoise-sea"]] as const).entries()) {
+    lbl[name] = (await db.taskLabel.create({ data: { boardId: atelier.id, name, color, position: (i + 1) * G } })).id;
+  }
+  const lists: [string, string, [string, string[], U[], Date | null, boolean, string?][]][] = [
+    ["À faire", "dark-granite", [
+      ["Réassort cordons rouges CMD-4811", ["Urgent", "Badges PVC"], ["sarah"], days(0), false],
+      ["Nettoyage complet des têtes UV", ["Impression UV"], ["nicolas"], days(2), false, "Prévoir 2 h machine arrêtée. Kit de nettoyage dans l’armoire B."],
+      ["Commander film de lamination mat", ["Fournisseur"], ["thomas"], null, false],
+    ]],
+    ["En cours", "lagoon-blue", [
+      ["Badges salon Lyon : 1 200 ex.", ["Client", "Badges PVC"], ["camille", "nicolas"], days(5), false, "Commande client Salon Pro Lyon. Impression recto verso, cordon bleu marine, étui souple."],
+      ["Plaques signalétique hall B", ["Impression UV"], ["sarah"], days(4), false],
+    ]],
+    ["Contrôle", "pumpkin-orange", [["Kakémonos Mairie : BAT validé", ["Client"], ["camille"], days(1), false]]],
+    ["Terminé", "bright-moss", [
+      ["Livraison CMD-4790", [], ["nicolas"], days(-1), true],
+      ["Réglage massicot", [], ["thomas"], days(-2), true],
+    ]],
+  ];
+  for (const [i, [name, color, cards]] of lists.entries()) {
+    const list = await db.taskList.create({ data: { boardId: atelier.id, name, color, position: (i + 1) * G } });
+    for (const [j, [title, labels, members, due, done, description]] of cards.entries()) {
+      await db.taskCard.create({
+        data: {
+          boardId: atelier.id,
+          listId: list.id,
+          name: title,
+          description: description ?? null,
+          position: (j + 1) * G,
+          dueDate: due,
+          dueCompleted: done,
+          creatorId: users.camille,
+          labels: { create: labels.map((l) => ({ labelId: lbl[l] })) },
+          members: { create: members.map((u) => ({ userId: users[u] })) },
+        },
+      });
+    }
+  }
+
   const counts = await Promise.all([db.user.count(), db.team.count(), db.channel.count(), db.message.count(), db.file.count(), db.reaction.count()]);
   console.log(`Terminé : ${counts[0]} utilisateurs, ${counts[1]} équipes, ${counts[2]} canaux, ${counts[3]} messages, ${counts[4]} fichiers, ${counts[5]} réactions.`);
+  console.log(`${await db.taskProject.count()} projets de tâches, ${await db.taskCard.count()} cartes.`);
   console.log(`${await db.conversation.count()} conversations, ${await db.chatMessage.count()} messages privés.`);
   console.log("Connexion : camille@isoteams.dev / isoteams-demo (administratrice ; tous les comptes *@isoteams.dev ont ce mot de passe).");
 }

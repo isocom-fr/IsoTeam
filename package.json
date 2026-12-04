@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@google-cloud/storage": "^7.22.0",
+    "@hello-pangea/dnd": "18.0.1",
     "@prisma/client": "^6.19.3",
     "@tiptap/extension-mention": "^3.35.1",
     "@tiptap/extensions": "^3.35.1",

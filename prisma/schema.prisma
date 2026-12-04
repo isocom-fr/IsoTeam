@@ -65,6 +65,12 @@ model User {
   mentionGroups       MentionGroupMember[]
   googleToken         GoogleToken?
   channelFollows      ChannelFollow[]
+  taskProject       TaskProject?          @relation("TaskProjectOwner")
+  taskManaged       TaskProjectManager[]
+  taskFavorites     TaskProjectFavorite[]
+  taskBoards        TaskBoardMember[]
+  taskCards         TaskCardMember[]
+  taskCardsCreated  TaskCard[]            @relation("TaskCardCreator")
 }
 
 model Team {
@@ -357,3 +363,137 @@ model ChannelFollow {
   @@index([channelId])
 }
 
+/* ---------- Tâches (portage de Planka 2.3.1) ---------- */
+
+enum TaskBoardRole {
+  EDITOR
+  VIEWER
+}
+
+/// Projet de tâches. ownerId renseigné = projet personnel (« Mes tâches ») de cette personne, invisible des autres.
+model TaskProject {
+  id          String               @id @default(cuid())
+  name        String
+  description String?
+  /// Clé d'un dégradé Planka (voir src/lib/task-colors.ts) ; null = fond IsoTeams
+  background  String?
+  ownerId     String?              @unique
+  createdAt   DateTime             @default(now())
+  owner       User?                @relation("TaskProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  managers    TaskProjectManager[]
+  favorites   TaskProjectFavorite[]
+  boards      TaskBoard[]
+}
+
+model TaskProjectManager {
+  projectId String
+  userId    String
+  project   TaskProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, userId])
+  @@index([userId])
+}
+
+model TaskProjectFavorite {
+  projectId String
+  userId    String
+  project   TaskProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, userId])
+}
+
+model TaskBoard {
+  id        String            @id @default(cuid())
+  projectId String
+  name      String
+  position  Float
+  createdAt DateTime          @default(now())
+  project   TaskProject       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  members   TaskBoardMember[]
+  lists     TaskList[]
+  cards     TaskCard[]
+  labels    TaskLabel[]
+
+  @@index([projectId])
+}
+
+/// Membre d'un tableau : EDITOR modifie les cartes, VIEWER lit seulement.
+model TaskBoardMember {
+  boardId String
+  userId  String
+  role    TaskBoardRole @default(EDITOR)
+  board   TaskBoard     @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([boardId, userId])
+  @@index([userId])
+}
+
+model TaskList {
+  id        String     @id @default(cuid())
+  boardId   String
+  name      String
+  position  Float
+  /// Clé de couleur Planka (pastille de la liste)
+  color     String?
+  createdAt DateTime   @default(now())
+  board     TaskBoard  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  cards     TaskCard[]
+
+  @@index([boardId])
+}
+
+model TaskCard {
+  id           String           @id @default(cuid())
+  boardId      String
+  listId       String
+  name         String
+  description  String?
+  position     Float
+  dueDate      DateTime?
+  dueCompleted Boolean          @default(false)
+  creatorId    String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  board        TaskBoard        @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  list         TaskList         @relation(fields: [listId], references: [id], onDelete: Cascade)
+  creator      User?            @relation("TaskCardCreator", fields: [creatorId], references: [id], onDelete: SetNull)
+  labels       TaskCardLabel[]
+  members      TaskCardMember[]
+
+  @@index([listId, position])
+  @@index([boardId])
+}
+
+model TaskLabel {
+  id       String          @id @default(cuid())
+  boardId  String
+  name     String?
+  color    String
+  position Float
+  board    TaskBoard       @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  cards    TaskCardLabel[]
+
+  @@index([boardId])
+}
+
+model TaskCardLabel {
+  cardId  String
+  labelId String
+  card    TaskCard  @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  label   TaskLabel @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([cardId, labelId])
+}
+
+model TaskCardMember {
+  cardId String
+  userId String
+  card   TaskCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([cardId, userId])
+  @@index([userId])
+}
