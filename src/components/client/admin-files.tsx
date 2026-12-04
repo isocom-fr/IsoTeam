@@ -23,7 +23,9 @@ function Th({ x, className = "" }: { x: Header; className?: string }) {
 }
 
 /** Tableau des fichiers (Administration) : tri par colonne, sélection multiple, suppression groupée. */
-export function AdminFileTable({ files, headers, summary }: { files: Row[]; headers: Header[]; summary: string }) {
+export function AdminFileTable({ files: rows, headers, summary }: { files: Row[]; headers: Header[]; summary: string }) {
+  const [removed, setRemoved] = useState<Set<string>>(new Set());
+  const files = useMemo(() => rows.filter((f) => !removed.has(f.id)), [rows, removed]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
@@ -46,6 +48,7 @@ export function AdminFileTable({ files, headers, summary }: { files: Row[]; head
     start(async () => {
       try {
         const r = await adminDeleteFiles(visibleSel);
+        setRemoved((s) => new Set([...s, ...visibleSel]));
         setSelected(new Set());
         setMessage(`${r.deleted} fichier${r.deleted > 1 ? "s" : ""} supprimé${r.deleted > 1 ? "s" : ""}, ${formatBytes(r.freed)} libérés.`);
         router.refresh();

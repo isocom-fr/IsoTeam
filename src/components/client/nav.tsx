@@ -136,7 +136,7 @@ export function Tabs({ tabs }: { tabs: { href: string; label: string; match?: st
             href={t.href}
             role="tab"
             aria-selected={active}
-            className={`relative px-2.5 py-3 text-sm transition ${active ? "font-semibold text-navy" : "text-muted hover:text-text"}`}
+            className={`relative whitespace-nowrap px-2.5 py-3 text-sm transition ${active ? "font-semibold text-navy" : "text-muted hover:text-text"}`}
           >
             {t.label}
             {active && <span className="absolute inset-x-2.5 bottom-0 h-[3px] rounded-t bg-coral" />}

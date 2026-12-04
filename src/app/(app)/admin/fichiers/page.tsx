@@ -91,7 +91,7 @@ async function AdminFiles({ searchParams }: { searchParams: PageProps<"/admin/fi
   }));
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto max-w-6xl space-y-4 p-4 sm:p-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="font-display text-lg font-bold text-navy">Fichiers</h2>
@@ -104,7 +104,7 @@ async function AdminFiles({ searchParams }: { searchParams: PageProps<"/admin/fi
         <input type="hidden" name="tri" value={sort} />
         <input type="hidden" name="ordre" value={dir} />
         <label className="sr-only" htmlFor="fq">Rechercher un fichier</label>
-        <input id="fq" name="q" defaultValue={q} placeholder="Nom du fichier…" className="input max-w-xs flex-1" />
+        <input id="fq" name="q" defaultValue={q} placeholder="Nom du fichier…" className="input w-full sm:w-auto sm:max-w-xs sm:flex-1" />
         <label className="sr-only" htmlFor="ft">Type</label>
         <select id="ft" name="type" defaultValue={type} className="input !w-auto">
           {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
