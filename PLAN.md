@@ -90,9 +90,11 @@ Aucun service payant n'est nécessaire.
 - Canaux privés dans une équipe, mode sombre
 
 ## Feuille de route issue de l'inventaire Teams (4 décembre 2026)
-Inventaire fait sur un compte d'une autre organisation : confirmations de lecture, canaux privés, priorité « Urgent » et « Enregistrer » restent à vérifier sur un compte Isocom.
+Inventaire fait sur un compte d'une autre organisation, puis complété sur le compte Isocom : confirmations de lecture activées chez Isocom (« Lu par X sur Y »), « Enregistrer » et « Rappelez-le moi » présents, canaux Standard / Partagé / Privé, priorités Standard et Important seulement.
 
 **Lot 1 : effort faible, utilité forte**
+- Confirmations de lecture dans les conversations privées : « Vu » sous mon dernier message, « Lu par X sur Y » en groupe (calculé à partir de lastReadAt, déjà enregistré). Réglage personnel pour ne pas partager les siennes, comme dans Teams.
+- Enregistrer un message (canal et conversation) et vue « Enregistrés ».
 - Épingler un message (canal et conversation) : bandeau en haut, liste des épinglés.
 - Marquer comme non lu, Tout marquer comme lu, filtre « Non lus » (conversations et Activité).
 - Priorité « Important » sur un message (libellé rouge, mention dans l'e-mail).
@@ -103,10 +105,13 @@ Inventaire fait sur un compte d'une autre organisation : confirmations de lectur
 - Mise en forme légère en Markdown (gras, italique, barré, listes, liens, citation, code) avec barre d'outils et Ctrl+B / Ctrl+I. Pas de HTML stocké : aucun risque d'injection.
 - Notifications par canal : tout / mentions seulement / rien (e-mail et Activité).
 - Mentions de groupe : @canal, @équipe, et balises gérées par l'admin (@prod, @commerciaux).
+- « Rappelle-le moi » : un message revient dans l'Activité (et par e-mail) au moment choisi (plus tard aujourd'hui, demain, semaine prochaine, date précise). Utilise la relance planifiée existante.
 
 **Lot 3 : effort moyen, utilité moyenne**
 - Mode sombre (environ 100 couleurs codées en dur à remplacer par des variables).
 - Annonces en canal (titre en bandeau) et réponses réservées aux propriétaires.
+- Publier dans plusieurs canaux ; planifier l'envoi d'une publication.
+- Confirmations de lecture dans les canaux (demande de suivre la lecture de chaque publication).
 - Filtres de recherche : personne, canal ou conversation, date.
 - Répondre avec citation et transférer un message en conversation privée.
 
