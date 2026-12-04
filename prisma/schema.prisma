@@ -23,26 +23,28 @@ enum TeamRole {
 }
 
 model User {
-  id                  String               @id @default(cuid())
+  id                  String                 @id @default(cuid())
   name                String
-  email               String               @unique
+  email               String                 @unique
   passwordHash        String
   title               String?
-  avatarColor         String               @default("#0E5E5A")
-  role                UserRole             @default(USER)
-  active              Boolean              @default(true)
-  /// Préférences de notification par e-mail
-  emailOnMention      Boolean              @default(true)
-  emailOnReply        Boolean              @default(true)
-  emailOnChat         Boolean              @default(true)
-  emailOnTeamAdded    Boolean              @default(true)
+  avatarColor         String                 @default("#0E5E5A")
+  role                UserRole               @default(USER)
+  active              Boolean                @default(true)
+  /// Préférences de notification par e-mail : null = valeur par défaut fixée par l'administrateur (EmailPolicy)
+  emailOnMention      Boolean?
+  emailOnReply        Boolean?
+  emailOnChat         Boolean?
+  emailOnTeamAdded    Boolean?
+  /// Tâches : affectation, commentaire ou mention sur une carte suivie, carte déplacée
+  emailOnTask         Boolean?
   /// Pas d'e-mail quand la personne utilise IsoTeams en ce moment
-  emailSkipWhenActive Boolean              @default(true)
+  emailSkipWhenActive Boolean                @default(true)
   /// Période de tranquillité (heure de Paris, minutes depuis minuit) : e-mails différés puis regroupés
-  quietEnabled        Boolean              @default(true)
-  quietStart          Int                  @default(1140)
-  quietEnd            Int                  @default(420)
-  quietWeekend        Boolean              @default(true)
+  quietEnabled        Boolean                @default(true)
+  quietStart          Int                    @default(1140)
+  quietEnd            Int                    @default(420)
+  quietWeekend        Boolean                @default(true)
   lastSeenAt          DateTime?
   /// Message de statut, effacé automatiquement à statusExpiresAt (si renseigné)
   statusMessage       String?
@@ -51,13 +53,13 @@ model User {
   workLocation        String?
   workLocationDay     String?
   /// « Tout marquer comme lu » dans Activité : tout ce qui est antérieur est lu
-  activityReadAt      DateTime             @default(now())
-  createdAt           DateTime             @default(now())
+  activityReadAt      DateTime               @default(now())
+  createdAt           DateTime               @default(now())
   memberships         Membership[]
   messages            Message[]
   files               File[]
   reactions           Reaction[]
-  teamsCreated        Team[]               @relation("TeamCreator")
+  teamsCreated        Team[]                 @relation("TeamCreator")
   chats               ConversationMember[]
   chatMessages        ChatMessage[]
   chatReactions       ChatReaction[]
@@ -65,12 +67,19 @@ model User {
   mentionGroups       MentionGroupMember[]
   googleToken         GoogleToken?
   channelFollows      ChannelFollow[]
-  taskProject       TaskProject?          @relation("TaskProjectOwner")
-  taskManaged       TaskProjectManager[]
-  taskFavorites     TaskProjectFavorite[]
-  taskBoards        TaskBoardMember[]
-  taskCards         TaskCardMember[]
-  taskCardsCreated  TaskCard[]            @relation("TaskCardCreator")
+  taskProject         TaskProject?           @relation("TaskProjectOwner")
+  taskManaged         TaskProjectManager[]
+  taskFavorites       TaskProjectFavorite[]
+  taskBoards          TaskBoardMember[]
+  taskCards           TaskCardMember[]
+  taskCardsCreated    TaskCard[]             @relation("TaskCardCreator")
+  taskComments        TaskComment[]
+  taskActions         TaskAction[]
+  taskSubscriptions   TaskCardSubscription[]
+  taskNotifications   TaskNotification[]     @relation("TaskNotificationUser")
+  taskNotified        TaskNotification[]     @relation("TaskNotificationCreator")
+  taskAttachments     TaskAttachment[]
+  taskAssigned        TaskChecklistItem[]
 }
 
 model Team {
@@ -363,7 +372,9 @@ model ChannelFollow {
   @@index([channelId])
 }
 
-/* ---------- Tâches (portage de Planka 2.3.1) ---------- */
+/**
+ * ---------- Tâches (portage de Planka 2.3.1) ----------
+ */
 
 enum TaskBoardRole {
   EDITOR
@@ -372,14 +383,14 @@ enum TaskBoardRole {
 
 /// Projet de tâches. ownerId renseigné = projet personnel (« Mes tâches ») de cette personne, invisible des autres.
 model TaskProject {
-  id          String               @id @default(cuid())
+  id          String                @id @default(cuid())
   name        String
   description String?
   /// Clé d'un dégradé Planka (voir src/lib/task-colors.ts) ; null = fond IsoTeams
   background  String?
-  ownerId     String?              @unique
-  createdAt   DateTime             @default(now())
-  owner       User?                @relation("TaskProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId     String?               @unique
+  createdAt   DateTime              @default(now())
+  owner       User?                 @relation("TaskProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   managers    TaskProjectManager[]
   favorites   TaskProjectFavorite[]
   boards      TaskBoard[]
@@ -446,22 +457,34 @@ model TaskList {
 }
 
 model TaskCard {
-  id           String           @id @default(cuid())
-  boardId      String
-  listId       String
-  name         String
-  description  String?
-  position     Float
-  dueDate      DateTime?
-  dueCompleted Boolean          @default(false)
-  creatorId    String?
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
-  board        TaskBoard        @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  list         TaskList         @relation(fields: [listId], references: [id], onDelete: Cascade)
-  creator      User?            @relation("TaskCardCreator", fields: [creatorId], references: [id], onDelete: SetNull)
-  labels       TaskCardLabel[]
-  members      TaskCardMember[]
+  id                String                 @id @default(cuid())
+  boardId           String
+  listId            String
+  name              String
+  description       String?
+  position          Float
+  dueDate           DateTime?
+  dueCompleted      Boolean                @default(false)
+  creatorId         String?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  board             TaskBoard              @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  list              TaskList               @relation(fields: [listId], references: [id], onDelete: Cascade)
+  creator           User?                  @relation("TaskCardCreator", fields: [creatorId], references: [id], onDelete: SetNull)
+  /// Couverture : une pièce jointe image de la carte
+  coverAttachmentId String?                @unique
+  /// Carte créée depuis un message : lien et libellé de l'origine
+  sourceUrl         String?
+  sourceLabel       String?
+  labels            TaskCardLabel[]
+  members           TaskCardMember[]
+  checklists        TaskChecklist[]
+  attachments       TaskAttachment[]       @relation("CardAttachments")
+  cover             TaskAttachment?        @relation("CardCover", fields: [coverAttachmentId], references: [id], onDelete: SetNull)
+  comments          TaskComment[]
+  actions           TaskAction[]
+  subscribers       TaskCardSubscription[]
+  notifications     TaskNotification[]
 
   @@index([listId, position])
   @@index([boardId])
@@ -496,4 +519,120 @@ model TaskCardMember {
 
   @@id([cardId, userId])
   @@index([userId])
+}
+
+/// Checklist d'une carte (« task list » dans Planka).
+model TaskChecklist {
+  id            String              @id @default(cuid())
+  cardId        String
+  name          String
+  position      Float
+  hideCompleted Boolean             @default(false)
+  createdAt     DateTime            @default(now())
+  card          TaskCard            @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  items         TaskChecklistItem[]
+
+  @@index([cardId])
+}
+
+model TaskChecklistItem {
+  id          String        @id @default(cuid())
+  checklistId String
+  name        String
+  position    Float
+  done        Boolean       @default(false)
+  assigneeId  String?
+  createdAt   DateTime      @default(now())
+  checklist   TaskChecklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
+  assignee    User?         @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+
+  @@index([checklistId])
+}
+
+/// Pièce jointe : fichier stocké (storageKey) ou lien (url).
+model TaskAttachment {
+  id         String    @id @default(cuid())
+  cardId     String
+  creatorId  String?
+  name       String
+  url        String?
+  mimeType   String?
+  size       Int?
+  storageKey String?   @unique
+  createdAt  DateTime  @default(now())
+  card       TaskCard  @relation("CardAttachments", fields: [cardId], references: [id], onDelete: Cascade)
+  coverOf    TaskCard? @relation("CardCover")
+  creator    User?     @relation(fields: [creatorId], references: [id], onDelete: SetNull)
+
+  @@index([cardId])
+}
+
+model TaskComment {
+  id            String             @id @default(cuid())
+  cardId        String
+  userId        String?
+  text          String
+  editedAt      DateTime?
+  createdAt     DateTime           @default(now())
+  card          TaskCard           @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  user          User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  notifications TaskNotification[]
+
+  @@index([cardId, createdAt])
+}
+
+/// Historique d'une carte (« Actions » dans Planka) : createCard, moveCard, addMember, removeMember, setDue, completeDue, addAttachment, completeItem…
+model TaskAction {
+  id            String             @id @default(cuid())
+  cardId        String
+  userId        String?
+  type          String
+  data          Json
+  createdAt     DateTime           @default(now())
+  card          TaskCard           @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  user          User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  notifications TaskNotification[]
+
+  @@index([cardId, createdAt])
+}
+
+/// Abonnement à une carte : notifications des commentaires et déplacements.
+model TaskCardSubscription {
+  cardId    String
+  userId    String
+  createdAt DateTime @default(now())
+  card      TaskCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([cardId, userId])
+  @@index([userId])
+}
+
+/// Notification de tâche affichée dans Notifications (lu / non lu : ActivityState, clé « t-<id> »).
+/// type : comment, mention, addMember, moveCard
+model TaskNotification {
+  id        String       @id @default(cuid())
+  userId    String
+  creatorId String?
+  cardId    String
+  commentId String?
+  actionId  String?
+  type      String
+  data      Json
+  createdAt DateTime     @default(now())
+  user      User         @relation("TaskNotificationUser", fields: [userId], references: [id], onDelete: Cascade)
+  creator   User?        @relation("TaskNotificationCreator", fields: [creatorId], references: [id], onDelete: SetNull)
+  card      TaskCard     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  comment   TaskComment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  action    TaskAction?  @relation(fields: [actionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+/// Notifications par e-mail : valeur par défaut fixée par l'administrateur, éventuellement verrouillée.
+/// kind : mention, reply, chat, teamAdded, task
+model EmailPolicy {
+  kind      String  @id
+  defaultOn Boolean @default(true)
+  locked    Boolean @default(false)
 }

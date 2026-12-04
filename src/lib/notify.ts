@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { enqueue, processOutbox, type QueuedMail } from "@/lib/mail/outbox";
 import { renderMail, type MailContent } from "@/lib/mail/template";
 import { plainText } from "@/lib/emojis";
+import { getPolicies, wants } from "@/lib/mail/policy";
 
 /** Un message de conversation privée ne génère qu'un e-mail par destinataire et par conversation toutes les 30 minutes. */
 const CHAT_THROTTLE_MS = 30 * 60_000;
@@ -91,6 +92,7 @@ export function notifyChannelMessage(messageId: string) {
     const where = `${team.name} › ${channel.name}`;
     const out: QueuedMail[] = [];
     const done = new Set<string>();
+    const policies = await getPolicies();
 
     // Mentions nominatives, puis @canal / @équipe (tous les membres) et groupes de l'administrateur.
     const mentioned = new Map(findMentions(msg.body, members).map((u) => [u.id, u]));
@@ -102,7 +104,7 @@ export function notifyChannelMessage(messageId: string) {
 
     for (const u of mentioned.values()) {
       done.add(u.id);
-      if (!u.emailOnMention) continue;
+      if (!wants(u, "mention", policies)) continue;
       out.push(
         mail(u, "mention", `${tag(msg.important)}${author.name} vous a mentionné dans ${channel.name}`, {
           title: `${author.name} vous a mentionné`,
@@ -117,7 +119,7 @@ export function notifyChannelMessage(messageId: string) {
     if (msg.parent) {
       const involved = new Set([msg.parent.authorId, ...msg.parent.replies.map((r) => r.authorId)]);
       for (const u of members) {
-        if (done.has(u.id) || !involved.has(u.id) || !u.emailOnReply) continue;
+        if (done.has(u.id) || !involved.has(u.id) || !wants(u, "reply", policies)) continue;
         const own = u.id === msg.parent.authorId;
         out.push(
           mail(u, "reply", `${tag(msg.important)}${author.name} a répondu ${own ? "à votre publication" : "à une conversation suivie"}`, {
@@ -154,8 +156,9 @@ export function notifyChatMessage(conversationId: string, authorId: string, body
       ).map((r) => r.userId),
     );
     const out: QueuedMail[] = [];
+    const policies = await getPolicies();
     for (const { user: u } of conv.members) {
-      if (u.id === authorId || !u.active || !u.emailOnChat || (!important && recentlyMailed.has(u.id))) continue; // un message Important passe outre la limite de 30 min
+      if (u.id === authorId || !u.active || !wants(u, "chat", policies) || (!important && recentlyMailed.has(u.id))) continue; // un message Important passe outre la limite de 30 min
       const label = conv.isGroup ? (conv.title ?? "une conversation de groupe") : null;
       out.push(
         mail(u, "chat", tag(important) + (label ? `Nouveau message dans ${label}` : `Nouveau message de ${author.name}`), {
@@ -175,14 +178,15 @@ export function notifyChatMessage(conversationId: string, authorId: string, body
 export function notifyTeamAdded(userIds: string[], teamId: string, byUserId: string) {
   if (userIds.length === 0) return;
   schedule(async () => {
-    const [team, by, users] = await Promise.all([
+    const [team, by, users, policies] = await Promise.all([
       db.team.findUnique({ where: { id: teamId } }),
       db.user.findUnique({ where: { id: byUserId } }),
-      db.user.findMany({ where: { id: { in: userIds }, active: true, emailOnTeamAdded: true } }),
+      db.user.findMany({ where: { id: { in: userIds }, active: true } }),
+      getPolicies(),
     ]);
     if (!team) return [];
     return users
-      .filter((u) => u.id !== byUserId)
+      .filter((u) => u.id !== byUserId && wants(u, "teamAdded", policies))
       .map((u) =>
         mail(u, "team", `Vous avez été ajouté à l’équipe ${team.name}`, {
           title: `Bienvenue dans ${team.name}`,
@@ -192,4 +196,49 @@ export function notifyTeamAdded(userIds: string[], teamId: string, byUserId: str
         }, teamId),
       );
   });
+}
+
+/** Notifications de tâches déjà enregistrées (TaskNotification) : un e-mail par notification, selon les préférences. */
+export function mailTaskNotifications(ids: string[]) {
+  if (ids.length === 0) return;
+  schedule(async () => {
+    const [rows, policies] = await Promise.all([
+      db.taskNotification.findMany({
+        where: { id: { in: ids } },
+        include: { user: true, creator: true, comment: true, card: { include: { list: true, board: { include: { project: true } } } } },
+      }),
+      getPolicies(),
+    ]);
+    return rows
+      .filter((n) => n.user.active && wants(n.user, "task", policies))
+      .map((n) => {
+        const who = n.creator?.name ?? "Quelqu’un";
+        const where = `${n.card.board.project.ownerId ? "Mes tâches" : n.card.board.project.name} › ${n.card.board.name} › ${n.card.list.name}`;
+        const href = `/taches/b/${n.card.boardId}?carte=${n.cardId}`;
+        const d = (n.data ?? {}) as { toList?: string; fromList?: string };
+        const t = taskNotificationText(n.type, who, n.card.name, d);
+        return mail(n.user, "task", t.subject, {
+          title: t.title,
+          intro: `${where} :`,
+          quote: n.comment ? plainText(n.comment.text) : n.card.name,
+          cta: "Ouvrir la carte",
+          href,
+        }, n.id);
+      });
+  });
+}
+
+export function taskNotificationText(type: string, who: string, card: string, d: { toList?: string; fromList?: string }) {
+  switch (type) {
+    case "mention":
+      return { subject: `${who} vous a mentionné sur « ${card} »`, title: `${who} vous a mentionné dans un commentaire`, verb: `${who.split(" ")[0]} vous a mentionné` };
+    case "comment":
+      return { subject: `${who} a commenté « ${card} »`, title: `Nouveau commentaire de ${who}`, verb: `${who.split(" ")[0]} a commenté une carte` };
+    case "addMember":
+      return { subject: `${who} vous a affecté à « ${card} »`, title: `${who} vous a affecté à une carte`, verb: `${who.split(" ")[0]} vous a affecté à une carte` };
+    case "moveCard":
+      return { subject: `${who} a déplacé « ${card} » vers ${d.toList ?? "une autre liste"}`, title: `Carte déplacée vers ${d.toList ?? "une autre liste"}`, verb: `${who.split(" ")[0]} a déplacé une carte vers ${d.toList ?? "une autre liste"}` };
+    default:
+      return { subject: `Activité sur « ${card} »`, title: "Activité sur une carte", verb: `${who.split(" ")[0]} a modifié une carte` };
+  }
 }

@@ -23,7 +23,12 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | ChannelFollow | userId, channelId, createdAt | canal suivi : nouvelles publications dans Notifications |
 | TaskProject, TaskProjectManager, TaskProjectFavorite | projet (ownerId = projet personnel), gestionnaires, favoris | Tâches |
 | TaskBoard, TaskBoardMember | tableau, membres EDITOR / VIEWER | Tâches |
-| TaskList, TaskCard, TaskLabel, TaskCardLabel, TaskCardMember | positions flottantes (écart 65536, comme Planka) | Tâches |
+| TaskList, TaskCard, TaskLabel, TaskCardLabel, TaskCardMember | positions flottantes (écart 65536, comme Planka) | Tâches ; TaskCard.coverAttachmentId (couverture), sourceUrl / sourceLabel (carte créée depuis un message) |
+| TaskChecklist, TaskChecklistItem | nom, position, hideCompleted / nom, done, assigneeId | checklists (« task lists » de Planka) |
+| TaskAttachment | name, url? ou storageKey, mimeType, size | lien ou fichier stocké sous `taches/<tableau>/<carte>/` |
+| TaskComment, TaskAction | text, editedAt / type, data (JSON) | commentaires et historique de la carte |
+| TaskCardSubscription, TaskNotification | abonné / type (comment, mention, addMember, moveCard), lu/non lu via ActivityState (clé « t-<id> ») | notifications de tâches |
+| EmailPolicy | kind, defaultOn, locked | défaut et verrouillage des e-mails par l'administrateur ; User.emailOn* nul = défaut |
 | ActivityState | userId, key, read | lu / non lu d'une notification quand il diffère de User.activityReadAt |
 | MentionGroup / MentionGroupMember | handle (unique), name / groupId, userId | groupes de mention gérés par l'admin |
 | User (statut) | statusMessage, statusExpiresAt, workLocation, workLocationDay, activityReadAt | lieu valable pour un jour (heure de Paris) |
@@ -66,8 +71,9 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | `/t/[team]/new-channel` | Créer un canal |
 | `/t/[team]/settings` | Détails, membres (ajout par e-mail, rôles, retrait), quitter, supprimer |
 | `/files/[id]` | Aperçu d'un fichier (image, PDF, texte, CSV) + téléchargement ; `/files` redirige vers Administration › Fichiers (admins) ou Équipes |
+| `/admin/notifications` | Notifications par e-mail : valeur par défaut, verrouillage et remise à zéro des choix personnels, par type (mentions, réponses, messages privés, équipe, tâches) |
 | `/admin/fichiers` | Administration › Fichiers : tous les fichiers, filtres (nom, type, taille ≥ 1/10/50 Mo), tri par Nom, Emplacement, Partagé par, Modifié, Taille ; sélection multiple et suppression définitive (base et stockage) |
-| `/activite` | Notifications : filtres Tout, Non lus, @Mentions, Réponses, Réactions, Messages, Équipes, Tâches (vide jusqu'au lot T2). Volet de droite comme Teams : le fil du canal, ou la conversation complète avec le message concerné mis en évidence (réponse et réactions sur place, lien « Ouvrir dans Messages ») |
+| `/activite` | Notifications : filtres Tout, Non lus, @Mentions, Réponses, Réactions, Messages, Équipes, Tâches (affectations, mentions, commentaires, déplacements de cartes ; volet de droite avec la carte et ses commentaires). Volet de droite comme Teams : le fil du canal, ou la conversation complète avec le message concerné mis en évidence (réponse et réactions sur place, lien « Ouvrir dans Messages ») |
 
 Sur ordinateur, les pages d'équipe affichent le panneau « Équipes » (vues rapides Mentions/Réponses, arborescence équipes et canaux avec date du dernier message).
 
@@ -134,7 +140,7 @@ Inventaire fait sur un compte d'une autre organisation, puis complété sur le c
 Choix : les fonctions de Planka sont réécrites dans IsoTeams (une seule application, une seule base, comptes unifiés), sous le nom « Tâches ». Licence PLANKA Community (Fair Use) : usage interne et intégration dans un outil interne autorisés, mentions de licence et avis de modification à conserver, pas de nom ni logo Planka dans l'interface. Maquettes : `docs/apercu/27` à `33`. Tout doit rester utilisable sur téléphone.
 - **Agenda** : fait (lecture seule, vues jour / semaine de travail / semaine).
 - **T1 (fait le 4 décembre 2026)** : projets (dont projet personnel « Mes tâches »), tableaux, listes, cartes, étiquettes, membres, échéance avec case « terminée », description, glisser-déposer, galerie de projets avec favoris et fonds. « + Ajouter une carte » dans l'en-tête de chaque liste (demande du 4 décembre : éviter de faire défiler la liste). Mobile : une liste par écran, défilement horizontal aimanté. Réalisé : galerie (favoris, recherche, fonds Planka), projet personnel créé à la première visite et invisible des autres (administrateurs compris), gestionnaires de projet, membres de tableau éditeur ou lecteur, onglets de tableaux, listes renommables et colorées, cartes (titre, description, échéance en heure de Paris, étiquettes, membres), déplacement par glisser-déposer (souris, clavier, appui long) ou vers un autre tableau du même projet, dupliquer, copier le lien, « Cartes qui me sont attribuées ». L'ancien outil reste accessible depuis la galerie jusqu'à l'import (T4).
-- **T2** : checklists, pièces jointes et couverture, commentaires avec mentions, historique (« Actions »), abonnements, notifications dans Activité et par e-mail, « Créer une tâche » depuis un message (carte dans « Mes tâches » par défaut, lien vers le message). Recherche globale étendue aux tâches (titre, description, commentaires) en plus des conversations et des équipes, filtrée par droits : on ne voit que les cartes des tableaux dont on est membre, et jamais le projet personnel d'un autre.
+- **T2 (fait le 4 décembre 2026)** : checklists, pièces jointes et couverture, commentaires avec mentions, historique (« Actions »), abonnements, notifications dans Activité et par e-mail, « Créer une tâche » depuis un message (carte dans « Mes tâches » par défaut, lien vers le message). Recherche globale étendue aux tâches (titre, description, commentaires) en plus des conversations et des équipes, filtrée par droits : on ne voit que les cartes des tableaux dont on est membre, et jamais le projet personnel d'un autre.
 - **T3** : vues grille et liste, chronomètre, champs personnalisés, archives et corbeille, filtres.
 - **T4** : import de la base Planka 2.x (rapprochement des comptes par e-mail ; notifications non lues des 30 derniers jours, les plus anciennes marquées lues ; pièces jointes à fournir en plus du dump).
 

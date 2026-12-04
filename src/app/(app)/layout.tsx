@@ -109,7 +109,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <IconSearch width={16} height={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-white/70" />
             <input
               name="q"
-              placeholder="Rechercher des messages et des fichiers"
+              placeholder="Rechercher des messages, des fichiers et des tâches"
               className="h-8 w-full rounded-md border border-white/10 bg-white/12 pl-9 pr-3 text-sm text-white outline-none placeholder:text-white/65 focus:bg-white focus:text-text focus:placeholder:text-muted"
             />
           </label>

@@ -17,6 +17,12 @@ export type CardData = {
   labels: { id: string; name: string | null; color: string }[];
   members: Person[];
   hasDescription: boolean;
+  /** Avancement des checklists */
+  checklist: { done: number; total: number } | null;
+  comments: number;
+  attachments: number;
+  /** Image de couverture */
+  cover: string | null;
 };
 export type ListData = { id: string; name: string; color: string | null; cards: CardData[] };
 
@@ -46,21 +52,33 @@ export function LabelChip({ name, color }: { name: string | null; color: string 
 
 function CardTile({ card, href }: { card: CardData; href: string }) {
   return (
-    <Link href={href} scroll={false} className="block rounded-md bg-white p-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.12)] hover:ring-2 hover:ring-navy/30" data-card={card.id}>
+    <Link href={href} scroll={false} className="block overflow-hidden rounded-md bg-white p-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.12)] hover:ring-2 hover:ring-navy/30" data-card={card.id}>
+      {card.cover && <img src={card.cover} alt="" loading="lazy" className="-mx-2.5 -mt-2.5 mb-2 block max-h-40 w-[calc(100%+1.25rem)] max-w-none object-cover" />}
       {card.labels.length > 0 && (
         <span className="mb-1.5 flex flex-wrap gap-1">
           {card.labels.map((l) => <LabelChip key={l.id} name={l.name} color={l.color} />)}
         </span>
       )}
       <span className="block break-words text-[14px] leading-snug">{card.name}</span>
-      {(card.due || card.hasDescription || card.members.length > 0) && (
-        <span className="mt-2 flex items-center gap-2">
+      {(card.due || card.hasDescription || card.members.length > 0 || card.checklist || card.comments > 0 || card.attachments > 0) && (
+        <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
           {card.due && <DueBadge due={card.due} />}
           {card.hasDescription && (
             <span className="text-muted" title="Cette carte a une description" aria-label="Description">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
             </span>
           )}
+          {card.checklist && (
+            <span
+              className={`rounded px-1.5 py-0.5 text-xs ${card.checklist.done === card.checklist.total ? "bg-green-100 text-green-800" : "text-muted"}`}
+              title="Checklists"
+              aria-label={`Checklists : ${card.checklist.done} sur ${card.checklist.total}`}
+            >
+              ☑ {card.checklist.done}/{card.checklist.total}
+            </span>
+          )}
+          {card.comments > 0 && <span className="text-xs text-muted" aria-label={`${card.comments} commentaires`} title="Commentaires">💬 {card.comments}</span>}
+          {card.attachments > 0 && <span className="text-xs text-muted" aria-label={`${card.attachments} pièces jointes`} title="Pièces jointes">📎 {card.attachments}</span>}
           <span className="ml-auto flex -space-x-1.5">
             {card.members.slice(0, 4).map((m) => <Avatar key={m.id} name={m.name} color={m.color} size={24} />)}
           </span>

@@ -103,7 +103,13 @@ Module Kanban intégré (portage des fonctions de Planka Community 2.3.1, rééc
 - **Tableau** : « + » dans l'en-tête de chaque liste pour ajouter une carte en haut (Entrée pour enchaîner, Échap pour fermer) ; glisser-déposer des cartes et des listes à la souris, au clavier (Espace, flèches, Espace) ou par appui long sur téléphone ; un clic sur le nom d'une liste la renomme, ⋯ pour sa couleur ou la supprimer.
 - **Carte** : titre, description, échéance (heure de Paris) avec case « Terminée », étiquettes du tableau, membres, déplacer (y compris vers un autre tableau du projet : les étiquettes ne suivent pas), dupliquer, copier le lien, supprimer.
 - **Téléphone** : une liste par écran, défilement horizontal aimanté.
-- Checklists, pièces jointes, commentaires, notifications et « Créer une tâche » depuis un message arrivent au lot suivant (T2). En attendant l'import de Planka (T4), la galerie garde un lien vers l'ancien outil.
+- **Checklists** (lot T2) : plusieurs par carte, éléments à cocher, attribuables à une personne, réordonnables (Monter / Descendre), « Masquer les terminés » ; l'avancement (☑ 2/4) s'affiche sur la tuile.
+- **Pièces jointes** : fichiers (10 par envoi, `MAX_UPLOAD_MB`, glisser-déposer sur la carte) ou liens ; la première image devient la couverture de la tuile. Téléchargement vérifié contre l'accès au tableau ; la suppression d'une carte, liste, tableau ou projet efface aussi les fichiers du stockage.
+- **Commentaires** : « @ » propose les personnes du tableau ; les lecteurs peuvent commenter ; chacun modifie ses commentaires, l'auteur ou un gestionnaire les supprime. **Historique** (« Afficher l'historique ») : création, déplacements, affectations, échéances, pièces jointes, éléments terminés.
+- **Suivre** une carte : on suit automatiquement les cartes qu'on crée ou commente. Notifications (dans Notifications, filtre Tâches, et par e-mail selon les préférences) : affectation à une carte, mention dans un commentaire, nouveau commentaire ou déplacement d'une carte suivie ou dont on est membre. Le volet de droite des Notifications affiche la carte et permet de répondre sur place.
+- **Créer une tâche** depuis le menu ⋯ d'un message (canal ou conversation) : carte en haut de « Mes tâches › À faire », avec un lien vers le message d'origine.
+- **Recherche** : la recherche globale couvre aussi les tâches (titre, description, commentaires, éléments de checklist), limitée aux tableaux auxquels on a accès ; le projet personnel d'un autre n'apparaît jamais.
+- En attendant l'import de Planka (T4), la galerie garde un lien vers l'ancien outil.
 
 Les couleurs d'étiquettes et les dégradés de fond reprennent ceux de Planka (même identifiants, pour l'import). Planka est distribué sous licence PLANKA Community ; ce module en est une réécriture pour un usage interne.
 
@@ -119,8 +125,10 @@ Les onglets Fichiers et À propos des canaux sont retirés ; les fichiers resten
 
 ## Notifications par e-mail
 
-Chacun règle dans **Mon compte > Notifications par e-mail**, sur le modèle de Teams :
-- un choix rapide : « Toutes les activités » (défaut), « Messages privés et mentions », « Aucun e-mail » ou « Personnalisé » (mentions, réponses à ses publications ou à celles où il a répondu, messages privés limités à un e-mail toutes les 30 minutes par conversation, ajout à une équipe) ;
+**Administration › Notifications** fixe, pour chaque type d'e-mail (mentions, réponses, messages privés, ajout à une équipe, tâches), la valeur par défaut de tous les utilisateurs et peut la **verrouiller** : la valeur s'impose alors à tous et disparaît des choix personnels. « Effacer les choix personnels » remet tout le monde sur la valeur par défaut pour un type. À la migration, les préférences restées à « oui » suivent désormais la valeur par défaut ; les « non » choisis sont conservés.
+
+Chacun règle ensuite dans **Mon compte > Notifications par e-mail**, sur le modèle de Teams :
+- un choix rapide : « Toutes les activités » (défaut), « Messages privés et mentions », « Aucun e-mail » ou « Personnalisé » (mentions, réponses à ses publications ou à celles où il a répondu, messages privés limités à un e-mail toutes les 30 minutes par conversation, ajout à une équipe, tâches) ; les types verrouillés sont affichés à part (« Fixé par l'administrateur ») ;
 - « Quand j'utilise IsoTeams » (activé par défaut) : pas d'e-mail si l'application est ouverte, visible et utilisée depuis moins de 3 minutes sur un de ses appareils ;
 - « Période de tranquillité » (activée par défaut, 19 h à 7 h et tout le week-end, heure de Paris) : les e-mails sont mis en attente puis envoyés à la fin de la période, regroupés en un seul récapitulatif s'il y en a plusieurs.
 

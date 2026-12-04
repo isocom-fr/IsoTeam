@@ -514,7 +514,7 @@ async function main() {
   for (const [i, [name, color, cards]] of lists.entries()) {
     const list = await db.taskList.create({ data: { boardId: atelier.id, name, color, position: (i + 1) * G } });
     for (const [j, [title, labels, members, due, done, description]] of cards.entries()) {
-      await db.taskCard.create({
+      const card = await db.taskCard.create({
         data: {
           boardId: atelier.id,
           listId: list.id,
@@ -526,8 +526,35 @@ async function main() {
           creatorId: users.camille,
           labels: { create: labels.map((l) => ({ labelId: lbl[l] })) },
           members: { create: members.map((u) => ({ userId: users[u] })) },
+          subscribers: { create: [{ userId: users.camille }] },
+          actions: { create: { userId: users.camille, type: "createCard", data: { list: name }, createdAt: days(-3, 9) } },
         },
       });
+      if (title.startsWith("Badges salon")) {
+        const ago = (h: number) => new Date(Date.now() - h * 3600_000);
+        await db.taskChecklist.create({
+          data: {
+            cardId: card.id,
+            name: "Préparation",
+            position: G,
+            items: {
+              create: [
+                ["Valider le BAT avec le client", true],
+                ["Commander les cordons bleu marine", true],
+                ["Impression recto verso", false],
+                ["Mise sous étui et colisage", false],
+              ].map(([n, d], k) => ({ name: n as string, done: d as boolean, position: (k + 1) * G, assigneeId: k === 2 ? users.nicolas : null })),
+            },
+          },
+        });
+        await db.taskAttachment.create({ data: { cardId: card.id, creatorId: users.camille, name: "Fiche commande Salon Pro", url: "https://exemple.fr/commandes/salon-pro-lyon", createdAt: ago(30) } });
+        await db.taskComment.create({ data: { cardId: card.id, userId: users.camille, text: "BAT validé par le client ce matin.", createdAt: ago(26) } });
+        const c = await db.taskComment.create({
+          data: { cardId: card.id, userId: users.nicolas, text: "@Camille Durand les cordons bleu marine sont arrivés, on lance l’impression demain matin.", createdAt: ago(3) },
+        });
+        await db.taskCardSubscription.create({ data: { cardId: card.id, userId: users.nicolas } });
+        await db.taskNotification.create({ data: { userId: users.camille, creatorId: users.nicolas, cardId: card.id, commentId: c.id, type: "mention", data: {}, createdAt: ago(3) } });
+      }
     }
   }
 

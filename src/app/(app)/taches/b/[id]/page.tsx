@@ -9,6 +9,7 @@ import { Board, type DueInfo, type ListData } from "@/components/client/tasks/bo
 import { CardModal, type CardDetail } from "@/components/client/tasks/card-modal";
 import { BoardMenu, FavoriteStar, NewBoardButton, ShareBoard } from "@/components/client/tasks/bits";
 import { AutoRefresh } from "@/components/client/misc";
+import { actionText } from "@/lib/task-history";
 
 const TZ = "Europe/Paris";
 const dayKey = (d: Date) => d.toLocaleDateString("fr-CA", { timeZone: TZ });
@@ -54,6 +55,9 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
           include: {
             labels: { include: { label: true }, orderBy: { label: { position: "asc" } } },
             members: { include: { user: { select: { id: true, name: true, avatarColor: true } } } },
+            checklists: { select: { items: { select: { done: true } } } },
+            cover: { select: { id: true } },
+            _count: { select: { comments: true, attachments: true } },
           },
         },
       },
@@ -74,6 +78,13 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
       labels: c.labels.map((x) => ({ id: x.label.id, name: x.label.name, color: x.label.color })),
       members: c.members.map((m) => person(m.user)),
       hasDescription: Boolean(c.description),
+      checklist: (() => {
+        const items = c.checklists.flatMap((x) => x.items);
+        return items.length ? { done: items.filter((i) => i.done).length, total: items.length } : null;
+      })(),
+      comments: c._count.comments,
+      attachments: c._count.attachments,
+      cover: c.cover ? `/api/taches/pieces-jointes/${c.cover.id}` : null,
     })),
   }));
 
@@ -92,6 +103,11 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
         creator: { select: { name: true } },
         labels: { include: { label: true } },
         members: { include: { user: { select: { id: true, name: true, avatarColor: true } } } },
+        checklists: { orderBy: { position: "asc" }, include: { items: { orderBy: { position: "asc" }, include: { assignee: { select: { id: true, name: true, avatarColor: true } } } } } },
+        attachments: { orderBy: { createdAt: "desc" }, include: { creator: { select: { name: true } } } },
+        comments: { orderBy: { createdAt: "desc" }, include: { user: { select: { id: true, name: true, avatarColor: true } } } },
+        actions: { orderBy: { createdAt: "desc" }, take: 200, include: { user: { select: { id: true, name: true, avatarColor: true } } } },
+        subscribers: { where: { userId: user.id } },
       },
     });
     if (c)
@@ -110,6 +126,20 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
         createdAt: c.createdAt.toISOString(),
         labels: c.labels.map((x) => ({ id: x.label.id, name: x.label.name, color: x.label.color })),
         members: c.members.map((m) => person(m.user)),
+        subscribed: c.subscribers.length > 0,
+        coverId: c.coverAttachmentId,
+        source: c.sourceUrl ? { href: c.sourceUrl, label: c.sourceLabel ?? "Message d’origine" } : null,
+        checklists: c.checklists.map((cl) => ({
+          id: cl.id,
+          name: cl.name,
+          hideCompleted: cl.hideCompleted,
+          items: cl.items.map((i) => ({ id: i.id, name: i.name, done: i.done, assignee: i.assignee ? person(i.assignee) : null })),
+        })),
+        attachments: c.attachments.map((a) => ({ id: a.id, name: a.name, url: a.url, mimeType: a.mimeType, size: a.size, createdAt: a.createdAt.toISOString(), creator: a.creator?.name ?? null })),
+        timeline: [
+          ...c.comments.map((x) => ({ kind: "comment" as const, id: x.id, at: x.createdAt.toISOString(), who: x.user ? person(x.user) : null, text: x.text, edited: Boolean(x.editedAt), mine: x.userId === user.id })),
+          ...c.actions.map((x) => ({ kind: "action" as const, id: x.id, at: x.createdAt.toISOString(), who: x.user ? person(x.user) : null, text: actionText(x.type, x.data) })),
+        ].sort((a, b) => b.at.localeCompare(a.at)),
       };
   }
 
@@ -173,6 +203,8 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
           labels={labels.map((l) => ({ id: l.id, name: l.name, color: l.color }))}
           people={[...assignable.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"))}
           targets={editableTargets.map((b) => ({ boardId: b.id, boardName: b.name, lists: b.lists }))}
+          me={person(user)}
+          manager={manager}
         />
       )}
       <AutoRefresh ms={15000} />

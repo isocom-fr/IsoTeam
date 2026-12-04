@@ -128,3 +128,37 @@ export function dueState(due: Date, completed: boolean, now = new Date()) {
   if (due.getTime() - now.getTime() < 24 * 3600 * 1000) return "soon" as const;
   return "later" as const;
 }
+
+/** Carte et droits associés ; `edit` exige le droit de modifier le tableau. Erreur lisible si refus. */
+export async function requireCard(cardId: string, user: U, edit: boolean) {
+  const card = await db.taskCard.findUnique({ where: { id: cardId } });
+  if (!card) throw new Error("Cette carte n’existe plus.");
+  const access = await getBoardAccess(card.boardId, user).catch(() => null);
+  if (!access) throw new Error("Cette carte n’existe plus ou ne vous est pas accessible.");
+  if (edit && !access.canEdit) throw new Error("Vous n’avez qu’un accès en lecture à ce tableau.");
+  return { card, ...access };
+}
+
+/** Tableaux dont la personne peut voir les cartes (recherche, notifications). */
+export function readableBoardsWhere(userId: string): Prisma.TaskBoardWhereInput {
+  return {
+    OR: [
+      { project: { ownerId: userId } },
+      { project: { ownerId: null, managers: { some: { userId } } } },
+      { project: { ownerId: null }, members: { some: { userId } } },
+    ],
+  };
+}
+
+/** Clés de stockage des pièces jointes concernées par une suppression (à effacer du stockage après la base). */
+export async function attachmentKeys(where: Prisma.TaskAttachmentWhereInput) {
+  const rows = await db.taskAttachment.findMany({ where: { ...where, storageKey: { not: null } }, select: { storageKey: true } });
+  return rows.map((r) => r.storageKey!);
+}
+
+export async function removeStoredFiles(keys: string[]) {
+  if (keys.length === 0) return;
+  const { getStorage } = await import("@/lib/storage");
+  const storage = getStorage();
+  await Promise.all(keys.map((k) => storage.delete(k).catch((e) => console.error("[tâches] fichier non supprimé", k, e))));
+}

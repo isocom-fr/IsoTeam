@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/session";
 import { Avatar, EmptyState, PageSkeleton } from "@/components/ui";
 import { ThreadView } from "@/components/thread-view";
 import { ConversationView } from "@/components/conversation-view";
+import { TaskCardPane } from "@/components/task-card-pane";
 import { LocalTime } from "@/components/client/misc";
 
 export const metadata = { title: "Notifications" };
@@ -35,6 +36,7 @@ function keep(i: Item, filtre: string) {
 }
 
 function verb(i: Item) {
+  if (i.verb) return i.verb;
   const first = i.who.name.split(" ")[0];
   if (i.kind === "mention") return i.via ? `${first} a mentionné @${i.via}` : `${first} vous a mentionné`;
   if (i.kind === "reponse") return `${first} a répondu au message`;
@@ -53,6 +55,7 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
   // À l'ouverture d'un fil, ses notifications non lues passent en lu.
   const openedKeys = fil ? all.filter((i) => i.threadId === fil && !i.read).map((i) => i.key) : [];
   const selected = fil ?? null;
+  const selectedCard = fil?.startsWith("t:") ? fil.slice(2) : null;
   const selectedConv = fil?.startsWith("c:") ? (all.find((i) => i.threadId === fil) ?? null) : null;
   const focus = typeof sp.m === "string" && /^[a-z0-9]{6,40}$/.test(sp.m) ? sp.m : null;
   const href = (f: string, t?: string, m?: string) => `/activite?filtre=${f}${t ? `&fil=${t}` : ""}${m ? `&m=${m}` : ""}`;
@@ -80,11 +83,11 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
         <ul className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-2 pb-4">
           {items.length === 0 && (
             <li className="p-4">
-              <EmptyState title={filtre === "non-lus" ? "Tout est lu" : filtre === "taches" ? "Pas encore de tâches" : "Rien de neuf"}>
+              <EmptyState title={filtre === "non-lus" ? "Tout est lu" : filtre === "taches" ? "Aucune notification de tâche" : "Rien de neuf"}>
                 {filtre === "non-lus"
                   ? "Aucune notification non lue."
                   : filtre === "taches"
-                    ? "Les notifications des cartes (affectations, commentaires, échéances) apparaîtront ici avec le module Tâches."
+                    ? "Affectations, commentaires, mentions et déplacements des cartes que vous suivez (30 derniers jours) apparaîtront ici."
                     : "Les réponses, mentions, réactions et nouvelles publications des canaux suivis (30 derniers jours) apparaîtront ici."}
               </EmptyState>
             </li>
@@ -100,7 +103,7 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
                   <span className="relative shrink-0">
                     <Avatar name={i.who.name} color={i.who.avatarColor} size={36} />
                     <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[10px] shadow">
-                      {i.kind === "reaction" ? i.emoji : i.kind === "mention" ? <span className="font-bold text-coral-700">@</span> : i.kind === "publication" ? <span className="text-navy">≡</span> : <span className="text-navy">↩</span>}
+                      {i.kind === "reaction" ? i.emoji : i.kind === "mention" ? <span className="font-bold text-coral-700">@</span> : i.kind === "publication" ? <span className="text-navy">≡</span> : i.kind === "commentaire" ? <span className="text-navy">💬</span> : i.kind === "affectation" ? <span className="text-navy">+</span> : i.kind === "deplacement" ? <span className="text-navy">→</span> : <span className="text-navy">↩</span>}
                     </span>
                   </span>
                   <span className="min-w-0 flex-1">
@@ -125,7 +128,9 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
       </aside>
       {fil && <MarkActivityRead threadId={fil} keys={openedKeys} />}
       <section className={`${selected ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col`}>
-        {selectedConv ? (
+        {selectedCard ? (
+          <TaskCardPane cardId={selectedCard} viewer={user} backHref={href(filtre)} />
+        ) : selectedConv ? (
           <ConversationView
             id={selectedConv.conversationId!}
             focusId={focus}

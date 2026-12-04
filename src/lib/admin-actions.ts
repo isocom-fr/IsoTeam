@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import { fromHHMM } from "@/lib/mail/quiet";
 import { notifyTeamAdded } from "@/lib/notify";
 import { requireAdmin, requireUser } from "@/lib/session";
+import { EMAIL_KINDS, getPolicies } from "@/lib/mail/policy";
 import { getStorage } from "@/lib/storage";
 import type { FormState } from "@/lib/actions";
 
@@ -172,12 +173,15 @@ export async function changeOwnPassword(_: FormState, formData: FormData): Promi
   return { ok: "Mot de passe modifié." };
 }
 
-const NOTIF_FIELDS = ["emailOnMention", "emailOnReply", "emailOnChat", "emailOnTeamAdded", "emailSkipWhenActive", "quietWeekend", "quietEnabled"] as const;
+const NOTIF_FIELDS = ["emailSkipWhenActive", "quietWeekend", "quietEnabled"] as const;
 
 /** Préférences de notification par e-mail de l'utilisateur connecté. */
 export async function saveNotificationPrefs(_: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const data: Record<string, boolean | number> = Object.fromEntries(NOTIF_FIELDS.map((f) => [f, formData.get(f) === "on"]));
+  // Types d'e-mails : seuls ceux que l'administrateur n'a pas verrouillés sont enregistrés.
+  const policies = await getPolicies();
+  for (const k of EMAIL_KINDS) if (!policies[k.kind].locked) data[k.field] = formData.get(k.field) === "on";
   if (data.quietEnabled) {
     const start = fromHHMM(String(formData.get("quietStart") ?? ""));
     const end = fromHHMM(String(formData.get("quietEnd") ?? ""));
@@ -187,6 +191,27 @@ export async function saveNotificationPrefs(_: FormState, formData: FormData): P
   }
   await db.user.update({ where: { id: user.id }, data });
   return { ok: "Préférences enregistrées." };
+}
+
+/* ---------- Notifications par e-mail : défauts de l'administrateur ---------- */
+
+export async function adminSaveEmailPolicies(_: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const resets: string[] = [];
+  await db.$transaction(async (tx) => {
+    for (const k of EMAIL_KINDS) {
+      const defaultOn = formData.get(`default_${k.kind}`) === "on";
+      const locked = formData.get(`locked_${k.kind}`) === "on";
+      await tx.emailPolicy.upsert({ where: { kind: k.kind }, create: { kind: k.kind, defaultOn, locked }, update: { defaultOn, locked } });
+      if (formData.get(`reset_${k.kind}`) === "on") {
+        await tx.user.updateMany({ data: { [k.field]: null } });
+        resets.push(k.label);
+      }
+    }
+  });
+  revalidatePath("/admin/notifications");
+  revalidatePath("/compte");
+  return { ok: resets.length ? `Réglages enregistrés. Choix personnels effacés pour : ${resets.join(", ")}.` : "Réglages enregistrés." };
 }
 
 /* ---------- Raccourcis de la barre latérale ---------- */

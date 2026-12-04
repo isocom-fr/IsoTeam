@@ -18,6 +18,17 @@ import { LABEL_COLORS, labelColor } from "@/lib/task-colors";
 import { Avatar } from "@/components/ui";
 import { DueBadge, LabelChip, type DueInfo } from "@/components/client/tasks/board";
 import { Popover, useAction, type Person } from "@/components/client/tasks/bits";
+import {
+  ActivityFeed,
+  AddChecklistButton,
+  AttachButton,
+  Attachments,
+  Checklists,
+  SubscribeButton,
+  type AttachmentData,
+  type ChecklistData,
+  type TimelineEntry,
+} from "@/components/client/tasks/card-sections";
 
 type Label = { id: string; name: string | null; color: string };
 export type CardDetail = {
@@ -36,6 +47,12 @@ export type CardDetail = {
   createdAt: string;
   labels: Label[];
   members: Person[];
+  subscribed: boolean;
+  coverId: string | null;
+  source: { href: string; label: string } | null;
+  checklists: ChecklistData[];
+  attachments: AttachmentData[];
+  timeline: TimelineEntry[];
 };
 type MoveTarget = { boardId: string; boardName: string; lists: { id: string; name: string }[] };
 
@@ -173,7 +190,11 @@ export function CardModal({
   labels,
   people,
   targets,
+  me,
+  manager,
 }: {
+  me: Person;
+  manager: boolean;
   card: CardDetail;
   boardId: string;
   closeHref: string;
@@ -336,8 +357,17 @@ export function CardModal({
               <p className="text-sm text-muted">Pas de description.</p>
             )}
           </section>
+          {card.source && (
+            <p className="mt-3 text-sm">
+              <span className="text-muted">Origine : </span>
+              <Link href={card.source.href} className="text-navy underline">{card.source.label}</Link>
+            </p>
+          )}
+          <Checklists checklists={card.checklists} canEdit={canEdit} people={people} />
+          <Attachments cardId={card.id} attachments={card.attachments} coverId={card.coverId} canEdit={canEdit} />
+          <ActivityFeed cardId={card.id} entries={card.timeline} people={people.filter((p) => p.id !== me.id)} me={me} canModerate={manager} />
           <p className="mt-6 text-xs text-muted">
-            Créée {card.creator ? `par ${card.creator} ` : ""}le {new Date(card.createdAt).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" })}. Checklists, pièces jointes et commentaires arrivent au lot suivant.
+            Créée {card.creator ? `par ${card.creator} ` : ""}le {new Date(card.createdAt).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" })}.
           </p>
           {error && <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         </div>
@@ -345,6 +375,9 @@ export function CardModal({
         <aside className="w-full shrink-0 border-t border-line bg-paper/60 p-5 sm:w-60 sm:border-l sm:border-t-0 sm:pt-14">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Actions</p>
           <div className="space-y-2">
+            <SubscribeButton cardId={card.id} on={card.subscribed} />
+            {canEdit && <AddChecklistButton cardId={card.id} />}
+            {canEdit && <AttachButton cardId={card.id} />}
             {canEdit && (
               <Popover label="Déplacer la carte" className="w-64" buttonClassName="btn btn-outline w-full justify-start bg-white" button={<>→ Déplacer</>}>
                 {(closePop) => (

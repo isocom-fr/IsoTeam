@@ -8,6 +8,7 @@ import { Avatar, EmptyState, FileIcon, PageSkeleton } from "@/components/ui";
 import { channelLabel } from "@/components/channel-header";
 import { LocalTime } from "@/components/client/misc";
 import { plainText } from "@/lib/emojis";
+import { readableBoardsWhere } from "@/lib/tasks";
 
 export const metadata = { title: "Recherche" };
 
@@ -31,8 +32,8 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
   const user = await requireUser();
   const teamIds = (await db.membership.findMany({ where: { userId: user.id }, select: { teamId: true } })).map((m) => m.teamId);
 
-  const [messages, files, chats] = q.length < 2
-    ? [[], [], []]
+  const [messages, files, chats, cards] = q.length < 2
+    ? [[], [], [], []]
     : await Promise.all([
         db.message.findMany({
           where: {
@@ -57,19 +58,39 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
           orderBy: { createdAt: "desc" },
           take: 30,
         }),
+        // Tâches : titre, description, commentaires et éléments de checklist, sur les seuls tableaux visibles.
+        db.taskCard.findMany({
+          where: {
+            board: readableBoardsWhere(user.id),
+            OR: [
+              { name: { contains: q, mode: "insensitive" } },
+              { description: { contains: q, mode: "insensitive" } },
+              { comments: { some: { text: { contains: q, mode: "insensitive" } } } },
+              { checklists: { some: { items: { some: { name: { contains: q, mode: "insensitive" } } } } } },
+            ],
+          },
+          include: {
+            list: { select: { name: true } },
+            board: { select: { name: true, project: { select: { name: true, ownerId: true } } } },
+            comments: { where: { text: { contains: q, mode: "insensitive" } }, take: 1, orderBy: { createdAt: "desc" }, select: { text: true } },
+            checklists: { select: { items: { where: { name: { contains: q, mode: "insensitive" } }, take: 1, select: { name: true } } } },
+          },
+          orderBy: { updatedAt: "desc" },
+          take: 30,
+        }),
       ]);
 
   return (
     <div className="mx-auto w-full max-w-4xl p-4 sm:p-8">
       <form action="/recherche" className="mb-6 flex gap-2" role="search">
         <label className="sr-only" htmlFor="q">Rechercher</label>
-        <input id="q" name="q" defaultValue={q} placeholder="Rechercher des messages et des fichiers" className="input" autoFocus={!q} />
+        <input id="q" name="q" defaultValue={q} placeholder="Rechercher des messages, des fichiers et des tâches" className="input" autoFocus={!q} />
         <button className="btn btn-primary">Rechercher</button>
       </form>
       {q.length < 2 ? (
         <EmptyState title="Que cherchez-vous ?">Tapez au moins 2 caractères : un numéro de commande, un client, un nom de fichier…</EmptyState>
-      ) : messages.length === 0 && files.length === 0 && chats.length === 0 ? (
-        <EmptyState title="Aucun résultat">Rien ne correspond à « {q} » dans vos équipes et vos conversations.</EmptyState>
+      ) : messages.length === 0 && files.length === 0 && chats.length === 0 && cards.length === 0 ? (
+        <EmptyState title="Aucun résultat">Rien ne correspond à « {q} » dans vos équipes, vos conversations et vos tâches.</EmptyState>
       ) : (
         <div className="space-y-8">
           {files.length > 0 && (
@@ -87,6 +108,32 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
                     </Link>
                   </li>
                 ))}
+              </ul>
+            </section>
+          )}
+          {cards.length > 0 && (
+            <section>
+              <h2 className="mb-2 font-display text-base font-semibold text-navy">Tâches ({cards.length}{cards.length === 30 ? "+" : ""})</h2>
+              <ul className="card divide-y divide-line">
+                {cards.map((c) => {
+                  const where = c.name.toLowerCase().includes(q.toLowerCase())
+                    ? null
+                    : c.description?.toLowerCase().includes(q.toLowerCase())
+                      ? c.description
+                      : c.comments[0]?.text ?? c.checklists.flatMap((x) => x.items)[0]?.name ?? null;
+                  return (
+                    <li key={c.id}>
+                      <Link href={`/taches/b/${c.boardId}?carte=${c.id}`} className="flex gap-3 px-4 py-3 hover:bg-paper">
+                        <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-navy-50 text-navy">☑</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold"><Highlight text={c.name} q={q} /></span>
+                          {where && <span className="line-clamp-2 text-sm text-text/85"><Highlight text={where} q={q} /></span>}
+                          <span className="block truncate text-xs text-muted">Tâches · {c.board.project.ownerId ? "Mes tâches" : c.board.project.name} › {c.board.name} › {c.list.name}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           )}

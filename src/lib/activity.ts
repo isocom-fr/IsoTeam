@@ -2,9 +2,10 @@ import "server-only";
 import { db } from "@/lib/db";
 import { plainText } from "@/lib/emojis";
 import { channelLabel } from "@/components/channel-header";
-import { findGroupMentions } from "@/lib/notify";
+import { findGroupMentions, taskNotificationText } from "@/lib/notify";
+import { readableBoardsWhere } from "@/lib/tasks";
 
-export type ActivityKind = "reponse" | "mention" | "reaction" | "publication";
+export type ActivityKind = "reponse" | "mention" | "reaction" | "publication" | "commentaire" | "affectation" | "deplacement";
 /** Origine de la notification : canal d'équipe, conversation (Messages) ou tâche (à venir avec les Tâches). */
 export type ActivitySource = "equipe" | "message" | "tache";
 export type ActivityItem = {
@@ -23,6 +24,11 @@ export type ActivityItem = {
   team: string;
   channel: string;
   emoji?: string;
+  /** Tâches : carte concernée et tableau */
+  cardId?: string;
+  boardId?: string;
+  /** Phrase déjà rédigée (tâches) */
+  verb?: string;
   /** Mention collective (@canal, @équipe, @groupe) plutôt que nominative */
   via?: string;
   read: boolean;
@@ -46,7 +52,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
   const inMyConversations = { conversation: { members: { some: { userId } } }, deletedAt: null };
   const conv = { conversation: { include: { members: { include: { user: { select: { id: true, name: true } } } } } } } as const;
   const follows = await db.channelFollow.findMany({ where: { userId, channel: { teamId: { in: teamIds } } }, select: { channelId: true, createdAt: true } });
-  const [replies, mentionCandidates, reactions, chatMentionCandidates, chatReactions, posts] = await Promise.all([
+  const [replies, mentionCandidates, reactions, chatMentionCandidates, chatReactions, posts, taskNotifs] = await Promise.all([
     db.message.findMany({
       where: {
         ...inMyTeams,
@@ -97,6 +103,17 @@ export async function loadActivity(user: { id: string; name: string; activityRea
           take: 60,
         })
       : Promise.resolve([]),
+    // Tâches : notifications enregistrées, seulement pour les cartes encore visibles.
+    db.taskNotification.findMany({
+      where: { userId, createdAt: { gte: since }, card: { board: readableBoardsWhere(userId) } },
+      include: {
+        creator: { select: { name: true, avatarColor: true } },
+        comment: { select: { text: true } },
+        card: { select: { id: true, name: true, boardId: true, board: { select: { name: true, project: { select: { name: true, ownerId: true } } } } } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 80,
+    }),
   ]);
   const convLabel = (c: { title: string | null; members: { user: { id: string; name: string } }[] }) =>
     c.title || c.members.filter((m) => m.user.id !== userId).map((m) => m.user.name).join(", ") || "Conversation";
@@ -190,6 +207,24 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       channel: convLabel(r.message.conversation),
       emoji: r.emoji,
     })),
+    ...taskNotifs.map((n) => {
+      const who = n.creator ?? { name: "Quelqu’un", avatarColor: "#6b7280" };
+      const kind = n.type === "mention" ? "mention" : n.type === "comment" ? "commentaire" : n.type === "addMember" ? "affectation" : "deplacement";
+      return {
+        key: `t-${n.id}`,
+        kind: kind as ActivityKind,
+        source: "tache" as const,
+        at: n.createdAt,
+        who,
+        text: n.comment ? `${n.card.name} · ${plainText(n.comment.text)}` : n.card.name,
+        verb: taskNotificationText(n.type, who.name, n.card.name, (n.data ?? {}) as { toList?: string }).verb,
+        threadId: `t:${n.card.id}`,
+        cardId: n.card.id,
+        boardId: n.card.boardId,
+        team: n.card.board.project.ownerId ? "Mes tâches" : n.card.board.project.name,
+        channel: n.card.board.name,
+      };
+    }),
   ];
   const sorted = items.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 80);
   const states = new Map(

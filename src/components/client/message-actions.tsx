@@ -13,6 +13,8 @@ import {
   undoDeleteChatMessage,
   undoDeleteMessage,
 } from "@/lib/actions";
+import { useRouter } from "next/navigation";
+import { createTaskFromMessage } from "@/lib/task-card-actions";
 import { messageHtml, RichEditor, FormatToggle, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
 
 export type EditSource = { html: string; gifs: string[] } | null;
@@ -164,6 +166,7 @@ export function EditableMessage({
 }) {
   const [editing, setEditing] = useState(false);
   const [subj, setSubj] = useState(subject ?? "");
+  const router = useRouter();
   const [, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const isRoot = subject !== undefined;
@@ -180,6 +183,7 @@ export function EditableMessage({
             items={[
               { label: saved ? "Retirer des éléments enregistrés" : "Enregistrer ce message", onSelect: () => run(() => toggleSaved("message", id)) },
               { label: pinned ? "Désépingler" : "Épingler", onSelect: () => run(() => pinMessage(id, !pinned)), hidden: !canPin },
+              { label: "Créer une tâche", onSelect: () => run(async () => router.push((await createTaskFromMessage("message", id)).href)) },
               { label: "Modifier", onSelect: () => { setSubj(subject ?? ""); setEditing(true); }, hidden: !canEdit || !source },
               {
                 label: "Supprimer",
@@ -222,6 +226,7 @@ export function ChatBubble({
   children: React.ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
+  const router = useRouter();
   const [, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const run = (fn: () => Promise<unknown>) => start(async () => {
@@ -243,6 +248,7 @@ export function ChatBubble({
           items={[
             { label: saved ? "Retirer des éléments enregistrés" : "Enregistrer ce message", onSelect: () => run(() => toggleSaved("chat", id)) },
             { label: pinned ? "Désépingler" : "Épingler", onSelect: () => run(() => pinChatMessage(id, !pinned)) },
+            { label: "Créer une tâche", onSelect: () => run(async () => router.push((await createTaskFromMessage("chat", id)).href)) },
             { label: "Marquer comme non lu", onSelect: () => run(() => markConversationUnread(conversationId, id)), hidden: mine },
             { label: "Modifier", onSelect: () => setEditing(true), hidden: !mine || !source },
             { label: "Supprimer", danger: true, hidden: !mine, onSelect: () => run(() => deleteChatMessage(id)) },

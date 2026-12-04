@@ -7,7 +7,9 @@ import { requireUser } from "@/lib/session";
 import {
   DEFAULT_LISTS,
   POSITION_GAP,
+  attachmentKeys,
   ensurePersonalProject,
+  removeStoredFiles,
   getBoardAccess,
   positionAt,
   requireBoardEdit,
@@ -15,6 +17,7 @@ import {
 } from "@/lib/tasks";
 import { GRADIENTS, LABEL_COLORS } from "@/lib/task-colors";
 import type { FormState } from "@/lib/actions";
+import { notifyCard, recordAction, subscribe } from "@/lib/task-events";
 
 const refresh = () => revalidatePath("/taches", "layout");
 const clean = (v: unknown, max = 200) => String(v ?? "").trim().slice(0, max);
@@ -64,7 +67,9 @@ export async function deleteProject(projectId: string) {
   const user = await requireUser();
   const { project } = await requireProjectManager(projectId, user);
   if (project.ownerId) throw new Error("Le projet personnel ne peut pas être supprimé.");
+  const keys = await attachmentKeys({ card: { board: { projectId: project.id } } });
   await db.taskProject.delete({ where: { id: project.id } });
+  await removeStoredFiles(keys);
   refresh();
   redirect("/taches");
 }
@@ -133,7 +138,9 @@ export async function deleteBoard(boardId: string) {
   if (!access?.manager) throw new Error("Seuls les gestionnaires du projet peuvent supprimer un tableau.");
   const count = await db.taskBoard.count({ where: { projectId: access.project.id } });
   if (access.project.ownerId && count <= 1) throw new Error("Le projet personnel doit garder au moins un tableau.");
+  const keys = await attachmentKeys({ card: { boardId } });
   await db.taskBoard.delete({ where: { id: boardId } });
+  await removeStoredFiles(keys);
   refresh();
   redirect(`/taches/p/${access.project.id}`);
 }
@@ -192,7 +199,9 @@ export async function updateList(listId: string, data: { name?: string; color?: 
 
 export async function deleteList(listId: string) {
   const { list } = await listForEdit(listId);
+  const keys = await attachmentKeys({ card: { listId: list.id } });
   await db.taskList.delete({ where: { id: list.id } });
+  await removeStoredFiles(keys);
   refresh();
 }
 
@@ -224,6 +233,8 @@ export async function createCard(listId: string, name: string) {
   const card = await db.taskCard.create({
     data: { boardId: list.boardId, listId, name: n, position: first && position < 1e-6 ? POSITION_GAP : position, creatorId: user.id },
   });
+  await recordAction(card.id, user.id, "createCard", { list: list.name });
+  await subscribe(card.id, user.id);
   refresh();
   return card.id;
 }
@@ -237,7 +248,7 @@ async function cardForEdit(cardId: string) {
 }
 
 export async function updateCard(cardId: string, data: { name?: string; description?: string; dueDate?: string | null; dueCompleted?: boolean }) {
-  const { card } = await cardForEdit(cardId);
+  const { card, user } = await cardForEdit(cardId);
   const patch: { name?: string; description?: string | null; dueDate?: Date | null; dueCompleted?: boolean } = {};
   if (data.name !== undefined) {
     const n = clean(data.name, 500);
@@ -257,6 +268,11 @@ export async function updateCard(cardId: string, data: { name?: string; descript
   }
   if (data.dueCompleted !== undefined) patch.dueCompleted = Boolean(data.dueCompleted);
   await db.taskCard.update({ where: { id: card.id }, data: patch });
+  if (patch.name && patch.name !== card.name) await recordAction(card.id, user.id, "rename", { from: card.name, to: patch.name });
+  if (patch.dueDate !== undefined && patch.dueDate?.getTime() !== card.dueDate?.getTime())
+    await recordAction(card.id, user.id, patch.dueDate ? "setDue" : "removeDue", patch.dueDate ? { due: patch.dueDate.toISOString() } : {});
+  if (patch.dueCompleted !== undefined && patch.dueCompleted !== card.dueCompleted && card.dueDate)
+    await recordAction(card.id, user.id, patch.dueCompleted ? "completeDue" : "uncompleteDue");
   refresh();
 }
 
@@ -287,12 +303,18 @@ export async function moveCard(cardId: string, toListId: string, index: number) 
   } else {
     await db.taskCard.update({ where: { id: card.id }, data: { listId: toListId, position: pos } });
   }
+  if (toListId !== card.listId) {
+    const from = await db.taskList.findUnique({ where: { id: card.listId } });
+    const data = { fromList: from?.name ?? "", toList: list.name, ...(crossBoard ? { toBoard: list.board.name } : {}) };
+    const action = await recordAction(card.id, user.id, "moveCard", data);
+    await notifyCard({ cardId: card.id, actorId: user.id, type: "moveCard", actionId: action.id, data });
+  }
   refresh();
 }
 
 export async function duplicateCard(cardId: string) {
   const { user, card } = await cardForEdit(cardId);
-  const full = await db.taskCard.findUniqueOrThrow({ where: { id: card.id }, include: { labels: true, members: true } });
+  const full = await db.taskCard.findUniqueOrThrow({ where: { id: card.id }, include: { labels: true, members: true, checklists: { include: { items: true } } } });
   const next = await db.taskCard.findFirst({ where: { listId: card.listId, position: { gt: card.position } }, orderBy: { position: "asc" } });
   const copy = await db.taskCard.create({
     data: {
@@ -305,26 +327,48 @@ export async function duplicateCard(cardId: string) {
       creatorId: user.id,
       labels: { create: full.labels.map((l) => ({ labelId: l.labelId })) },
       members: { create: full.members.map((m) => ({ userId: m.userId })) },
+      checklists: {
+        create: full.checklists.map((cl) => ({
+          name: cl.name,
+          position: cl.position,
+          hideCompleted: cl.hideCompleted,
+          items: { create: cl.items.map((i) => ({ name: i.name, position: i.position, done: i.done, assigneeId: i.assigneeId })) },
+        })),
+      },
     },
   });
+  await recordAction(copy.id, user.id, "createCard", { list: (await db.taskList.findUnique({ where: { id: card.listId } }))?.name ?? "" });
+  await subscribe(copy.id, user.id);
   refresh();
   return copy.id;
 }
 
 export async function deleteCard(cardId: string) {
   const { card } = await cardForEdit(cardId);
+  const keys = await attachmentKeys({ cardId: card.id });
   await db.taskCard.delete({ where: { id: card.id } });
+  await removeStoredFiles(keys);
   refresh();
 }
 
 export async function toggleCardMember(cardId: string, userId: string, on: boolean) {
-  const { card, access } = await cardForEdit(cardId);
+  const { card, access, user } = await cardForEdit(cardId);
   if (on) {
     const allowed = access.board.members.some((m) => m.userId === userId) || access.project.managers.some((m) => m.userId === userId) || access.project.ownerId === userId;
     if (!allowed) throw new Error("Cette personne n’a pas accès au tableau.");
-    await db.taskCardMember.upsert({ where: { cardId_userId: { cardId: card.id, userId } }, create: { cardId: card.id, userId }, update: {} });
+    const existing = await db.taskCardMember.findUnique({ where: { cardId_userId: { cardId: card.id, userId } } });
+    if (!existing) {
+      await db.taskCardMember.create({ data: { cardId: card.id, userId } });
+      const target = await db.user.findUnique({ where: { id: userId }, select: { name: true } });
+      const action = await recordAction(card.id, user.id, "addMember", { userId, name: target?.name ?? "" });
+      await notifyCard({ cardId: card.id, actorId: user.id, type: "addMember", to: [userId], actionId: action.id });
+    }
   } else {
-    await db.taskCardMember.deleteMany({ where: { cardId: card.id, userId } });
+    const r = await db.taskCardMember.deleteMany({ where: { cardId: card.id, userId } });
+    if (r.count) {
+      const target = await db.user.findUnique({ where: { id: userId }, select: { name: true } });
+      await recordAction(card.id, user.id, "removeMember", { userId, name: target?.name ?? "" });
+    }
   }
   refresh();
 }

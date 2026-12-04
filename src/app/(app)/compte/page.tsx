@@ -4,11 +4,14 @@ import { changeOwnPassword } from "@/lib/admin-actions";
 import { toHHMM } from "@/lib/mail/quiet";
 import { NotificationPrefs } from "@/components/client/notification-prefs";
 import { mailDriver } from "@/lib/mail/transport";
+import { EMAIL_KINDS, effectivePrefs, getPolicies } from "@/lib/mail/policy";
 import { ActionForm, SubmitButton } from "@/components/client/forms";
 import { Avatar, PageSkeleton } from "@/components/ui";
 
 async function Account() {
   const user = await requireUser();
+  const policies = await getPolicies();
+  const kinds = EMAIL_KINDS.map((k) => ({ field: k.field, label: k.label, help: k.help, ...policies[k.kind] }));
   return (
     <div className="mx-auto w-full max-w-xl space-y-5 p-4 sm:p-8">
       <h1 className="font-display text-xl font-bold text-navy">Mon compte</h1>
@@ -24,11 +27,9 @@ async function Account() {
         <NotificationPrefs
           email={user.email}
           mailOff={mailDriver() === "off"}
+          kinds={kinds}
           initial={{
-            emailOnMention: user.emailOnMention,
-            emailOnReply: user.emailOnReply,
-            emailOnChat: user.emailOnChat,
-            emailOnTeamAdded: user.emailOnTeamAdded,
+            kinds: effectivePrefs(user, policies),
             emailSkipWhenActive: user.emailSkipWhenActive,
             quietEnabled: user.quietEnabled,
             quietStart: toHHMM(user.quietStart),
