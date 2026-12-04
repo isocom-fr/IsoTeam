@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import {
+  ACTIVE_CARD,
   DEFAULT_LISTS,
   POSITION_GAP,
   attachmentKeys,
@@ -224,7 +225,7 @@ export async function createCard(listId: string, name: string) {
   const { user, list } = await listForEdit(listId);
   const n = clean(name, 500);
   if (!n) throw new Error("Donnez un titre à la carte.");
-  const first = await db.taskCard.findFirst({ where: { listId }, orderBy: { position: "asc" } });
+  const first = await db.taskCard.findFirst({ where: { listId, ...ACTIVE_CARD }, orderBy: { position: "asc" } });
   const position = first ? first.position / 2 : POSITION_GAP;
   if (first && position < 1e-6) {
     const all = await db.taskCard.findMany({ where: { listId }, orderBy: { position: "asc" } });
@@ -286,7 +287,7 @@ export async function moveCard(cardId: string, toListId: string, index: number) 
     if (list.board.projectId !== access.project.id) throw new Error("Une carte ne peut changer que de tableau du même projet.");
     await requireBoardEdit(list.boardId, user);
   }
-  const others = await db.taskCard.findMany({ where: { listId: toListId, id: { not: card.id } }, orderBy: { position: "asc" } });
+  const others = await db.taskCard.findMany({ where: { listId: toListId, id: { not: card.id }, ...ACTIVE_CARD }, orderBy: { position: "asc" } });
   let pos = positionAt(others, index);
   if (pos === null) {
     await db.$transaction(others.map((c, i) => db.taskCard.update({ where: { id: c.id }, data: { position: (i + 1) * POSITION_GAP } })));
@@ -297,6 +298,7 @@ export async function moveCard(cardId: string, toListId: string, index: number) 
     const targetMembers = new Set((await db.taskBoardMember.findMany({ where: { boardId: list.boardId } })).map((m) => m.userId));
     await db.$transaction([
       db.taskCardLabel.deleteMany({ where: { cardId: card.id } }),
+      db.taskCustomFieldValue.deleteMany({ where: { cardId: card.id } }),
       db.taskCardMember.deleteMany({ where: { cardId: card.id, userId: { notIn: [...targetMembers] } } }),
       db.taskCard.update({ where: { id: card.id }, data: { listId: toListId, boardId: list.boardId, position: pos } }),
     ]);
@@ -315,7 +317,7 @@ export async function moveCard(cardId: string, toListId: string, index: number) 
 export async function duplicateCard(cardId: string) {
   const { user, card } = await cardForEdit(cardId);
   const full = await db.taskCard.findUniqueOrThrow({ where: { id: card.id }, include: { labels: true, members: true, checklists: { include: { items: true } } } });
-  const next = await db.taskCard.findFirst({ where: { listId: card.listId, position: { gt: card.position } }, orderBy: { position: "asc" } });
+  const next = await db.taskCard.findFirst({ where: { listId: card.listId, position: { gt: card.position }, ...ACTIVE_CARD }, orderBy: { position: "asc" } });
   const copy = await db.taskCard.create({
     data: {
       boardId: card.boardId,
@@ -343,11 +345,131 @@ export async function duplicateCard(cardId: string) {
   return copy.id;
 }
 
+/** « Supprimer » met la carte à la corbeille du tableau ; elle reste restaurable jusqu'à sa suppression définitive. */
 export async function deleteCard(cardId: string) {
+  const { card, user } = await cardForEdit(cardId);
+  await db.taskCard.update({ where: { id: card.id }, data: { trashedAt: new Date(), stopwatchStartedAt: null, stopwatchTotal: card.stopwatchTotal + (card.stopwatchStartedAt ? Math.floor((Date.now() - card.stopwatchStartedAt.getTime()) / 1000) : 0) } });
+  await recordAction(card.id, user.id, "trashCard");
+  refresh();
+}
+
+export async function archiveCard(cardId: string) {
+  const { card, user } = await cardForEdit(cardId);
+  await db.taskCard.update({ where: { id: card.id }, data: { archivedAt: new Date() } });
+  await recordAction(card.id, user.id, "archiveCard");
+  refresh();
+}
+
+/** Sort une carte des archives ou de la corbeille, à sa place dans sa liste. */
+export async function restoreCard(cardId: string) {
+  const { card, user } = await cardForEdit(cardId);
+  await db.taskCard.update({ where: { id: card.id }, data: { archivedAt: null, trashedAt: null } });
+  await recordAction(card.id, user.id, "restoreCard");
+  refresh();
+}
+
+/** Suppression définitive (depuis la corbeille). */
+export async function purgeCard(cardId: string) {
   const { card } = await cardForEdit(cardId);
+  if (!card.trashedAt) throw new Error("Mettez d’abord la carte à la corbeille.");
   const keys = await attachmentKeys({ cardId: card.id });
   await db.taskCard.delete({ where: { id: card.id } });
   await removeStoredFiles(keys);
+  refresh();
+}
+
+export async function emptyTrash(boardId: string) {
+  const user = await requireUser();
+  await requireBoardEdit(boardId, user);
+  const keys = await attachmentKeys({ card: { boardId, trashedAt: { not: null } } });
+  const r = await db.taskCard.deleteMany({ where: { boardId, trashedAt: { not: null } } });
+  await removeStoredFiles(keys);
+  refresh();
+  return r.count;
+}
+
+/** Archive toutes les cartes d'une liste (menu ⋯ de la liste). */
+export async function archiveListCards(listId: string) {
+  const { list, user } = await listForEdit(listId);
+  const cards = await db.taskCard.findMany({ where: { listId: list.id, ...ACTIVE_CARD }, select: { id: true } });
+  const now = new Date();
+  await db.taskCard.updateMany({ where: { id: { in: cards.map((c) => c.id) } }, data: { archivedAt: now } });
+  await db.taskAction.createMany({ data: cards.map((c) => ({ cardId: c.id, userId: user.id, type: "archiveCard", data: {} })) });
+  refresh();
+  return cards.length;
+}
+
+/* ---------- Chronomètre ---------- */
+
+export async function setStopwatch(cardId: string, action: "start" | "stop" | "reset") {
+  const { card } = await cardForEdit(cardId);
+  const elapsed = card.stopwatchStartedAt ? Math.max(0, Math.floor((Date.now() - card.stopwatchStartedAt.getTime()) / 1000)) : 0;
+  const data =
+    action === "start"
+      ? card.stopwatchStartedAt ? {} : { stopwatchStartedAt: new Date() }
+      : action === "stop"
+        ? { stopwatchStartedAt: null, stopwatchTotal: card.stopwatchTotal + elapsed }
+        : { stopwatchStartedAt: null, stopwatchTotal: 0 };
+  await db.taskCard.update({ where: { id: card.id }, data });
+  refresh();
+}
+
+/** Corrige le temps cumulé (format h:mm ou minutes). */
+export async function editStopwatch(cardId: string, value: string) {
+  const { card } = await cardForEdit(cardId);
+  const m = /^\s*(\d{1,4})(?::([0-5]?\d))?(?::([0-5]?\d))?\s*$/.exec(value);
+  if (!m) throw new Error("Durée invalide : écrivez par exemple 1:30 (1 h 30).");
+  const seconds = m[2] === undefined ? Number(m[1]) * 60 : Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0);
+  await db.taskCard.update({ where: { id: card.id }, data: { stopwatchTotal: seconds, stopwatchStartedAt: card.stopwatchStartedAt ? new Date() : null } });
+  refresh();
+}
+
+/* ---------- Champs personnalisés ---------- */
+
+export async function createCustomField(boardId: string, name: string) {
+  const user = await requireUser();
+  await requireBoardEdit(boardId, user);
+  const n = clean(name, 80);
+  if (!n) throw new Error("Donnez un nom au champ.");
+  const last = await db.taskCustomField.findFirst({ where: { boardId }, orderBy: { position: "desc" } });
+  await db.taskCustomField.create({ data: { boardId, name: n, position: (last?.position ?? 0) + POSITION_GAP } });
+  refresh();
+}
+
+async function fieldForEdit(fieldId: string) {
+  const user = await requireUser();
+  const f = await db.taskCustomField.findUnique({ where: { id: fieldId } });
+  if (!f) throw new Error("Ce champ n’existe plus.");
+  await requireBoardEdit(f.boardId, user);
+  return f;
+}
+
+export async function updateCustomField(fieldId: string, data: { name?: string; showOnCard?: boolean }) {
+  const f = await fieldForEdit(fieldId);
+  const patch: { name?: string; showOnCard?: boolean } = {};
+  if (data.name !== undefined) {
+    const n = clean(data.name, 80);
+    if (!n) throw new Error("Donnez un nom au champ.");
+    patch.name = n;
+  }
+  if (data.showOnCard !== undefined) patch.showOnCard = Boolean(data.showOnCard);
+  await db.taskCustomField.update({ where: { id: f.id }, data: patch });
+  refresh();
+}
+
+export async function deleteCustomField(fieldId: string) {
+  const f = await fieldForEdit(fieldId);
+  await db.taskCustomField.delete({ where: { id: f.id } });
+  refresh();
+}
+
+export async function setCustomFieldValue(cardId: string, fieldId: string, content: string) {
+  const { card } = await cardForEdit(cardId);
+  const f = await db.taskCustomField.findUnique({ where: { id: fieldId } });
+  if (!f || f.boardId !== card.boardId) throw new Error("Ce champ n’existe plus.");
+  const v = String(content ?? "").trim().slice(0, 2000);
+  if (v) await db.taskCustomFieldValue.upsert({ where: { cardId_fieldId: { cardId: card.id, fieldId } }, create: { cardId: card.id, fieldId, content: v }, update: { content: v } });
+  else await db.taskCustomFieldValue.deleteMany({ where: { cardId: card.id, fieldId } });
   refresh();
 }
 

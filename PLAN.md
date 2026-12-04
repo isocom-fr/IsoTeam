@@ -28,6 +28,8 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | TaskAttachment | name, url? ou storageKey, mimeType, size | lien ou fichier stocké sous `taches/<tableau>/<carte>/` |
 | TaskComment, TaskAction | text, editedAt / type, data (JSON) | commentaires et historique de la carte |
 | TaskCardSubscription, TaskNotification | abonné / type (comment, mention, addMember, moveCard), lu/non lu via ActivityState (clé « t-<id> ») | notifications de tâches |
+| TaskCustomField, TaskCustomFieldValue | nom, position, showOnCard / valeur texte | champs personnalisés par tableau |
+| TaskCard (T3) | stopwatchTotal, stopwatchStartedAt, archivedAt, trashedAt | chronomètre, archives et corbeille |
 | EmailPolicy | kind, defaultOn, locked | défaut et verrouillage des e-mails par l'administrateur ; User.emailOn* nul = défaut |
 | ActivityState | userId, key, read | lu / non lu d'une notification quand il diffère de User.activityReadAt |
 | MentionGroup / MentionGroupMember | handle (unique), name / groupId, userId | groupes de mention gérés par l'admin |
@@ -141,7 +143,7 @@ Choix : les fonctions de Planka sont réécrites dans IsoTeams (une seule applic
 - **Agenda** : fait (lecture seule, vues jour / semaine de travail / semaine).
 - **T1 (fait le 4 décembre 2026)** : projets (dont projet personnel « Mes tâches »), tableaux, listes, cartes, étiquettes, membres, échéance avec case « terminée », description, glisser-déposer, galerie de projets avec favoris et fonds. « + Ajouter une carte » dans l'en-tête de chaque liste (demande du 4 décembre : éviter de faire défiler la liste). Mobile : une liste par écran, défilement horizontal aimanté. Réalisé : galerie (favoris, recherche, fonds Planka), projet personnel créé à la première visite et invisible des autres (administrateurs compris), gestionnaires de projet, membres de tableau éditeur ou lecteur, onglets de tableaux, listes renommables et colorées, cartes (titre, description, échéance en heure de Paris, étiquettes, membres), déplacement par glisser-déposer (souris, clavier, appui long) ou vers un autre tableau du même projet, dupliquer, copier le lien, « Cartes qui me sont attribuées ». L'ancien outil reste accessible depuis la galerie jusqu'à l'import (T4).
 - **T2 (fait le 4 décembre 2026)** : checklists, pièces jointes et couverture, commentaires avec mentions, historique (« Actions »), abonnements, notifications dans Activité et par e-mail, « Créer une tâche » depuis un message (carte dans « Mes tâches » par défaut, lien vers le message). Recherche globale étendue aux tâches (titre, description, commentaires) en plus des conversations et des équipes, filtrée par droits : on ne voit que les cartes des tableaux dont on est membre, et jamais le projet personnel d'un autre.
-- **T3** : vues grille et liste, chronomètre, champs personnalisés, archives et corbeille, filtres.
+- **T3 (fait le 4 décembre 2026)** : vues grille et liste, chronomètre, champs personnalisés, archives et corbeille, filtres.
 - **T4** : import de la base Planka 2.x (rapprochement des comptes par e-mail ; notifications non lues des 30 derniers jours, les plus anciennes marquées lues ; pièces jointes à fournir en plus du dump).
 
 ## Prochaine étape envisagée : notifications sur le téléphone

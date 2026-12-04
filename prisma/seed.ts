@@ -511,6 +511,8 @@ async function main() {
       ["Réglage massicot", [], ["thomas"], days(-2), true],
     ]],
   ];
+  const orderField = await db.taskCustomField.create({ data: { boardId: atelier.id, name: "N° commande", position: G, showOnCard: true } });
+  await db.taskCustomField.create({ data: { boardId: atelier.id, name: "Client", position: 2 * G } });
   for (const [i, [name, color, cards]] of lists.entries()) {
     const list = await db.taskList.create({ data: { boardId: atelier.id, name, color, position: (i + 1) * G } });
     for (const [j, [title, labels, members, due, done, description]] of cards.entries()) {
@@ -554,9 +556,16 @@ async function main() {
         });
         await db.taskCardSubscription.create({ data: { cardId: card.id, userId: users.nicolas } });
         await db.taskNotification.create({ data: { userId: users.camille, creatorId: users.nicolas, cardId: card.id, commentId: c.id, type: "mention", data: {}, createdAt: ago(3) } });
+        await db.taskCustomFieldValue.create({ data: { cardId: card.id, fieldId: orderField.id, content: "CMD-4820" } });
+        await db.taskCard.update({ where: { id: card.id }, data: { stopwatchTotal: 2 * 3600 + 15 * 60 } });
       }
+      if (title.startsWith("Réassort")) await db.taskCustomFieldValue.create({ data: { cardId: card.id, fieldId: orderField.id, content: "CMD-4811" } });
     }
   }
+
+  // Une carte archivée, pour la démonstration des archives.
+  const done = await db.taskList.findFirstOrThrow({ where: { boardId: atelier.id, name: "Terminé" } });
+  await db.taskCard.create({ data: { boardId: atelier.id, listId: done.id, name: "Inventaire encres novembre", position: 10 * G, creatorId: users.thomas, archivedAt: days(-5), actions: { create: { userId: users.thomas, type: "archiveCard", data: {} } } } });
 
   const counts = await Promise.all([db.user.count(), db.team.count(), db.channel.count(), db.message.count(), db.file.count(), db.reaction.count()]);
   console.log(`Terminé : ${counts[0]} utilisateurs, ${counts[1]} équipes, ${counts[2]} canaux, ${counts[3]} messages, ${counts[4]} fichiers, ${counts[5]} réactions.`);

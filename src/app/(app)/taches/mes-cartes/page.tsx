@@ -18,6 +18,8 @@ async function MyCards() {
   const cards = await db.taskCard.findMany({
     where: {
       members: { some: { userId: user.id } },
+      archivedAt: null,
+      trashedAt: null,
       board: {
         project: { OR: [{ ownerId: user.id }, { ownerId: null }] },
         OR: [{ members: { some: { userId: user.id } } }, { project: { managers: { some: { userId: user.id } } } }],

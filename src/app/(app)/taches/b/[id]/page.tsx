@@ -2,10 +2,11 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
-import { dueState, getBoardAccess, visibleBoardsWhere } from "@/lib/tasks";
+import { ACTIVE_CARD, dueState, getBoardAccess, visibleBoardsWhere } from "@/lib/tasks";
 import { projectBackground } from "@/lib/task-colors";
 import { Avatar, PageSkeleton } from "@/components/ui";
-import { Board, type DueInfo, type ListData } from "@/components/client/tasks/board";
+import { Board, CardTile, DueBadge, LabelChip, type CardData, type DueInfo, type ListData } from "@/components/client/tasks/board";
+import { BoardToolbar, EmptyTrashButton, ShelvedCardActions } from "@/components/client/tasks/toolbar";
 import { CardModal, type CardDetail } from "@/components/client/tasks/card-modal";
 import { BoardMenu, FavoriteStar, NewBoardButton, ShareBoard } from "@/components/client/tasks/bits";
 import { AutoRefresh } from "@/components/client/misc";
@@ -33,14 +34,108 @@ function parisLocal(d: Date) {
 
 const person = (u: { id: string; name: string; avatarColor: string }) => ({ id: u.id, name: u.name, color: u.avatarColor });
 
+const str = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
+
+type Raw = { memberIds: string[]; labelIds: string[]; due: Date | null; done: boolean; text: string };
+
+/** Filtres de l'adresse (membres, étiquettes, échéance, texte), appliqués carte par carte. */
+function makeFilter(sp: Record<string, string | string[] | undefined>, meId: string, now: Date) {
+  const membres = str(sp.membres).split(",").filter(Boolean).map((m) => (m === "moi" ? meId : m));
+  const etiquettes = str(sp.etiquettes).split(",").filter(Boolean);
+  const echeance = str(sp.echeance);
+  const q = str(sp.q).trim().toLowerCase();
+  const active = membres.length > 0 || etiquettes.length > 0 || Boolean(echeance) || Boolean(q);
+  const today = dayKey(now);
+  const week = now.getTime() + 7 * 86400000;
+  const test = (c: Raw) => {
+    if (membres.length && !membres.some((m) => (m === "aucun" ? c.memberIds.length === 0 : c.memberIds.includes(m)))) return false;
+    if (etiquettes.length && !etiquettes.some((l) => c.labelIds.includes(l))) return false;
+    if (echeance === "retard" && !(c.due && !c.done && c.due < now)) return false;
+    if (echeance === "aujourdhui" && !(c.due && dayKey(c.due) === today)) return false;
+    if (echeance === "semaine" && !(c.due && !c.done && c.due.getTime() >= now.getTime() && c.due.getTime() <= week)) return false;
+    if (echeance === "sans" && c.due) return false;
+    if (echeance === "terminee" && !(c.due && c.done)) return false;
+    if (q && !c.text.includes(q)) return false;
+    return true;
+  };
+  return { active, test };
+}
+
+function GridView({ lists, cardPrefix }: { lists: ListData[]; cardPrefix: string }) {
+  const cards = lists.flatMap((l) => l.cards.map((c) => ({ c, list: l })));
+  if (cards.length === 0) return <p className="m-4 rounded-md bg-white/90 p-4 text-sm text-muted">Aucune carte à afficher.</p>;
+  return (
+    <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto p-3 sm:p-4" data-view="grille">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        {cards.map(({ c, list }) => (
+          <li key={c.id} className="space-y-1">
+            <p className="truncate px-0.5 text-[11.5px] font-semibold uppercase tracking-wide text-white/85">{list.name}</p>
+            <CardTile card={c} href={cardPrefix + c.id} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const fmtDue = new Intl.DateTimeFormat("fr-FR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric" });
+
+function ListView({ lists, cardPrefix, fields, sort, sortHref }: { lists: ListData[]; cardPrefix: string; fields: string[]; sort: string; sortHref: (k: string) => string }) {
+  let rows = lists.flatMap((l) => l.cards.map((c, i) => ({ c, list: l.name, order: i, listOrder: lists.indexOf(l) })));
+  if (sort === "nom") rows = rows.sort((a, b) => a.c.name.localeCompare(b.c.name, "fr"));
+  else if (sort === "echeance") rows = rows.sort((a, b) => (a.c.dueAt ?? "9999").localeCompare(b.c.dueAt ?? "9999"));
+  else rows = rows.sort((a, b) => a.listOrder - b.listOrder || a.order - b.order);
+  const th = (k: string, label: string) => (
+    <th scope="col" className="px-3 py-2 font-semibold" aria-sort={sort === k ? "ascending" : undefined}>
+      <Link href={sortHref(k)} className="hover:underline">{label}{sort === k ? " ↑" : ""}</Link>
+    </th>
+  );
+  return (
+    <div className="scrollbar-thin min-h-0 flex-1 overflow-auto p-3 sm:p-4" data-view="liste">
+      <div className="overflow-x-auto rounded-lg bg-white shadow-sm">
+        <table className="w-full min-w-[720px] text-sm">
+          <thead className="bg-paper text-left text-xs uppercase tracking-wide text-muted">
+            <tr>
+              {th("nom", "Carte")}
+              {th("liste", "Liste")}
+              <th scope="col" className="px-3 py-2 font-semibold">Étiquettes</th>
+              <th scope="col" className="px-3 py-2 font-semibold">Membres</th>
+              {th("echeance", "Échéance")}
+              <th scope="col" className="px-3 py-2 font-semibold">Checklist</th>
+              {fields.map((f) => <th key={f} scope="col" className="px-3 py-2 font-semibold">{f}</th>)}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {rows.length === 0 && <tr><td colSpan={6 + fields.length} className="px-3 py-6 text-center text-muted">Aucune carte à afficher.</td></tr>}
+            {rows.map(({ c, list }) => (
+              <tr key={c.id} className="hover:bg-paper/70" data-row={c.id}>
+                <td className="max-w-[320px] px-3 py-2"><Link href={cardPrefix + c.id} scroll={false} className="font-medium text-navy hover:underline">{c.name}</Link></td>
+                <td className="whitespace-nowrap px-3 py-2">{list}</td>
+                <td className="px-3 py-2"><span className="flex flex-wrap gap-1">{c.labels.map((l) => <LabelChip key={l.id} name={l.name} color={l.color} />)}</span></td>
+                <td className="px-3 py-2"><span className="flex -space-x-1.5">{c.members.map((m) => <Avatar key={m.id} name={m.name} color={m.color} size={22} />)}</span></td>
+                <td className="whitespace-nowrap px-3 py-2">{c.due ? <span title={c.dueAt ? fmtDue.format(new Date(c.dueAt)) : undefined}><DueBadge due={c.due} /></span> : <span className="text-muted">—</span>}</td>
+                <td className="whitespace-nowrap px-3 py-2">{c.checklist ? `${c.checklist.done}/${c.checklist.total}` : <span className="text-muted">—</span>}</td>
+                {fields.map((f) => <td key={f} className="max-w-[200px] truncate px-3 py-2">{c.allFields?.[f] ?? <span className="text-muted">—</span>}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const user = await requireUser();
   const { board, project, manager, canEdit } = await getBoardAccess(id, user);
   const cardId = typeof sp.carte === "string" ? sp.carte : null;
   const now = new Date();
+  const vue = str(sp.vue) === "grille" || str(sp.vue) === "liste" ? str(sp.vue) : "tableau";
+  const panneau = str(sp.panneau) === "archives" || str(sp.panneau) === "corbeille" ? str(sp.panneau) : null;
+  const filter = makeFilter(sp, user.id, now);
 
-  const [boards, lists, labels, favorite, people] = await Promise.all([
+  const [boards, lists, labels, favorite, people, fieldDefs, shelved] = await Promise.all([
     db.taskBoard.findMany({
       where: { projectId: project.id, ...visibleBoardsWhere(user.id, manager) },
       orderBy: { position: "asc" },
@@ -51,8 +146,10 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
       orderBy: { position: "asc" },
       include: {
         cards: {
+          where: ACTIVE_CARD,
           orderBy: { position: "asc" },
           include: {
+            fieldValues: true,
             labels: { include: { label: true }, orderBy: { label: { position: "asc" } } },
             members: { include: { user: { select: { id: true, name: true, avatarColor: true } } } },
             checklists: { select: { items: { select: { done: true } } } },
@@ -65,13 +162,32 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
     db.taskLabel.findMany({ where: { boardId: board.id }, orderBy: { position: "asc" } }),
     db.taskProjectFavorite.findUnique({ where: { projectId_userId: { projectId: project.id, userId: user.id } } }),
     manager && !project.ownerId ? db.user.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, avatarColor: true } }) : Promise.resolve([]),
+    db.taskCustomField.findMany({ where: { boardId: board.id }, orderBy: { position: "asc" } }),
+    db.taskCard.findMany({
+      where: { boardId: board.id, OR: [{ archivedAt: { not: null } }, { trashedAt: { not: null } }] },
+      orderBy: { updatedAt: "desc" },
+      select: { id: true, name: true, archivedAt: true, trashedAt: true, updatedAt: true, list: { select: { name: true } } },
+    }),
   ]);
+  const archived = shelved.filter((c) => c.archivedAt && !c.trashedAt);
+  const trashed = shelved.filter((c) => c.trashedAt);
+  const fieldName = new Map(fieldDefs.map((f) => [f.id, f]));
 
-  const data: ListData[] = lists.map((l) => ({
+  const data: (ListData & { cards: (CardData & { dueAt: string | null; allFields: Record<string, string> })[] })[] = lists.map((l) => ({
     id: l.id,
     name: l.name,
     color: l.color,
-    cards: l.cards.map((c) => ({
+    cards: l.cards
+      .filter((c) =>
+        filter.test({
+          memberIds: c.members.map((m) => m.userId),
+          labelIds: c.labels.map((x) => x.labelId),
+          due: c.dueDate,
+          done: c.dueCompleted,
+          text: `${c.name}\n${c.description ?? ""}`.toLowerCase(),
+        }),
+      )
+      .map((c) => ({
       id: c.id,
       name: c.name,
       due: dueInfo(c.dueDate, c.dueCompleted, now),
@@ -85,6 +201,10 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
       comments: c._count.comments,
       attachments: c._count.attachments,
       cover: c.cover ? `/api/taches/pieces-jointes/${c.cover.id}` : null,
+      stopwatch: c.stopwatchTotal > 0 || c.stopwatchStartedAt ? { total: c.stopwatchTotal, startedAt: c.stopwatchStartedAt?.toISOString() ?? null } : null,
+      fields: c.fieldValues.filter((v) => fieldName.get(v.fieldId)?.showOnCard).sort((a, b) => fieldName.get(a.fieldId)!.position - fieldName.get(b.fieldId)!.position).map((v) => ({ name: fieldName.get(v.fieldId)!.name, value: v.content })),
+      dueAt: c.dueDate?.toISOString() ?? null,
+      allFields: Object.fromEntries(c.fieldValues.map((v) => [fieldName.get(v.fieldId)?.name ?? "", v.content])),
     })),
   }));
 
@@ -108,6 +228,7 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
         comments: { orderBy: { createdAt: "desc" }, include: { user: { select: { id: true, name: true, avatarColor: true } } } },
         actions: { orderBy: { createdAt: "desc" }, take: 200, include: { user: { select: { id: true, name: true, avatarColor: true } } } },
         subscribers: { where: { userId: user.id } },
+        fieldValues: true,
       },
     });
     if (c)
@@ -140,16 +261,30 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
           ...c.comments.map((x) => ({ kind: "comment" as const, id: x.id, at: x.createdAt.toISOString(), who: x.user ? person(x.user) : null, text: x.text, edited: Boolean(x.editedAt), mine: x.userId === user.id })),
           ...c.actions.map((x) => ({ kind: "action" as const, id: x.id, at: x.createdAt.toISOString(), who: x.user ? person(x.user) : null, text: actionText(x.type, x.data) })),
         ].sort((a, b) => b.at.localeCompare(a.at)),
+        stopwatch: { total: c.stopwatchTotal, startedAt: c.stopwatchStartedAt?.toISOString() ?? null },
+        fields: fieldDefs.map((f) => ({ id: f.id, name: f.name, showOnCard: f.showOnCard, value: c.fieldValues.find((v) => v.fieldId === f.id)?.content ?? "" })),
+        shelved: c.trashedAt ? "corbeille" : c.archivedAt ? "archive" : null,
       };
   }
 
   const base = `/taches/b/${board.id}`;
+  // Les liens gardent la vue, les filtres et le panneau ouverts.
+  const keep = new URLSearchParams();
+  for (const k of ["vue", "membres", "etiquettes", "echeance", "q", "panneau", "tri"]) if (str(sp[k])) keep.set(k, str(sp[k]));
+  const closeHref = keep.size ? `${base}?${keep}` : base;
+  const cardPrefix = `${closeHref}${keep.size ? "&" : "?"}carte=`;
+  const sortHref = (k: string) => {
+    const n = new URLSearchParams(keep);
+    n.set("tri", k);
+    return `${base}?${n}`;
+  };
+  const meAsPerson = person(user);
   const shownMembers = board.members.slice(0, 5);
   const editableTargets = boards.filter((b) => manager || b.members[0]?.role === "EDITOR");
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" style={{ background: projectBackground(project.background) }}>
-      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 bg-black/25 px-3 py-2 text-white backdrop-blur-sm sm:px-4">
+      <header className="relative z-30 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 bg-black/25 px-3 py-2 text-white backdrop-blur-sm sm:px-4">
         <Link href="/taches" className="rounded p-1 text-white/80 hover:bg-white/15 lg:hidden" aria-label="Tous les projets">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
         </Link>
@@ -192,18 +327,61 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
           {manager && <BoardMenu boardId={board.id} name={board.name} projectHref={`/taches/p/${project.id}/parametres`} />}
         </div>
       </header>
+      <BoardToolbar
+        people={[...assignable.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"))}
+        labels={labels.map((l) => ({ id: l.id, name: l.name, color: l.color }))}
+        meId={user.id}
+        archived={archived.length}
+        trashed={trashed.length}
+      />
       {!canEdit && <p className="bg-amber-50 px-4 py-1.5 text-center text-xs text-amber-900">Accès en lecture seule à ce tableau.</p>}
-      <Board boardId={board.id} lists={data} canEdit={canEdit} baseHref={base} />
+      {filter.active && vue === "tableau" && canEdit && (
+        <p className="bg-white/85 px-4 py-1 text-center text-xs text-navy">Filtre actif : {data.reduce((n, l) => n + l.cards.length, 0)} carte(s) affichée(s). Le glisser-déposer est désactivé tant que le filtre est actif.</p>
+      )}
+      <div className="relative flex min-h-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {vue === "grille" ? (
+            <GridView lists={data} cardPrefix={cardPrefix} />
+          ) : vue === "liste" ? (
+            <ListView lists={data} cardPrefix={cardPrefix} fields={fieldDefs.map((f) => f.name)} sort={str(sp.tri) || "liste"} sortHref={sortHref} />
+          ) : (
+            <Board boardId={board.id} lists={data} canEdit={canEdit} cardPrefix={cardPrefix} dragLocked={filter.active} />
+          )}
+        </div>
+        {panneau && (
+          <aside aria-label={panneau === "archives" ? "Cartes archivées" : "Corbeille"} className="scrollbar-thin absolute inset-x-0 bottom-0 top-auto z-20 max-h-[70vh] overflow-y-auto border-t border-line bg-white p-4 shadow-2xl sm:static sm:max-h-none sm:w-80 sm:shrink-0 sm:border-l sm:border-t-0">
+            <div className="mb-3 flex items-center gap-2">
+              <h2 className="font-display font-bold text-navy">{panneau === "archives" ? `Archives (${archived.length})` : `Corbeille (${trashed.length})`}</h2>
+              {panneau === "corbeille" && canEdit && <span className="ml-auto"><EmptyTrashButton boardId={board.id} count={trashed.length} /></span>}
+              <Link href={(() => { const n = new URLSearchParams(keep); n.delete("panneau"); return n.size ? `${base}?${n}` : base; })()} aria-label="Fermer le panneau" className={`${panneau === "corbeille" && canEdit ? "" : "ml-auto"} rounded p-1 text-muted hover:bg-black/5`}>✕</Link>
+            </div>
+            {(panneau === "archives" ? archived : trashed).length === 0 ? (
+              <p className="text-sm text-muted">{panneau === "archives" ? "Aucune carte archivée. « Archiver » range une carte terminée sans la supprimer." : "La corbeille est vide."}</p>
+            ) : (
+              <ul className="space-y-2">
+                {(panneau === "archives" ? archived : trashed).map((c) => (
+                  <li key={c.id} className="rounded-md border border-line p-2" data-shelved={c.id}>
+                    <Link href={cardPrefix + c.id} scroll={false} className="block text-sm font-medium text-navy hover:underline">{c.name}</Link>
+                    <p className="text-xs text-muted">{c.list.name} · {(c.trashedAt ?? c.archivedAt)!.toLocaleDateString("fr-FR", { timeZone: TZ, day: "numeric", month: "short" })}</p>
+                    <div className="mt-1"><ShelvedCardActions cardId={c.id} trashed={Boolean(c.trashedAt)} canEdit={canEdit} /></div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </aside>
+        )}
+      </div>
       {detail && (
         <CardModal
           card={detail}
           boardId={board.id}
-          closeHref={base}
+          closeHref={closeHref}
+          cardPrefix={cardPrefix}
           canEdit={canEdit}
           labels={labels.map((l) => ({ id: l.id, name: l.name, color: l.color }))}
           people={[...assignable.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"))}
           targets={editableTargets.map((b) => ({ boardId: b.id, boardName: b.name, lists: b.lists }))}
-          me={person(user)}
+          me={meAsPerson}
           manager={manager}
         />
       )}

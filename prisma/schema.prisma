@@ -426,6 +426,7 @@ model TaskBoard {
   lists     TaskList[]
   cards     TaskCard[]
   labels    TaskLabel[]
+  fields    TaskCustomField[]
 
   @@index([projectId])
 }
@@ -457,34 +458,41 @@ model TaskList {
 }
 
 model TaskCard {
-  id                String                 @id @default(cuid())
-  boardId           String
-  listId            String
-  name              String
-  description       String?
-  position          Float
-  dueDate           DateTime?
-  dueCompleted      Boolean                @default(false)
-  creatorId         String?
-  createdAt         DateTime               @default(now())
-  updatedAt         DateTime               @updatedAt
-  board             TaskBoard              @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  list              TaskList               @relation(fields: [listId], references: [id], onDelete: Cascade)
-  creator           User?                  @relation("TaskCardCreator", fields: [creatorId], references: [id], onDelete: SetNull)
+  id                 String                 @id @default(cuid())
+  boardId            String
+  listId             String
+  name               String
+  description        String?
+  position           Float
+  dueDate            DateTime?
+  dueCompleted       Boolean                @default(false)
+  creatorId          String?
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  board              TaskBoard              @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  list               TaskList               @relation(fields: [listId], references: [id], onDelete: Cascade)
+  creator            User?                  @relation("TaskCardCreator", fields: [creatorId], references: [id], onDelete: SetNull)
   /// Couverture : une pièce jointe image de la carte
-  coverAttachmentId String?                @unique
+  coverAttachmentId  String?                @unique
+  /// Chronomètre : temps cumulé (secondes) et démarrage en cours
+  stopwatchTotal     Int                    @default(0)
+  stopwatchStartedAt DateTime?
+  /// Archivée : masquée du tableau, restaurable ; corbeille : suppression différée
+  archivedAt         DateTime?
+  trashedAt          DateTime?
   /// Carte créée depuis un message : lien et libellé de l'origine
-  sourceUrl         String?
-  sourceLabel       String?
-  labels            TaskCardLabel[]
-  members           TaskCardMember[]
-  checklists        TaskChecklist[]
-  attachments       TaskAttachment[]       @relation("CardAttachments")
-  cover             TaskAttachment?        @relation("CardCover", fields: [coverAttachmentId], references: [id], onDelete: SetNull)
-  comments          TaskComment[]
-  actions           TaskAction[]
-  subscribers       TaskCardSubscription[]
-  notifications     TaskNotification[]
+  sourceUrl          String?
+  sourceLabel        String?
+  labels             TaskCardLabel[]
+  members            TaskCardMember[]
+  checklists         TaskChecklist[]
+  attachments        TaskAttachment[]       @relation("CardAttachments")
+  cover              TaskAttachment?        @relation("CardCover", fields: [coverAttachmentId], references: [id], onDelete: SetNull)
+  comments           TaskComment[]
+  actions            TaskAction[]
+  subscribers        TaskCardSubscription[]
+  notifications      TaskNotification[]
+  fieldValues        TaskCustomFieldValue[]
 
   @@index([listId, position])
   @@index([boardId])
@@ -635,4 +643,27 @@ model EmailPolicy {
   kind      String  @id
   defaultOn Boolean @default(true)
   locked    Boolean @default(false)
+}
+
+/// Champ personnalisé d'un tableau (texte libre), affiché sur la tuile si showOnCard.
+model TaskCustomField {
+  id         String                 @id @default(cuid())
+  boardId    String
+  name       String
+  position   Float
+  showOnCard Boolean                @default(false)
+  board      TaskBoard              @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  values     TaskCustomFieldValue[]
+
+  @@index([boardId])
+}
+
+model TaskCustomFieldValue {
+  cardId  String
+  fieldId String
+  content String
+  card    TaskCard        @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  field   TaskCustomField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@id([cardId, fieldId])
 }

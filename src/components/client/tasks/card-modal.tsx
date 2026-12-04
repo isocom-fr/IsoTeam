@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useEffect, useOptimistic, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  archiveCard,
   createLabel,
   deleteCard,
+  restoreCard,
   deleteLabel,
   duplicateCard,
   moveCard,
@@ -29,6 +31,8 @@ import {
   type ChecklistData,
   type TimelineEntry,
 } from "@/components/client/tasks/card-sections";
+import { StopwatchControl } from "@/components/client/tasks/stopwatch";
+import { CustomFields, type FieldData } from "@/components/client/tasks/fields";
 
 type Label = { id: string; name: string | null; color: string };
 export type CardDetail = {
@@ -53,6 +57,10 @@ export type CardDetail = {
   checklists: ChecklistData[];
   attachments: AttachmentData[];
   timeline: TimelineEntry[];
+  stopwatch: { total: number; startedAt: string | null };
+  fields: FieldData[];
+  /** Carte rangée : archivée ou à la corbeille */
+  shelved: "archive" | "corbeille" | null;
 };
 type MoveTarget = { boardId: string; boardName: string; lists: { id: string; name: string }[] };
 
@@ -186,13 +194,15 @@ export function CardModal({
   card,
   boardId,
   closeHref,
-  canEdit,
+  canEdit: canEditBoard,
   labels,
   people,
   targets,
   me,
   manager,
+  cardPrefix,
 }: {
+  cardPrefix: string;
   me: Person;
   manager: boolean;
   card: CardDetail;
@@ -205,6 +215,8 @@ export function CardModal({
 }) {
   const router = useRouter();
   const { pending, error, run } = useAction();
+  // Une carte archivée ou à la corbeille se consulte ; on la restaure avant de la modifier.
+  const canEdit = canEditBoard && !card.shelved;
   const [name, setName] = useState(card.name);
   const [desc, setDesc] = useState(card.description ?? "");
   const [editingDesc, setEditingDesc] = useState(false);
@@ -237,6 +249,16 @@ export function CardModal({
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </Link>
         <div className="min-w-0 flex-1 p-5 sm:p-6">
+          {card.shelved && (
+            <div className="mb-3 mr-8 flex flex-wrap items-center gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">
+              {card.shelved === "archive" ? "Carte archivée : elle n’apparaît plus sur le tableau." : "Carte dans la corbeille : elle sera supprimée quand la corbeille sera vidée."}
+              {canEditBoard && (
+                <button type="button" disabled={pending} className="ml-auto rounded bg-white px-2 py-1 text-xs font-semibold text-navy shadow-sm hover:bg-navy-50" onClick={() => run(() => restoreCard(card.id))}>
+                  Restaurer
+                </button>
+              )}
+            </div>
+          )}
           <p className="pr-8 text-sm text-muted">
             {card.projectName} › {card.boardName} › <span className="font-semibold text-text">{card.listName}</span>
           </p>
@@ -325,6 +347,11 @@ export function CardModal({
             </div>
           </div>
 
+          <div className="mt-4">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">Chronomètre</p>
+            <StopwatchControl cardId={card.id} total={card.stopwatch.total} startedAt={card.stopwatch.startedAt} canEdit={canEdit} />
+          </div>
+
           <section className="mt-6">
             <h3 className="mb-2 font-semibold text-navy">Description</h3>
             {canEdit && editingDesc ? (
@@ -363,6 +390,7 @@ export function CardModal({
               <Link href={card.source.href} className="text-navy underline">{card.source.label}</Link>
             </p>
           )}
+          <CustomFields cardId={card.id} boardId={boardId} fields={card.fields} canEdit={canEdit} />
           <Checklists checklists={card.checklists} canEdit={canEdit} people={people} />
           <Attachments cardId={card.id} attachments={card.attachments} coverId={card.coverId} canEdit={canEdit} />
           <ActivityFeed cardId={card.id} entries={card.timeline} people={people.filter((p) => p.id !== me.id)} me={me} canModerate={manager} />
@@ -408,7 +436,7 @@ export function CardModal({
               </Popover>
             )}
             {canEdit && (
-              <button type="button" disabled={pending} className="btn btn-outline w-full justify-start bg-white" onClick={() => run(async () => { const id = await duplicateCard(card.id); router.push(`${closeHref}?carte=${id}`, { scroll: false }); })}>
+              <button type="button" disabled={pending} className="btn btn-outline w-full justify-start bg-white" onClick={() => run(async () => { const id = await duplicateCard(card.id); router.push(cardPrefix + id, { scroll: false }); })}>
                 ⧉ Dupliquer
               </button>
             )}
@@ -416,7 +444,7 @@ export function CardModal({
               type="button"
               className="btn btn-outline w-full justify-start bg-white"
               onClick={async () => {
-                await navigator.clipboard?.writeText(`${location.origin}${closeHref}?carte=${card.id}`).catch(() => {});
+                await navigator.clipboard?.writeText(`${location.origin}/taches/b/${boardId}?carte=${card.id}`).catch(() => {});
                 setCopied(true);
                 setTimeout(() => setCopied(false), 2000);
               }}
@@ -424,16 +452,21 @@ export function CardModal({
               🔗 {copied ? "Lien copié" : "Copier le lien"}
             </button>
             {canEdit && (
+              <button type="button" disabled={pending} className="btn btn-outline w-full justify-start bg-white" onClick={() => run(async () => { await archiveCard(card.id); close(); })}>
+                ▤ Archiver
+              </button>
+            )}
+            {canEdit && (
               <button
                 type="button"
                 disabled={pending}
                 className="btn w-full justify-start border border-red-200 bg-white text-red-700 hover:bg-red-50"
-                onClick={() => confirm(`Supprimer la carte « ${card.name} » ? Cette action est définitive.`) && run(async () => { await deleteCard(card.id); close(); })}
+                onClick={() => confirm(`Mettre la carte « ${card.name} » à la corbeille ? Vous pourrez la restaurer tant que la corbeille n’est pas vidée.`) && run(async () => { await deleteCard(card.id); close(); })}
               >
                 🗑 Supprimer
               </button>
             )}
-            {!canEdit && <p className="text-xs text-muted">Accès en lecture seule à ce tableau.</p>}
+            {!canEditBoard && <p className="text-xs text-muted">Accès en lecture seule à ce tableau.</p>}
           </div>
         </aside>
       </div>

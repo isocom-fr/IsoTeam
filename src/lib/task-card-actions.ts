@@ -231,7 +231,7 @@ export async function createTaskFromMessage(kind: "message" | "chat", id: string
   const boardId = project.boards[0].id;
   const list = await db.taskList.findFirst({ where: { boardId }, orderBy: { position: "asc" } });
   if (!list) throw new Error("Votre tableau « Mes tâches » n’a plus de liste : créez-en une.");
-  const first = await db.taskCard.findFirst({ where: { listId: list.id }, orderBy: { position: "asc" } });
+  const first = await db.taskCard.findFirst({ where: { listId: list.id, archivedAt: null, trashedAt: null }, orderBy: { position: "asc" } });
   const card = await db.taskCard.create({
     data: {
       boardId,

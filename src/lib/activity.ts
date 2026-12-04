@@ -105,7 +105,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       : Promise.resolve([]),
     // Tâches : notifications enregistrées, seulement pour les cartes encore visibles.
     db.taskNotification.findMany({
-      where: { userId, createdAt: { gte: since }, card: { board: readableBoardsWhere(userId) } },
+      where: { userId, createdAt: { gte: since }, card: { board: readableBoardsWhere(userId), trashedAt: null } },
       include: {
         creator: { select: { name: true, avatarColor: true } },
         comment: { select: { text: true } },

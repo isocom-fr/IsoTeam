@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DragDropContext, Draggable, Droppable, type DropResult } from "@hello-pangea/dnd";
-import { createCard, createList, deleteList, moveCard, moveList, updateList } from "@/lib/task-actions";
+import { archiveListCards, createCard, createList, deleteList, moveCard, moveList, updateList } from "@/lib/task-actions";
+import { StopwatchBadge } from "@/components/client/tasks/stopwatch";
 import { labelColor, labelText, LABEL_COLORS } from "@/lib/task-colors";
 import { Avatar } from "@/components/ui";
 import { Popover, useAction, type Person } from "@/components/client/tasks/bits";
@@ -23,6 +24,13 @@ export type CardData = {
   attachments: number;
   /** Image de couverture */
   cover: string | null;
+  /** Chronomètre (secondes cumulées, démarrage en cours) */
+  stopwatch: { total: number; startedAt: string | null } | null;
+  /** Champs personnalisés affichés sur la tuile */
+  fields: { name: string; value: string }[];
+  /** Vue liste : échéance exacte et tous les champs */
+  dueAt?: string | null;
+  allFields?: Record<string, string>;
 };
 export type ListData = { id: string; name: string; color: string | null; cards: CardData[] };
 
@@ -50,7 +58,7 @@ export function LabelChip({ name, color }: { name: string | null; color: string 
   );
 }
 
-function CardTile({ card, href }: { card: CardData; href: string }) {
+export function CardTile({ card, href }: { card: CardData; href: string }) {
   return (
     <Link href={href} scroll={false} className="block overflow-hidden rounded-md bg-white p-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.12)] hover:ring-2 hover:ring-navy/30" data-card={card.id}>
       {card.cover && <img src={card.cover} alt="" loading="lazy" className="-mx-2.5 -mt-2.5 mb-2 block max-h-40 w-[calc(100%+1.25rem)] max-w-none object-cover" />}
@@ -60,9 +68,19 @@ function CardTile({ card, href }: { card: CardData; href: string }) {
         </span>
       )}
       <span className="block break-words text-[14px] leading-snug">{card.name}</span>
-      {(card.due || card.hasDescription || card.members.length > 0 || card.checklist || card.comments > 0 || card.attachments > 0) && (
+      {card.fields.length > 0 && (
+        <span className="mt-1.5 flex flex-wrap gap-1">
+          {card.fields.map((f) => (
+            <span key={f.name} className="max-w-full truncate rounded bg-black/5 px-1.5 py-0.5 text-[11.5px] text-text/80" title={`${f.name} : ${f.value}`}>
+              <span className="text-muted">{f.name} :</span> {f.value}
+            </span>
+          ))}
+        </span>
+      )}
+      {(card.due || card.hasDescription || card.members.length > 0 || card.checklist || card.comments > 0 || card.attachments > 0 || card.stopwatch) && (
         <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
           {card.due && <DueBadge due={card.due} />}
+          {card.stopwatch && <StopwatchBadge total={card.stopwatch.total} startedAt={card.stopwatch.startedAt} />}
           {card.hasDescription && (
             <span className="text-muted" title="Cette carte a une description" aria-label="Description">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
@@ -211,6 +229,18 @@ function ListHeader({ list, canEdit, onAdd }: { list: ListData; canEdit: boolean
                     />
                   ))}
                 </div>
+                {list.cards.length > 0 && (
+                  <button
+                    type="button"
+                    className="block w-full rounded px-2 py-1.5 text-left hover:bg-paper"
+                    onClick={() => {
+                      close();
+                      if (confirm(`Archiver les ${list.cards.length} carte(s) de « ${list.name} » ? Elles restent consultables dans les archives du tableau.`)) run(() => archiveListCards(list.id));
+                    }}
+                  >
+                    Archiver toutes les cartes
+                  </button>
+                )}
                 <button
                   type="button"
                   className="block w-full rounded px-2 py-1.5 text-left text-red-700 hover:bg-red-50"
@@ -264,7 +294,22 @@ function AddList({ boardId }: { boardId: string }) {
 const sig = (lists: ListData[]) => JSON.stringify(lists);
 
 /** Tableau Kanban : listes et cartes déplaçables (souris, clavier, appui long sur mobile). */
-export function Board({ boardId, lists: initial, canEdit, baseHref }: { boardId: string; lists: ListData[]; canEdit: boolean; baseHref: string }) {
+export function Board({
+  boardId,
+  lists: initial,
+  canEdit,
+  cardPrefix,
+  dragLocked = false,
+}: {
+  boardId: string;
+  lists: ListData[];
+  canEdit: boolean;
+  /** Début du lien d'une carte (« /taches/b/…?…&carte= ») */
+  cardPrefix: string;
+  /** Filtre actif : les positions affichées ne sont pas les vraies, on ne déplace pas les cartes. */
+  dragLocked?: boolean;
+}) {
+  const canDrag = canEdit && !dragLocked;
   const router = useRouter();
   const [lists, setLists] = useState(initial);
   const [seen, setSeen] = useState(() => sig(initial));
@@ -314,7 +359,7 @@ export function Board({ boardId, lists: initial, canEdit, baseHref }: { boardId:
           {error}
         </p>
       )}
-      <Droppable droppableId="board" type="LIST" direction="horizontal" isDropDisabled={!canEdit}>
+      <Droppable droppableId="board" type="LIST" direction="horizontal" isDropDisabled={!canDrag}>
         {(drop) => (
           <div
             ref={drop.innerRef}
@@ -323,7 +368,7 @@ export function Board({ boardId, lists: initial, canEdit, baseHref }: { boardId:
             className="scrollbar-thin flex min-h-0 flex-1 snap-x snap-mandatory items-start gap-3 overflow-x-auto overflow-y-hidden p-3 sm:snap-none sm:p-4"
           >
             {lists.map((list, i) => (
-              <Draggable key={list.id} draggableId={list.id} index={i} isDragDisabled={!canEdit}>
+              <Draggable key={list.id} draggableId={list.id} index={i} isDragDisabled={!canDrag}>
                 {(drag) => (
                   <section
                     ref={drag.innerRef}
@@ -336,7 +381,7 @@ export function Board({ boardId, lists: initial, canEdit, baseHref }: { boardId:
                       <ListHeader list={list} canEdit={canEdit} onAdd={() => setAdding(list.id)} />
                     </div>
                     {adding === list.id && <AddCardForm listId={list.id} onDone={() => setAdding(null)} />}
-                    <Droppable droppableId={list.id} type="CARD" isDropDisabled={!canEdit}>
+                    <Droppable droppableId={list.id} type="CARD" isDropDisabled={!canDrag}>
                       {(dropCards, snap) => (
                         <div
                           ref={dropCards.innerRef}
@@ -344,10 +389,10 @@ export function Board({ boardId, lists: initial, canEdit, baseHref }: { boardId:
                           className={`scrollbar-thin min-h-[12px] flex-1 space-y-2 overflow-y-auto rounded-md pb-1 ${snap.isDraggingOver ? "bg-navy/5" : ""}`}
                         >
                           {list.cards.map((card, j) => (
-                            <Draggable key={card.id} draggableId={card.id} index={j} isDragDisabled={!canEdit}>
+                            <Draggable key={card.id} draggableId={card.id} index={j} isDragDisabled={!canDrag}>
                               {(d) => (
                                 <div ref={d.innerRef} {...d.draggableProps} {...d.dragHandleProps}>
-                                  <CardTile card={card} href={`${baseHref}?carte=${card.id}`} />
+                                  <CardTile card={card} href={cardPrefix + card.id} />
                                 </div>
                               )}
                             </Draggable>

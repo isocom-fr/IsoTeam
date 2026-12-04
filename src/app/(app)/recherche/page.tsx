@@ -62,6 +62,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
         db.taskCard.findMany({
           where: {
             board: readableBoardsWhere(user.id),
+            trashedAt: null,
             OR: [
               { name: { contains: q, mode: "insensitive" } },
               { description: { contains: q, mode: "insensitive" } },
@@ -128,7 +129,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-semibold"><Highlight text={c.name} q={q} /></span>
                           {where && <span className="line-clamp-2 text-sm text-text/85"><Highlight text={where} q={q} /></span>}
-                          <span className="block truncate text-xs text-muted">Tâches · {c.board.project.ownerId ? "Mes tâches" : c.board.project.name} › {c.board.name} › {c.list.name}</span>
+                          <span className="block truncate text-xs text-muted">{c.archivedAt ? "Archivée · " : ""}Tâches · {c.board.project.ownerId ? "Mes tâches" : c.board.project.name} › {c.board.name} › {c.list.name}</span>
                         </span>
                       </Link>
                     </li>

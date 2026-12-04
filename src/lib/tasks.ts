@@ -162,3 +162,11 @@ export async function removeStoredFiles(keys: string[]) {
   const storage = getStorage();
   await Promise.all(keys.map((k) => storage.delete(k).catch((e) => console.error("[tâches] fichier non supprimé", k, e))));
 }
+
+/** Cartes affichées sur le tableau : ni archivées ni à la corbeille. */
+export const ACTIVE_CARD = { archivedAt: null, trashedAt: null } satisfies Prisma.TaskCardWhereInput;
+
+/** Durée affichée du chronomètre (h:mm:ss). */
+export function stopwatchSeconds(total: number, startedAt: Date | null, now = new Date()) {
+  return total + (startedAt ? Math.max(0, Math.floor((now.getTime() - startedAt.getTime()) / 1000)) : 0);
+}
