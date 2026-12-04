@@ -1,9 +1,12 @@
 import "server-only";
+import { io } from "next/cache";
 import { redirect, notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 
 export async function requireUser() {
+  // Auth.js génère des valeurs aléatoires (crypto.getRandomValues) : io() les garde hors du prérendu statique.
+  await io();
   const session = await auth();
   const id = session?.user?.id;
   if (!id) redirect("/login");

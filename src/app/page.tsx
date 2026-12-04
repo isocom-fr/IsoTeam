@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { auth } from "@/auth";
 import { Logo, LogoMark } from "@/components/logo";
 import { signupOpen } from "@/lib/session";
 
 async function HeaderCta() {
+  await io(); // voir requireUser : Auth.js lit des valeurs aléatoires
   const session = await auth();
   return session?.user ? (
     <Link href="/teams" className="btn btn-primary">Ouvrir IsoTeams</Link>
