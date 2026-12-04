@@ -114,9 +114,30 @@ Module Kanban intégré (portage des fonctions de Planka Community 2.3.1, rééc
 - **Chronomètre** par carte : démarrer, arrêter, corriger (h:mm), remettre à zéro ; le temps tourne en direct sur la tuile.
 - **Champs personnalisés** par tableau (« Gérer les champs » dans une carte) : texte libre (n° de commande, client…), affichables sur la tuile.
 - **Archives et corbeille** : « Archiver » range une carte (ou toutes les cartes d'une liste) sans la supprimer ; « Supprimer » met la carte à la corbeille. Les deux panneaux de la barre du tableau permettent de restaurer ; la suppression définitive se fait depuis la corbeille (« Supprimer définitivement » ou « Vider la corbeille »), pièces jointes comprises. Les cartes à la corbeille n'apparaissent ni dans la recherche ni dans les notifications.
-- En attendant l'import de Planka (T4), la galerie garde un lien vers l'ancien outil.
+- Tant que le raccourci d'administration « Tâches » existe (ancien outil), la galerie affiche un lien vers lui ; supprimez ce raccourci une fois l'import fait.
 
 Les couleurs d'étiquettes et les dégradés de fond reprennent ceux de Planka (même identifiants, pour l'import). Planka est distribué sous licence PLANKA Community ; ce module en est une réécriture pour un usage interne.
+
+### Import depuis Planka 2.x
+
+Script en ligne de commande, `prisma/import-planka.ts`. Il lit une copie de la base Planka (jamais modifiée) et écrit dans la base IsoTeams désignée par `DATABASE_URL`.
+
+1. Restaurer le dump Planka dans une base **séparée** (par exemple `createdb planka_import` puis `pg_restore -d planka_import dump` ou `psql planka_import < dump.sql`).
+2. Récupérer le dossier des pièces jointes de Planka (`private/attachments` du volume de données ; un sous-dossier par fichier).
+3. Simulation (rien n'est écrit, le rapport liste ce qui serait importé et les problèmes) :
+   ```bash
+   PLANKA_DATABASE_URL="postgresql://…/planka_import" npm run import:planka -- --fichiers /chemin/vers/private/attachments
+   ```
+4. Import réel : même commande avec `--appliquer`. Pour la production, faire d'abord une sauvegarde de la base IsoTeams. Les fichiers sont copiés vers le stockage configuré (`STORAGE_DRIVER`).
+
+Règles appliquées :
+- **Comptes** rapprochés par e-mail (sans tenir compte des majuscules). Une personne de Planka absente d'IsoTeams devient un compte **désactivé** (pour garder l'auteur des cartes et commentaires) ; l'administration peut l'activer ensuite.
+- Projets partagés, gestionnaires, favoris, tableaux, membres (éditeur ou lecteur), étiquettes, listes, cartes (échéance, chronomètre, couverture), membres et abonnements des cartes, checklists, pièces jointes (fichiers et liens), commentaires (les mentions deviennent « @Prénom Nom »), historique.
+- Cartes des listes « Archive » et « Corbeille » de Planka : archivées ou à la corbeille dans IsoTeams, rangées dans leur liste d'origine (ou la première liste du tableau).
+- Champs personnalisés des tableaux : repris (préfixés du nom du groupe s'il y en a plusieurs) ; champs propres à une carte : ajoutés à la fin de sa description.
+- **Notifications** : seules celles des 30 derniers jours, avec leur état lu / non lu ; les plus anciennes ne sont pas reprises (équivalent à « lues »). L'import n'envoie aucun e-mail.
+- Non repris : images de fond de projet (dégradé par défaut), réglages personnels de Planka, webhooks.
+- **Relançable** : chaque élément importé est noté dans la table `ImportMap` ; un nouveau passage n'ajoute que ce qui manque et ne modifie pas ce qui a déjà été importé.
 
 ## Raccourcis de la barre latérale
 

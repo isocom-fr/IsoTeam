@@ -12,6 +12,7 @@
     "postinstall": "prisma generate",
     "typecheck": "tsc --noEmit",
     "admin:create": "tsx prisma/create-admin.ts",
+    "import:planka": "tsx prisma/import-planka.ts",
     "db:exemple": "tsx prisma/seed.ts"
   },
   "dependencies": {

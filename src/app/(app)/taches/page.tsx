@@ -50,7 +50,7 @@ async function Gallery({ searchParams }: { searchParams: PageProps<"/taches">["s
     }),
     db.appLink.findMany({ where: { enabled: true }, select: { label: true, url: true } }),
   ]);
-  // Jusqu'à l'import de Planka (lot T4), l'ancien outil reste accessible depuis ici (son raccourci est masqué de la barre latérale).
+  // Ancien outil (Planka) : accessible depuis ici tant que le raccourci « Tâches » existe (masqué de la barre latérale) ; à supprimer après l'import.
   const planka = links.find((l) => l.label.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase() === "taches");
   const tiles: Tile[] = projects.map((p) => {
     const first = p.boards.find((b) => p.managers.length > 0 || b.members.length > 0);

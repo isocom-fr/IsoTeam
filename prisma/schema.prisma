@@ -667,3 +667,13 @@ model TaskCustomFieldValue {
 
   @@id([cardId, fieldId])
 }
+
+/// Import (Planka, plus tard Teams) : identifiant d'origine → identifiant IsoTeams, pour relancer sans doublons.
+model ImportMap {
+  source    String
+  sourceId  String
+  targetId  String
+  createdAt DateTime @default(now())
+
+  @@id([source, sourceId])
+}
