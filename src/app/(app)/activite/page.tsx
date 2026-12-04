@@ -38,6 +38,7 @@ function verb(i: Item) {
   const first = i.who.name.split(" ")[0];
   if (i.kind === "mention") return i.via ? `${first} a mentionné @${i.via}` : `${first} vous a mentionné`;
   if (i.kind === "reponse") return `${first} a répondu au message`;
+  if (i.kind === "publication") return `${first} a publié un nouveau message`;
   return `${first} a réagi à votre message`;
 }
 
@@ -84,7 +85,7 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
                   ? "Aucune notification non lue."
                   : filtre === "taches"
                     ? "Les notifications des cartes (affectations, commentaires, échéances) apparaîtront ici avec le module Tâches."
-                    : "Les réponses, mentions et réactions des 30 derniers jours apparaîtront ici."}
+                    : "Les réponses, mentions, réactions et nouvelles publications des canaux suivis (30 derniers jours) apparaîtront ici."}
               </EmptyState>
             </li>
           )}
@@ -99,7 +100,7 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
                   <span className="relative shrink-0">
                     <Avatar name={i.who.name} color={i.who.avatarColor} size={36} />
                     <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[10px] shadow">
-                      {i.kind === "reaction" ? i.emoji : i.kind === "mention" ? <span className="font-bold text-coral-700">@</span> : <span className="text-navy">↩</span>}
+                      {i.kind === "reaction" ? i.emoji : i.kind === "mention" ? <span className="font-bold text-coral-700">@</span> : i.kind === "publication" ? <span className="text-navy">≡</span> : <span className="text-navy">↩</span>}
                     </span>
                   </span>
                   <span className="min-w-0 flex-1">

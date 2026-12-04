@@ -21,7 +21,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
   const isOwner = membership?.role === "OWNER";
   const isMember = !!membership;
   const include = messageInclude(user.id);
-  const [{ members, groups, items: mentions }, roots, pinned] = await Promise.all([
+  const [{ members, groups, items: mentions }, roots, pinned, follow] = await Promise.all([
     channelMentionItems(team.id),
     db.message.findMany({
       where: { channelId: channel.id, parentId: null, ...visibleTo(user.id) },
@@ -34,6 +34,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
       orderBy: { pinnedAt: "desc" },
       include: { author: { select: { name: true } } },
     }),
+    db.channelFollow.findUnique({ where: { userId_channelId: { userId: user.id, channelId: channel.id } } }),
   ]);
   const names = [...members.map((m) => m.name), "canal", "équipe", ...groups.map((g) => g.handle)];
   // Comme dans une messagerie d'équipe : la conversation la plus récemment active remonte en haut.
@@ -45,7 +46,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ChannelHeader team={team} channel={channel} isMember={isMember} />
+      <ChannelHeader team={team} channel={channel} isMember={isMember} following={!!follow} />
       <PinnedBar
         items={pinned.map((p) => ({ id: p.id, href: `${base}/fil/${p.id}`, author: p.author.name, text: p.subject || plainText(p.body).slice(0, 140) }))}
       />

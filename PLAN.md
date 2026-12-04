@@ -20,6 +20,7 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | Message | channelId, authorId, subject?, body, html?, parentId, editedAt | parentId = réponse ; un niveau de fil ; objet seulement sur la publication ; html = mise en forme nettoyée, body = texte brut recalculé par le serveur |
 | Message / ChatMessage (lot 1) | important, pinnedAt, pinnedById, deletedAt, deletedById | suppression annulable 10 min puis purge ; épinglé = bandeau |
 | SavedItem | userId, messageId? / chatMessageId? | éléments enregistrés, visibles par leur propriétaire seulement |
+| ChannelFollow | userId, channelId, createdAt | canal suivi : nouvelles publications dans Notifications |
 | ActivityState | userId, key, read | lu / non lu d'une notification quand il diffère de User.activityReadAt |
 | MentionGroup / MentionGroupMember | handle (unique), name / groupId, userId | groupes de mention gérés par l'admin |
 | User (statut) | statusMessage, statusExpiresAt, workLocation, workLocationDay, activityReadAt | lieu valable pour un jour (heure de Paris) |

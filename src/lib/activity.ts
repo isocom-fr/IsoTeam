@@ -4,7 +4,7 @@ import { plainText } from "@/lib/emojis";
 import { channelLabel } from "@/components/channel-header";
 import { findGroupMentions } from "@/lib/notify";
 
-export type ActivityKind = "reponse" | "mention" | "reaction";
+export type ActivityKind = "reponse" | "mention" | "reaction" | "publication";
 /** Origine de la notification : canal d'équipe, conversation (Messages) ou tâche (à venir avec les Tâches). */
 export type ActivitySource = "equipe" | "message" | "tache";
 export type ActivityItem = {
@@ -45,7 +45,8 @@ export async function loadActivity(user: { id: string; name: string; activityRea
 
   const inMyConversations = { conversation: { members: { some: { userId } } }, deletedAt: null };
   const conv = { conversation: { include: { members: { include: { user: { select: { id: true, name: true } } } } } } } as const;
-  const [replies, mentionCandidates, reactions, chatMentionCandidates, chatReactions] = await Promise.all([
+  const follows = await db.channelFollow.findMany({ where: { userId, channel: { teamId: { in: teamIds } } }, select: { channelId: true, createdAt: true } });
+  const [replies, mentionCandidates, reactions, chatMentionCandidates, chatReactions, posts] = await Promise.all([
     db.message.findMany({
       where: {
         ...inMyTeams,
@@ -82,6 +83,20 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       orderBy: { createdAt: "desc" },
       take: 60,
     }),
+    // Canaux suivis : nouvelles publications (pas les réponses) depuis le début du suivi.
+    follows.length
+      ? db.message.findMany({
+          where: {
+            ...alive,
+            parentId: null,
+            authorId: { not: userId },
+            OR: follows.map((f) => ({ channelId: f.channelId, createdAt: { gte: f.createdAt > since ? f.createdAt : since } })),
+          },
+          include: loc,
+          orderBy: { createdAt: "desc" },
+          take: 60,
+        })
+      : Promise.resolve([]),
   ]);
   const convLabel = (c: { title: string | null; members: { user: { id: string; name: string } }[] }) =>
     c.title || c.members.filter((m) => m.user.id !== userId).map((m) => m.user.name).join(", ") || "Conversation";
@@ -108,6 +123,19 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       channel: channelLabel(m.channel),
       via: via === "equipe" ? "équipe" : via,
     })),
+    ...posts
+      .filter((m) => !mentionIds.has(m.id))
+      .map((m) => ({
+        key: `p-${m.id}`,
+        kind: "publication" as const,
+        source: "equipe" as const,
+        at: m.createdAt,
+        who: m.author,
+        text: m.subject ? `${m.subject} · ${plainText(m.body)}` : plainText(m.body) || "a partagé un fichier",
+        threadId: m.id,
+        team: m.channel.team.name,
+        channel: channelLabel(m.channel),
+      })),
     ...replies
       .filter((m) => !mentionIds.has(m.id))
       .map((m) => ({

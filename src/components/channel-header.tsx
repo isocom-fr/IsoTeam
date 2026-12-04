@@ -2,6 +2,7 @@ import Link from "next/link";
 import { TeamBadge } from "@/components/ui";
 import { IconSettings } from "@/components/icons";
 import { MobileBack, JoinBanner } from "@/components/team-bits";
+import { FollowChannelButton } from "@/components/client/follow-channel";
 
 export function channelLabel(c: { name: string; isDefault?: boolean }) {
   return c.isDefault ? "Général" : c.name;
@@ -11,11 +12,14 @@ export function ChannelHeader({
   team,
   channel,
   isMember,
+  following,
   actions,
 }: {
   team: { id: string; name: string; slug: string; color: string };
-  channel: { name: string; slug: string; description: string | null; isDefault: boolean };
+  channel: { id: string; name: string; slug: string; description: string | null; isDefault: boolean };
   isMember: boolean;
+  /** Canal suivi par la personne (bouton affiché pour les membres) */
+  following?: boolean;
   actions?: React.ReactNode;
 }) {
   return (
@@ -34,6 +38,7 @@ export function ChannelHeader({
         </div>
         <div className="ml-auto flex items-center gap-1">
           {actions}
+          {isMember && following !== undefined && <FollowChannelButton channelId={channel.id} following={following} />}
           {isMember && (
             <Link
               href={`/t/${team.slug}/${channel.slug}/about`}

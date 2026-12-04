@@ -64,6 +64,7 @@ model User {
   saved               SavedItem[]
   mentionGroups       MentionGroupMember[]
   googleToken         GoogleToken?
+  channelFollows      ChannelFollow[]
 }
 
 model Team {
@@ -95,47 +96,48 @@ model Membership {
 }
 
 model Channel {
-  id          String         @id @default(cuid())
+  id          String          @id @default(cuid())
   teamId      String
   name        String
   slug        String
   description String?
-  isDefault   Boolean        @default(false)
-  createdAt   DateTime       @default(now())
-  team        Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  isDefault   Boolean         @default(false)
+  createdAt   DateTime        @default(now())
+  team        Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
   messages    Message[]
   files       File[]
   aliases     ChannelAlias[]
+  followers   ChannelFollow[]
 
   @@unique([teamId, slug])
 }
 
 model Message {
-  id        String     @id @default(cuid())
-  channelId String
-  authorId  String
-  subject   String?
-  body      String
-  parentId  String?
-  createdAt DateTime   @default(now())
-  editedAt  DateTime?
+  id          String      @id @default(cuid())
+  channelId   String
+  authorId    String
+  subject     String?
+  body        String
+  parentId    String?
+  createdAt   DateTime    @default(now())
+  editedAt    DateTime?
   /// Nom du canal d'origine quand la publication a été déplacée par une fusion de canaux
-  movedFrom String?
+  movedFrom   String?
   /// Mise en forme riche (HTML nettoyé côté serveur) ; body garde le texte brut pour la recherche et les e-mails
   html        String?
-  important   Boolean    @default(false)
+  important   Boolean     @default(false)
   pinnedAt    DateTime?
   pinnedById  String?
   /// Suppression annulable : le message est masqué, puis effacé définitivement après le délai d'annulation
   deletedAt   DateTime?
   deletedById String?
-  channel   Channel    @relation(fields: [channelId], references: [id], onDelete: Cascade)
-  author    User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  parent    Message?   @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
-  replies   Message[]  @relation("Replies")
-  files     File[]
-  reactions Reaction[]
-  saved     SavedItem[]
+  channel     Channel     @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  author      User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent      Message?    @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies     Message[]   @relation("Replies")
+  files       File[]
+  reactions   Reaction[]
+  saved       SavedItem[]
 
   @@index([channelId, createdAt])
   @@index([parentId])
@@ -334,11 +336,24 @@ model MentionGroupMember {
 
 /// Jeton Google (agenda en lecture seule). Le jeton de rafraîchissement est chiffré (AES-256-GCM, clé dérivée d'AUTH_SECRET).
 model GoogleToken {
-  userId       String    @id
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  refreshEnc   String
-  accessToken  String?
-  expiresAt    DateTime?
-  scope        String
-  updatedAt    DateTime  @updatedAt
+  userId      String    @id
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshEnc  String
+  accessToken String?
+  expiresAt   DateTime?
+  scope       String
+  updatedAt   DateTime  @updatedAt
 }
+
+/// Canal suivi : chaque nouvelle publication (hors réponses) apparaît dans Notifications (« X a publié un nouveau message »).
+model ChannelFollow {
+  userId    String
+  channelId String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel   Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@id([userId, channelId])
+  @@index([channelId])
+}
+

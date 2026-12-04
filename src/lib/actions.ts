@@ -272,7 +272,10 @@ export async function mergeChannel(sourceId: string, _: FormState, formData: For
     if (m?.role !== "OWNER") return { error: "Seuls les propriétaires de l’équipe peuvent fusionner des canaux." };
   }
 
+  const follows = await db.channelFollow.findMany({ where: { channelId: source.id }, select: { userId: true } });
   await db.$transaction([
+    // Les abonnés du canal fusionné suivent le canal cible.
+    db.channelFollow.createMany({ data: follows.map((f) => ({ userId: f.userId, channelId: target.id })), skipDuplicates: true }),
     // Les publications gardent la trace de leur canal d'origine (sauf si elles avaient déjà été déplacées).
     db.message.updateMany({ where: { channelId: source.id, parentId: null, movedFrom: null }, data: { movedFrom: source.name } }),
     db.message.updateMany({ where: { channelId: source.id }, data: { channelId: target.id } }),
@@ -288,6 +291,20 @@ export async function mergeChannel(sourceId: string, _: FormState, formData: For
   ]);
   refreshAll();
   redirect(`/t/${target.team.slug}/${target.slug}?fusion=${encodeURIComponent(source.name)}`);
+}
+
+/** Suivre / ne plus suivre un canal : ses nouvelles publications arrivent dans Notifications. */
+export async function setChannelFollow(channelId: string, follow: boolean) {
+  const user = await requireUser();
+  const channel = await db.channel.findUnique({ where: { id: channelId } });
+  if (!channel) throw new Error("Ce canal n’existe plus.");
+  await requireMember(channel.teamId, user.id);
+  if (follow) {
+    await db.channelFollow.upsert({ where: { userId_channelId: { userId: user.id, channelId } }, create: { userId: user.id, channelId }, update: {} });
+  } else {
+    await db.channelFollow.deleteMany({ where: { userId: user.id, channelId } });
+  }
+  refreshAll();
 }
 
 /* ---------- Messages ---------- */
@@ -572,7 +589,7 @@ export async function toggleSaved(kind: "message" | "chat", id: string) {
 
 /* ---------- Activité : lu / non lu ---------- */
 
-const ACTIVITY_KEY_RE = /^(?:[mrx]|c[mx])-[a-z0-9]{6,40}$/;
+const ACTIVITY_KEY_RE = /^(?:[mrxp]|c[mx])-[a-z0-9]{6,40}$/;
 
 export async function setActivityRead(keys: string[], read: boolean) {
   const user = await requireUser();
