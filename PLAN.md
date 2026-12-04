@@ -89,6 +89,29 @@ Aucun service payant n'est nécessaire.
 - Versions de fichiers, dossiers, édition Office en ligne, antivirus
 - Canaux privés dans une équipe, mode sombre
 
+## Feuille de route issue de l'inventaire Teams (4 décembre 2026)
+Inventaire fait sur un compte d'une autre organisation : confirmations de lecture, canaux privés, priorité « Urgent » et « Enregistrer » restent à vérifier sur un compte Isocom.
+
+**Lot 1 : effort faible, utilité forte**
+- Épingler un message (canal et conversation) : bandeau en haut, liste des épinglés.
+- Marquer comme non lu, Tout marquer comme lu, filtre « Non lus » (conversations et Activité).
+- Priorité « Important » sur un message (libellé rouge, mention dans l'e-mail).
+- Message de statut avec expiration et lieu du jour (Bureau / À distance), affichés à côté du nom.
+- Annuler une suppression pendant quelques secondes.
+
+**Lot 2 : effort moyen, utilité forte**
+- Mise en forme légère en Markdown (gras, italique, barré, listes, liens, citation, code) avec barre d'outils et Ctrl+B / Ctrl+I. Pas de HTML stocké : aucun risque d'injection.
+- Notifications par canal : tout / mentions seulement / rien (e-mail et Activité).
+- Mentions de groupe : @canal, @équipe, et balises gérées par l'admin (@prod, @commerciaux).
+
+**Lot 3 : effort moyen, utilité moyenne**
+- Mode sombre (environ 100 couleurs codées en dur à remplacer par des variables).
+- Annonces en canal (titre en bandeau) et réponses réservées aux propriétaires.
+- Filtres de recherche : personne, canal ou conversation, date.
+- Répondre avec citation et transférer un message en conversation privée.
+
+**Plus tard ou écarté** : notifications sur le téléphone (voir ci-dessous) ; réunion de canal via Google Meet ; adresse e-mail par canal (demande une réception d'e-mails entrants) ; Loop, autocollants, traduction, clips vidéo (peu utiles pour Isocom).
+
 ## Prochaine étape envisagée : notifications sur le téléphone
 - Notifications web (Web Push) pour IsoTeams installé sur l'écran d'accueil (application web, sans App Store).
 - iPhone : Safari les accepte pour un site ajouté à l'écran d'accueil (iOS 16.4 et plus). Conditions à revérifier au moment de le faire.
