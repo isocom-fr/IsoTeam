@@ -64,7 +64,7 @@ async function q(sql: string): Promise<Row[]> {
 }
 
 async function hasColumn(table: string, column: string) {
-  const r = await q(`select 1 from information_schema.columns where table_name='${table}' and column_name='${column}'`);
+  const r = await q(`select 1 from information_schema.columns where table_schema = current_schema() and table_name='${table}' and column_name='${column}'`);
   return r.length > 0;
 }
 
@@ -94,6 +94,10 @@ async function once(kind: string, sourceId: unknown, create: () => Promise<strin
 
 async function main() {
   console.log(APPLY ? "Import Planka : écriture dans IsoTeams." : "Import Planka : SIMULATION (ajoutez --appliquer pour écrire).");
+  const isPlanka = async (client: PrismaClient) =>
+    (await client.$queryRawUnsafe<Row[]>(`select 1 from information_schema.tables where table_schema = current_schema() and table_name in ('user_account', 'card', 'task_list')`)).length === 3;
+  if (!(await isPlanka(src))) throw new Error("PLANKA_DATABASE_URL ne désigne pas une base Planka 2.x (tables user_account, card, task_list introuvables).");
+  if (await isPlanka(db)) throw new Error("DATABASE_URL désigne une base Planka : l'import doit écrire dans la base IsoTeams.");
   await loadMap();
   const since = new Date(Date.now() - NOTIF_DAYS * 86400000);
 
@@ -196,22 +200,17 @@ async function main() {
   // Cartes
   const withDueCompleted = await hasColumn("card", "is_due_completed");
   const cards = await q(`select * from card order by board_id, position nulls last`);
-  const fallbackList = new Map<string, string>();
   for (const c of cards) {
     const boardId = mapped("board", c.board_id);
     if (!boardId) continue;
     const state = shelf.get(id(c.list_id)!);
     // Carte archivée ou à la corbeille : on la range dans sa liste d'origine (prev_list_id) si elle existe encore.
-    let listSource = state ? (id(c.prev_list_id) && mapped("list", c.prev_list_id) ? id(c.prev_list_id) : firstListOf.get(id(c.board_id)!)) : id(c.list_id);
-    let listId = listSource ? mapped("list", listSource) : null;
-    if (!listId) {
-      listId = fallbackList.get(boardId) ?? null;
-      if (!listId) {
-        listId = APPLY ? (await db.taskList.create({ data: { boardId, name: "Importées de Planka", position: 1e9 } })).id : "simulation-liste";
-        fallbackList.set(boardId, listId);
-      }
-      listSource = null;
-    }
+    const listSource = state ? (id(c.prev_list_id) && mapped("list", c.prev_list_id) ? id(c.prev_list_id) : firstListOf.get(id(c.board_id)!)) : id(c.list_id);
+    // Tableau sans liste utilisable : une liste « Importées de Planka », créée une seule fois (notée dans ImportMap).
+    const listId =
+      (listSource ? mapped("list", listSource) : null) ??
+      (mapped("fallback_list", c.board_id) ||
+        (await once("fallback_list", c.board_id, async () => (await db.taskList.create({ data: { boardId, name: "Importées de Planka", position: 1e9 } })).id)));
     const sw = (c.stopwatch ?? null) as { total?: number; startedAt?: string | null } | null;
     const changed = date(c.list_changed_at) ?? date(c.updated_at) ?? new Date();
     await once("card", c.id, async () =>
@@ -297,7 +296,14 @@ async function main() {
       warn(`Fichier non importé (option --fichiers absente) : ${text(a.name)}`);
       continue;
     }
-    const filePath = fileId && data.filename ? path.join(FILES_DIR, String(fileId), data.filename) : null;
+    const root = path.resolve(FILES_DIR);
+    const candidate = fileId && data.filename ? path.resolve(root, String(fileId), data.filename) : null;
+    // Un nom de fichier contenant « .. » ne doit pas faire lire un fichier hors du dossier des pièces jointes.
+    const filePath = candidate && candidate.startsWith(root + path.sep) ? candidate : null;
+    if (candidate && !filePath) {
+      warn(`Nom de fichier refusé (sort du dossier --fichiers), pièce jointe ignorée : ${text(a.name)}`);
+      continue;
+    }
     const buf = filePath ? await fs.readFile(filePath).catch(() => null) : null;
     if (!buf) {
       warn(`Fichier introuvable, pièce jointe ignorée : ${text(a.name)} (${filePath ?? "chemin inconnu"})`);
@@ -316,7 +322,7 @@ async function main() {
       if (!c.cover_attachment_id) continue;
       const cardId = mapped("card", c.id);
       const att = mapped("attachment", c.cover_attachment_id);
-      if (cardId && att) await db.taskCard.update({ where: { id: cardId }, data: { coverAttachmentId: att } }).catch(() => {});
+      if (cardId && att) await db.taskCard.update({ where: { id: cardId }, data: { coverAttachmentId: att } }).catch((e: Error) => warn(`Couverture non appliquée (carte « ${text(c.name)} ») : ${e.message.split("\n").pop()}`));
     }
   }
 
@@ -341,7 +347,7 @@ async function main() {
       }
     }
   }
-  const cardExtras = new Map<string, string[]>();
+  const cardExtras = new Map<string, { lines: string[]; valueIds: string[] }>();
   for (const v of values) {
     const cardId = mapped("card", v.card_id);
     if (!cardId) continue;
@@ -358,16 +364,20 @@ async function main() {
     } else if (mapped("custom_field_value", v.id)) {
       count("custom_field_value", true);
     } else {
-      cardExtras.set(cardId, [...(cardExtras.get(cardId) ?? []), `${groupName(g) ? `${groupName(g)} › ` : ""}${text(f.name)} : ${text(v.content)}`]);
-      await once("custom_field_value", id(v.id), async () => cardId);
+      const extra = cardExtras.get(cardId) ?? { lines: [], valueIds: [] };
+      extra.lines.push(`${groupName(g) ? `${groupName(g)} › ` : ""}${text(f.name)} : ${text(v.content)}`);
+      extra.valueIds.push(id(v.id)!);
+      cardExtras.set(cardId, extra);
     }
   }
-  if (APPLY) {
-    for (const [cardId, lines] of cardExtras) {
+  for (const [cardId, { lines, valueIds }] of cardExtras) {
+    if (APPLY) {
       const card = await db.taskCard.findUnique({ where: { id: cardId } });
       if (!card) continue;
       await db.taskCard.update({ where: { id: cardId }, data: { description: `${card.description ? card.description + "\n\n" : ""}Champs (Planka) :\n${lines.join("\n")}` } });
     }
+    // Noté après l'écriture : une interruption avant ne fait pas perdre ces valeurs au passage suivant.
+    for (const valueId of valueIds) await once("custom_field_value", valueId, async () => cardId);
   }
 
   // Commentaires : les mentions « @[username](id) » de Planka deviennent « @Prénom Nom ».
@@ -433,7 +443,7 @@ async function main() {
 
   const LABELS: Record<string, string> = {
     user: "comptes créés (désactivés)", "personnes rapprochées": "personnes rapprochées par e-mail", project: "projets", project_manager: "gestionnaires de projet", project_favorite: "favoris",
-    board: "tableaux", board_membership: "membres de tableau", label: "étiquettes", list: "listes", card: "cartes",
+    fallback_list: "listes « Importées de Planka » (tableaux sans liste)", board: "tableaux", board_membership: "membres de tableau", label: "étiquettes", list: "listes", card: "cartes",
     card_membership: "membres de carte", card_subscription: "abonnements", card_label: "étiquettes posées", task_list: "checklists",
     task: "éléments de checklist", attachment: "pièces jointes", custom_field: "champs personnalisés", custom_field_value: "valeurs de champs",
     comment: "commentaires", action: "entrées d'historique", notification: "notifications (30 derniers jours)",
