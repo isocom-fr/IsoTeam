@@ -354,8 +354,9 @@ async function main() {
   await db.appLink.createMany({
     data: [
       { label: "Mail", url: "https://mail.google.com/a/iso-com.fr", icon: "mail", position: 1 },
-      { label: "Tâches", url: "https://task.iso-com.fr", icon: "tasks", position: 2 },
-      { label: "Production", url: "https://isocom26.github.io/stockbadge/?v=2", icon: "factory", position: 3 },
+      { label: "Agenda", url: "https://calendar.google.com/a/iso-com.fr", icon: "calendar", position: 2 },
+      { label: "Tâches", url: "https://task.iso-com.fr", icon: "tasks", position: 3 },
+      { label: "Production", url: "https://isocom26.github.io/stockbadge/?v=2", icon: "factory", position: 4 },
     ],
   });
   await db.conversation.deleteMany();
