@@ -17,7 +17,7 @@ async function NewConversation({ searchParams }: { searchParams: PageProps<"/con
     <>
       <div className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-white px-3 sm:px-6">
         <Link href="/conversations" className="rounded p-1 text-muted hover:bg-black/5 md:hidden" aria-label="Retour aux conversations"><IconBack width={20} height={20} /></Link>
-        <h2 className="font-display text-base font-semibold">Nouvelle conversation</h2>
+        <h2 className="font-display text-base font-semibold">Nouveau message</h2>
       </div>
       <NewConversationForm people={people} initial={initial} />
     </>

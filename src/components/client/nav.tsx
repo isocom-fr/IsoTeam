@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconActivity, IconChat, IconFiles, IconSettings, IconTeams } from "@/components/icons";
+import { IconActivity, IconCalendar, IconChat, IconFiles, IconSettings, IconTeams } from "@/components/icons";
 import { AppIcon, type AppLinkData } from "@/components/app-icons";
 
 const ITEMS = [
   { href: "/activite", match: ["/activite"], label: "Activité", Icon: IconActivity },
-  { href: "/conversations", match: ["/conversations"], label: "Conversation", Icon: IconChat },
+  { href: "/conversations", match: ["/conversations"], label: "Message", Icon: IconChat },
   { href: "/teams", match: ["/teams", "/t/"], label: "Équipes", Icon: IconTeams },
+  { href: "/agenda", match: ["/agenda"], label: "Agenda", Icon: IconCalendar },
   { href: "/files", match: ["/files"], label: "Fichiers", Icon: IconFiles },
 ];
 

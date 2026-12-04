@@ -92,7 +92,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
           )}
           {chats.length > 0 && (
             <section>
-              <h2 className="mb-2 font-display text-base font-semibold text-navy">Conversations ({chats.length})</h2>
+              <h2 className="mb-2 font-display text-base font-semibold text-navy">Messages ({chats.length})</h2>
               <ul className="card divide-y divide-line">
                 {chats.map((m) => (
                   <li key={m.id}>
@@ -104,7 +104,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
                           <span className="shrink-0 text-xs text-muted"><LocalTime iso={m.createdAt.toISOString()} mode="list" /></span>
                         </span>
                         <span className="line-clamp-2 text-sm text-text/85"><Highlight text={plainText(m.body)} q={q} /></span>
-                        <span className="block truncate text-xs text-muted">Conversation · {conversationTitle(m.conversation, user.id)}</span>
+                        <span className="block truncate text-xs text-muted">Message · {conversationTitle(m.conversation, user.id)}</span>
                       </span>
                     </Link>
                   </li>
@@ -114,7 +114,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
           )}
           {messages.length > 0 && (
             <section>
-              <h2 className="mb-2 font-display text-base font-semibold text-navy">Messages ({messages.length}{messages.length === 50 ? "+" : ""})</h2>
+              <h2 className="mb-2 font-display text-base font-semibold text-navy">Équipes ({messages.length}{messages.length === 50 ? "+" : ""})</h2>
               <ul className="card divide-y divide-line">
                 {messages.map((m) => (
                   <li key={m.id}>

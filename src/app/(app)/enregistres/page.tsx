@@ -45,7 +45,7 @@ async function Saved() {
       return [{
         key: s.id, kind: "chat", id: c.id, author: c.author, at: c.createdAt,
         text: plainText(c.body),
-        where: `Conversation : ${conversationTitle(c.conversation, user.id)}`,
+        where: `Message : ${conversationTitle(c.conversation, user.id)}`,
         href: `/conversations/${c.conversationId}#msg-${c.id}`,
       }];
     }

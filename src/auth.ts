@@ -4,6 +4,7 @@ import Google from "next-auth/providers/google";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { CALENDAR_SCOPE, calendarEnabled, storeGoogleToken } from "@/lib/google-calendar";
 
 const credentialsSchema = z.object({
   email: z.string().email(),
@@ -32,7 +33,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
     }),
     ...(googleEnabled
-      ? [Google({ authorization: { params: { prompt: "select_account", ...(workspaceDomain ? { hd: workspaceDomain } : {}) } } })]
+      ? [
+          Google({
+            authorization: {
+              params: {
+                prompt: "select_account",
+                ...(workspaceDomain ? { hd: workspaceDomain } : {}),
+                // Agenda : accès hors ligne pour lire l'agenda sans reconnexion.
+                ...(calendarEnabled()
+                  ? { scope: `openid email profile ${CALENDAR_SCOPE}`, access_type: "offline", include_granted_scopes: "true" }
+                  : {}),
+              },
+            },
+          }),
+        ]
       : []),
   ],
   callbacks: {
@@ -52,7 +66,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (account?.provider === "google") {
         // Sans adaptateur, user.id est l'identifiant Google : on le remplace par l'id IsoTeams.
         const u = profile?.email ? await db.user.findUnique({ where: { email: profile.email.toLowerCase() } }) : null;
-        if (u) token.uid = u.id;
+        if (u) {
+          token.uid = u.id;
+          if (calendarEnabled()) await storeGoogleToken(u.id, account).catch((e) => console.error("Jeton agenda non enregistré", e));
+        }
       } else if (user?.id) {
         token.uid = user.id;
       }

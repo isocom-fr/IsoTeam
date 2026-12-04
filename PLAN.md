@@ -35,6 +35,7 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | User.emailSkipWhenActive, lastSeenAt | booléen, date | pas d'e-mail si actif depuis moins de 3 min (signal envoyé par l'onglet visible et utilisé) |
 | User.quiet* | Enabled, Start, End (minutes, heure de Paris), Weekend | période de tranquillité : e-mails différés (EmailOutbox.deferred) puis regroupés en récapitulatif |
 | EmailOutbox | to, subject, html, text, kind, dedupeKey, attempts, nextAttemptAt, sentAt | file d'envoi durable, nouvelles tentatives |
+| GoogleToken | userId, refreshEnc (chiffré), accessToken, expiresAt, scope | agenda Google en lecture seule ; supprimé à la déconnexion ou si Google refuse le jeton |
 | File | teamId, channelId, uploaderId, messageId?, name, mimeType, size, storageKey | messageId nul = envoyé depuis l'onglet Fichiers |
 
 ## Écrans
@@ -84,11 +85,12 @@ Sur ordinateur, les pages d'équipe affichent le panneau « Équipes » (vues ra
 | Supabase Storage | optionnel | `LocalDiskStorage` écrit dans `./.data/uploads` |
 | KLIPY (GIF) | optionnel | bouton GIF masqué sans `KLIPY_API_KEY` |
 | Serveur SMTP | optionnel | e-mails écrits dans `.data/mails` |
+| Google Calendar API | optionnel | onglet Agenda inactif sans `GOOGLE_CALENDAR=true` |
 Aucun service payant n'est nécessaire.
 
 ## Hors périmètre pour l'instant
 - Temps réel (rafraîchissement toutes les 10 s au lieu de websockets)
-- Réunions, appels, calendrier ; pièces jointes dans les conversations
+- Réunions, appels, création d'événements (l'agenda Google est affiché en lecture seule) ; pièces jointes dans les conversations
 - Présence (Disponible, Occupé…) affichée aux autres : le message de statut et le lieu du jour sont faits
 - Réactions avec n'importe quel émoji (6 réactions fixes aujourd'hui ; le sélecteur d'émojis existe pour les messages)
 - Publications de type « Annonce », favoris / canaux épinglés
@@ -122,6 +124,14 @@ Inventaire fait sur un compte d'une autre organisation, puis complété sur le c
 - Répondre avec citation et transférer un message en conversation privée.
 
 **Plus tard ou écarté** : notifications sur le téléphone (voir ci-dessous) ; réunion de canal via Google Meet ; adresse e-mail par canal (demande une réception d'e-mails entrants) ; Loop, autocollants, traduction, clips vidéo (peu utiles pour Isocom).
+
+## Tâches (portage de Planka Community 2.3.1) et agenda : décidé le 4 décembre 2026
+Choix : les fonctions de Planka sont réécrites dans IsoTeams (une seule application, une seule base, comptes unifiés), sous le nom « Tâches ». Licence PLANKA Community (Fair Use) : usage interne et intégration dans un outil interne autorisés, mentions de licence et avis de modification à conserver, pas de nom ni logo Planka dans l'interface. Maquettes : `docs/apercu/27` à `33`. Tout doit rester utilisable sur téléphone.
+- **Agenda** : fait (lecture seule, vues jour / semaine de travail / semaine).
+- **T1** : projets (dont projet personnel « Mes tâches »), tableaux, listes, cartes, étiquettes, membres, échéance avec case « terminée », description, glisser-déposer, galerie de projets avec favoris et fonds. « + Ajouter une carte » dans l'en-tête de chaque liste (demande du 4 décembre : éviter de faire défiler la liste). Mobile : une liste par écran, défilement horizontal aimanté.
+- **T2** : checklists, pièces jointes et couverture, commentaires avec mentions, historique (« Actions »), abonnements, notifications dans Activité et par e-mail, « Créer une tâche » depuis un message (carte dans « Mes tâches » par défaut, lien vers le message). Recherche globale étendue aux tâches (titre, description, commentaires) en plus des conversations et des équipes, filtrée par droits : on ne voit que les cartes des tableaux dont on est membre, et jamais le projet personnel d'un autre.
+- **T3** : vues grille et liste, chronomètre, champs personnalisés, archives et corbeille, filtres.
+- **T4** : import de la base Planka 2.x (rapprochement des comptes par e-mail ; notifications non lues des 30 derniers jours, les plus anciennes marquées lues ; pièces jointes à fournir en plus du dump).
 
 ## Prochaine étape envisagée : notifications sur le téléphone
 - Notifications web (Web Push) pour IsoTeams installé sur l'écran d'accueil (application web, sans App Store).

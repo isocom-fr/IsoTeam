@@ -49,6 +49,7 @@ Pour développer avec des données d'exemple fictives (efface toute la base, ref
 | `MAX_UPLOAD_MB` | non | Limite par fichier, 25 par défaut |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | non | Active le bouton « Se connecter avec Google Workspace » (voir plus bas) |
 | `GOOGLE_WORKSPACE_DOMAIN` | non | Domaine autorisé pour le SSO, ex. `iso-com.fr` |
+| `GOOGLE_CALENDAR` | non | `true` affiche l'agenda Google de chacun dans l'onglet Agenda (lecture seule, nécessite le SSO Google, voir plus bas) |
 | `STORAGE_DRIVER=gcs` + `GCS_BUCKET` | Firebase | Fichiers dans Cloud Storage for Firebase |
 | `MAIL_DRIVER` | non | `smtp` pour envoyer les notifications ; `console` (défaut en dev) écrit les e-mails dans `.data/mails` ; `off` (défaut en production) n'envoie rien |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | avec `smtp` | Serveur d'envoi ; port 465 = TLS direct, 587 = STARTTLS |
@@ -80,9 +81,23 @@ Le stockage disque local ne survit pas sur un hébergement serverless : en produ
 
 Règles : pas de création automatique de compte. L'admin crée le compte avec la même adresse (mot de passe facultatif quand le SSO est actif) ; un compte inconnu, désactivé ou hors domaine est refusé avec un message clair. Les libellés de la console Google changent souvent : vérifie-les au moment de la configuration.
 
+## Agenda Google
+
+L'onglet **Agenda** affiche l'agenda Google de la personne connectée, en lecture seule : vues jour, semaine de travail et semaine, mini-calendrier, prochains rendez-vous avec le bouton Meet, lien « Ouvrir dans Google Agenda » pour créer ou modifier. Les agendas affichés sont ceux cochés dans Google Agenda (10 au plus), en heure de Paris. Les événements annulés et ceux refusés par la personne sont masqués. La page se recharge toutes les 5 minutes.
+
+Activation (une fois, par un administrateur) :
+1. SSO Google configuré (section précédente), écran de consentement **Interne**.
+2. Google Cloud Console > API et services > Bibliothèque : activer **Google Calendar API**.
+3. Écran de consentement OAuth > Accès aux données (ou « Champs d'application ») : ajouter `https://www.googleapis.com/auth/calendar.readonly`.
+4. Définir `GOOGLE_CALENDAR=true` et redéployer.
+
+Chacun clique ensuite une fois sur « Connecter mon agenda Google » dans l'onglet Agenda et accepte l'accès. Sécurité : seul l'accès en lecture est demandé ; le jeton de rafraîchissement est chiffré en base (AES-256-GCM, clé dérivée d'`AUTH_SECRET`) et n'est jamais envoyé au navigateur ; « Déconnecter mon agenda Google » le supprime et le révoque chez Google. Changer `AUTH_SECRET` oblige chacun à reconnecter son agenda. Un accès retiré côté Google (compte Google ou console d'administration Workspace) ramène simplement à l'écran de connexion.
+
+À vérifier avant d'activer : avec un écran de consentement **Interne**, Google n'impose pas sa procédure de vérification pour ce champ d'application sensible ; avec un écran **Externe**, elle est obligatoire. Les libellés de la console changent souvent.
+
 ## Raccourcis de la barre latérale
 
-Administration > Barre latérale : nom, adresse, icône (liste intégrée ou image par URL), ordre, affichage. Ouverture dans un nouvel onglet. Par défaut : Mail (`https://mail.google.com/a/iso-com.fr`), Agenda (`https://calendar.google.com/a/iso-com.fr`), Tâches (`https://task.iso-com.fr`), Production (`https://isocom26.github.io/stockbadge/?v=2`).
+Administration > Barre latérale : nom, adresse, icône (liste intégrée ou image par URL), ordre, affichage. Ouverture dans un nouvel onglet. Par défaut : Mail (`https://mail.google.com/a/iso-com.fr`), Tâches (`https://task.iso-com.fr`), Production (`https://isocom26.github.io/stockbadge/?v=2`). Le raccourci Agenda n'existe plus : l'onglet Agenda le remplace (supprimer l'ancien raccourci dans Administration si la base en contient encore un).
 
 ## Notifications par e-mail
 

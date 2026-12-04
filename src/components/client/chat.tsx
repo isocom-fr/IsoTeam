@@ -215,7 +215,7 @@ export function NewConversationForm({ people, initial }: { people: Person[]; ini
         )}
       </div>
       <div className="flex flex-1 items-center justify-center bg-paper p-6 text-center text-sm text-muted">
-        {selected.length === 0 ? "Choisissez une ou plusieurs personnes pour démarrer une conversation." : selected.length === 1 ? `Nouvelle conversation avec ${selected[0].name}.` : `Nouveau groupe de ${selected.length + 1} personnes.`}
+        {selected.length === 0 ? "Choisissez une ou plusieurs personnes pour démarrer une conversation." : selected.length === 1 ? `Nouveau message à ${selected[0].name}.` : `Nouveau groupe de ${selected.length + 1} personnes.`}
       </div>
       <div className="border-t border-line bg-paper px-3 py-3 sm:px-6">
         {state?.error && <p className="mb-2 text-sm text-red-700">{state.error}</p>}
@@ -305,7 +305,7 @@ export function ParticipantsMenu({
   );
 }
 
-export function NewChatLink({ className = "", label = "Nouvelle conversation" }: { className?: string; label?: string }) {
+export function NewChatLink({ className = "", label = "Nouveau message" }: { className?: string; label?: string }) {
   return (
     <Link href="/conversations/new" className={className} aria-label={label} title={label}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z" /></svg>

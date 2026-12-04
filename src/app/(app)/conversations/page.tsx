@@ -6,7 +6,7 @@ export default function ConversationsHome() {
     <div className="flex flex-1 items-center justify-center bg-paper p-6">
       <EmptyState
         title="Vos conversations"
-        action={<Link href="/conversations/new" className="btn btn-primary">Nouvelle conversation</Link>}
+        action={<Link href="/conversations/new" className="btn btn-primary">Nouveau message</Link>}
       >
         Échangez en privé avec un collègue ou un petit groupe, en dehors des canaux d’équipe.
       </EmptyState>

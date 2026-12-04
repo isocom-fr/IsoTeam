@@ -48,6 +48,10 @@ env:
   #   secret: isoteams-google-client-id
   # - variable: AUTH_GOOGLE_SECRET
   #   secret: isoteams-google-client-secret
+  # Agenda Google (lecture seule) : après avoir activé Google Calendar API et ajouté
+  # le champ calendar.readonly à l'écran de consentement (voir README).
+  # - variable: GOOGLE_CALENDAR
+  #   value: "true"
   - variable: DATABASE_URL
     secret: isoteams-database-url
   - variable: AUTH_SECRET

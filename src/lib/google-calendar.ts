@@ -1,0 +1,208 @@
+import "server-only";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { db } from "@/lib/db";
+import { parisMidnight } from "@/lib/status";
+
+/** Agenda Google en lecture seule (actif si GOOGLE_CALENDAR=true et SSO Google configuré). */
+export const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
+export const calendarEnabled = () =>
+  process.env.GOOGLE_CALENDAR === "true" && Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
+
+// Adresses surchargeables pour les tests (faux serveur Google).
+const API = () => process.env.GOOGLE_API_BASE?.replace(/\/$/, "") || "https://www.googleapis.com";
+const TOKEN_URL = () => process.env.GOOGLE_TOKEN_URL || "https://oauth2.googleapis.com/token";
+
+function key() {
+  const secret = process.env.AUTH_SECRET;
+  if (!secret) throw new Error("AUTH_SECRET manquant.");
+  return createHash("sha256").update(`isoteams:google-token:${secret}`).digest();
+}
+
+export function encrypt(plain: string) {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", key(), iv);
+  const enc = Buffer.concat([c.update(plain, "utf8"), c.final()]);
+  return [iv, c.getAuthTag(), enc].map((b) => b.toString("base64url")).join(".");
+}
+
+export function decrypt(value: string): string | null {
+  try {
+    const [iv, tag, enc] = value.split(".").map((p) => Buffer.from(p, "base64url"));
+    const d = createDecipheriv("aes-256-gcm", key(), iv);
+    d.setAuthTag(tag);
+    return Buffer.concat([d.update(enc), d.final()]).toString("utf8");
+  } catch {
+    return null; // AUTH_SECRET changé ou valeur abîmée : il faudra reconnecter l'agenda.
+  }
+}
+
+type GoogleAccount = { refresh_token?: string; access_token?: string; expires_at?: number; scope?: string };
+
+/** Appelé à la connexion Google : garde le jeton si l'accès à l'agenda a été accordé. */
+export async function storeGoogleToken(userId: string, account: GoogleAccount) {
+  const scope = account.scope ?? "";
+  if (!scope.split(" ").includes(CALENDAR_SCOPE)) return;
+  const expiresAt = account.expires_at ? new Date(account.expires_at * 1000) : null;
+  const existing = await db.googleToken.findUnique({ where: { userId } });
+  if (account.refresh_token) {
+    const data = { refreshEnc: encrypt(account.refresh_token), accessToken: account.access_token ?? null, expiresAt, scope };
+    await db.googleToken.upsert({ where: { userId }, create: { userId, ...data }, update: data });
+  } else if (existing) {
+    // Google ne renvoie le jeton de rafraîchissement qu'au premier consentement : on garde l'ancien.
+    await db.googleToken.update({ where: { userId }, data: { accessToken: account.access_token ?? null, expiresAt, scope } });
+  }
+}
+
+export class CalendarAuthError extends Error {}
+
+async function accessToken(userId: string): Promise<string | null> {
+  const t = await db.googleToken.findUnique({ where: { userId } });
+  if (!t) return null;
+  if (t.accessToken && t.expiresAt && t.expiresAt.getTime() > Date.now() + 60_000) return t.accessToken;
+  const refresh = decrypt(t.refreshEnc);
+  if (!refresh) {
+    await db.googleToken.delete({ where: { userId } });
+    return null;
+  }
+  const res = await fetch(TOKEN_URL(), {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: process.env.AUTH_GOOGLE_ID ?? "",
+      client_secret: process.env.AUTH_GOOGLE_SECRET ?? "",
+      refresh_token: refresh,
+      grant_type: "refresh_token",
+    }),
+    cache: "no-store",
+  });
+  const body = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error?: string };
+  if (!res.ok || !body.access_token) {
+    // invalid_grant : accès révoqué par la personne ou par l'administrateur Workspace.
+    if (body.error === "invalid_grant") {
+      await db.googleToken.delete({ where: { userId } });
+      return null;
+    }
+    throw new Error("Google ne répond pas pour le moment.");
+  }
+  await db.googleToken.update({
+    where: { userId },
+    data: { accessToken: body.access_token, expiresAt: new Date(Date.now() + (body.expires_in ?? 3600) * 1000) },
+  });
+  return body.access_token;
+}
+
+async function gget<T>(userId: string, token: string, path: string, params: Record<string, string>): Promise<T> {
+  const res = await fetch(`${API()}${path}?${new URLSearchParams(params)}`, {
+    headers: { authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (res.status === 401 || res.status === 403) {
+    await db.googleToken.update({ where: { userId }, data: { accessToken: null, expiresAt: null } }).catch(() => {});
+    throw new CalendarAuthError("Accès à l'agenda refusé par Google.");
+  }
+  if (!res.ok) throw new Error("Google ne répond pas pour le moment.");
+  return (await res.json()) as T;
+}
+
+export type CalendarInfo = { id: string; name: string; color: string; primary: boolean };
+export type CalendarEvent = {
+  id: string;
+  calendarId: string;
+  title: string;
+  start: Date;
+  end: Date;
+  allDay: boolean;
+  location: string | null;
+  meetUrl: string | null;
+  htmlLink: string | null;
+  color: string;
+};
+
+type GCalList = { items?: { id: string; summary?: string; summaryOverride?: string; backgroundColor?: string; primary?: boolean; selected?: boolean; hidden?: boolean }[] };
+type GEvents = {
+  items?: {
+    id: string;
+    status?: string;
+    summary?: string;
+    location?: string;
+    htmlLink?: string;
+    hangoutLink?: string;
+    visibility?: string;
+    start?: { date?: string; dateTime?: string };
+    end?: { date?: string; dateTime?: string };
+    conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] };
+    attendees?: { self?: boolean; responseStatus?: string }[];
+  }[];
+};
+
+const MAX_CALENDARS = 10;
+
+/** Date « journée entière » (AAAA-MM-JJ) : minuit à Paris. */
+function allDayDate(s: string) {
+  return parisMidnight(new Date(`${s}T12:00:00Z`), 0);
+}
+
+/** Événements entre deux instants, pour les agendas cochés dans Google Agenda. null = agenda non connecté. */
+export async function loadCalendar(userId: string, from: Date, to: Date) {
+  const token = await accessToken(userId);
+  if (!token) return null;
+  const list = await gget<GCalList>(userId, token, "/calendar/v3/users/me/calendarList", { minAccessRole: "reader" });
+  const calendars: CalendarInfo[] = (list.items ?? [])
+    .filter((c) => c.primary || (c.selected && !c.hidden))
+    .sort((a, b) => Number(Boolean(b.primary)) - Number(Boolean(a.primary)))
+    .slice(0, MAX_CALENDARS)
+    .map((c) => ({ id: c.id, name: c.summaryOverride || c.summary || c.id, color: c.backgroundColor || "#3d5a99", primary: Boolean(c.primary) }));
+  const results = await Promise.all(
+    calendars.map(async (cal) => {
+      const data = await gget<GEvents>(userId, token, `/calendar/v3/calendars/${encodeURIComponent(cal.id)}/events`, {
+        timeMin: from.toISOString(),
+        timeMax: to.toISOString(),
+        singleEvents: "true",
+        orderBy: "startTime",
+        maxResults: "250",
+        timeZone: "Europe/Paris",
+      }).catch((e) => {
+        if (e instanceof CalendarAuthError) throw e;
+        return { items: [] } as GEvents; // un agenda secondaire en erreur n'empêche pas l'affichage des autres
+      });
+      return (data.items ?? [])
+        .filter((e) => e.status !== "cancelled" && !e.attendees?.some((a) => a.self && a.responseStatus === "declined"))
+        .map((e): CalendarEvent | null => {
+          const allDay = Boolean(e.start?.date);
+          const start = e.start?.dateTime ? new Date(e.start.dateTime) : e.start?.date ? allDayDate(e.start.date) : null;
+          const end = e.end?.dateTime ? new Date(e.end.dateTime) : e.end?.date ? allDayDate(e.end.date) : null;
+          if (!start || !end || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
+          const meet = e.hangoutLink || e.conferenceData?.entryPoints?.find((p) => p.entryPointType === "video")?.uri || null;
+          return {
+            id: `${cal.id}:${e.id}`,
+            calendarId: cal.id,
+            title: e.summary?.trim() || (e.visibility === "private" ? "Occupé" : "(Sans titre)"),
+            start,
+            end,
+            allDay,
+            location: e.location ?? null,
+            meetUrl: meet && /^https:\/\//.test(meet) ? meet : null,
+            htmlLink: e.htmlLink && /^https:\/\/(www\.)?google\.com\//.test(e.htmlLink) ? e.htmlLink : null,
+            color: cal.color,
+          };
+        })
+        .filter((e): e is CalendarEvent => e !== null);
+    }),
+  );
+  return { calendars, events: results.flat().sort((a, b) => a.start.getTime() - b.start.getTime()) };
+}
+
+export async function disconnectCalendar(userId: string) {
+  const t = await db.googleToken.findUnique({ where: { userId } });
+  if (!t) return;
+  const refresh = decrypt(t.refreshEnc);
+  await db.googleToken.delete({ where: { userId } });
+  if (refresh && !process.env.GOOGLE_TOKEN_URL) {
+    // Révocation côté Google (best effort).
+    await fetch("https://oauth2.googleapis.com/revoke", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token: refresh }),
+    }).catch(() => {});
+  }
+}

@@ -1,0 +1,333 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { requireUser } from "@/lib/session";
+import { EmptyState, PageSkeleton } from "@/components/ui";
+import { calendarEnabled, CalendarAuthError, loadCalendar, type CalendarEvent } from "@/lib/google-calendar";
+import { connectGoogleCalendar, disconnectGoogleCalendar } from "@/lib/calendar-actions";
+import {
+  addDays,
+  dayStart,
+  fmtDayNum,
+  fmtMonthYear,
+  fmtTime,
+  fmtWeekday,
+  hourRange,
+  isDay,
+  layoutDay,
+  monthGrid,
+  noonOf,
+  periodTitle,
+  shift,
+  today,
+  viewDays,
+  VIEWS,
+  type AgendaView,
+} from "@/lib/agenda";
+import { AgendaRefresh, NowLine } from "@/components/client/agenda";
+
+export const metadata = { title: "Agenda" };
+
+const PX = 0.8; // pixels par minute (48 px par heure)
+
+function href(day: string, view: AgendaView) {
+  return `/agenda?d=${day}&vue=${view}`;
+}
+
+/** Fond teinté à partir de la couleur de l'agenda Google (#rrggbb). */
+function tint(color: string) {
+  return /^#[0-9a-f]{6}$/i.test(color) ? `${color}26` : "#e9edf4";
+}
+
+function EventBox({ e, style }: { e: CalendarEvent; style?: React.CSSProperties }) {
+  const label = `${e.title}, ${e.allDay ? "toute la journée" : `${fmtTime.format(e.start)} – ${fmtTime.format(e.end)}`}${e.location ? `, ${e.location}` : ""}`;
+  const inner = (
+    <>
+      <b className="block truncate text-[12.5px] font-semibold">{e.title}</b>
+      {!e.allDay && (
+        <span className="block truncate">
+          {fmtTime.format(e.start)} – {fmtTime.format(e.end)}
+          {e.location ? ` · ${e.location}` : ""}
+        </span>
+      )}
+    </>
+  );
+  const meet = e.meetUrl && (
+    <a href={e.meetUrl} target="_blank" rel="noopener noreferrer" className="absolute right-1 top-1 rounded bg-navy px-1.5 py-px text-[10.5px] font-semibold text-white hover:bg-navy-600" aria-label={`Rejoindre ${e.title} sur Google Meet`}>
+      Meet
+    </a>
+  );
+  return (
+    <div
+      data-event
+      className={`group absolute overflow-hidden rounded-[5px] border-l-[3px] py-1 pl-1.5 text-[11.5px] leading-tight text-text ${e.meetUrl ? "pr-11" : "pr-1.5"}`}
+      style={{ ...style, borderLeftColor: e.color, background: tint(e.color) }}
+      title={label}
+    >
+      {e.htmlLink ? (
+        <a href={e.htmlLink} target="_blank" rel="noopener noreferrer" className="block hover:underline" aria-label={`${label} (ouvrir dans Google Agenda)`}>
+          {inner}
+        </a>
+      ) : (
+        inner
+      )}
+      {meet}
+    </div>
+  );
+}
+
+function MiniMonth({ day, view, days }: { day: string; view: AgendaView; days: string[] }) {
+  const t = today();
+  const shown = new Set(days);
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between px-1">
+        <span className="text-sm font-semibold capitalize">{fmtMonthYear.format(noonOf(day))}</span>
+        <span className="flex">
+          <Link href={href(addDays(`${day.slice(0, 7)}-01`, -1), view)} className="rounded px-1.5 text-muted hover:bg-black/5" aria-label="Mois précédent">‹</Link>
+          <Link href={href(addDays(`${day.slice(0, 7)}-28`, 7), view)} className="rounded px-1.5 text-muted hover:bg-black/5" aria-label="Mois suivant">›</Link>
+        </span>
+      </div>
+      <table className="w-full table-fixed text-center text-[11.5px]">
+        <thead>
+          <tr className="text-muted">{["L", "M", "M", "J", "V", "S", "D"].map((d, i) => <th key={i} className="py-1 font-semibold">{d}</th>)}</tr>
+        </thead>
+        <tbody>
+          {monthGrid(day).map((w) => (
+            <tr key={w[0]}>
+              {w.map((d) => (
+                <td key={d} className="p-0.5">
+                  <Link
+                    href={href(d, view)}
+                    className={`block rounded-full py-1 ${d === t ? "bg-navy font-semibold text-white" : shown.has(d) ? "bg-navy-50 text-navy" : d.slice(0, 7) !== day.slice(0, 7) ? "text-black/30 hover:bg-black/5" : "hover:bg-black/5"}`}
+                    aria-current={d === day ? "date" : undefined}
+                  >
+                    {Number(d.slice(8))}
+                  </Link>
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Header({ day, view, days, syncedAt }: { day: string; view: AgendaView; days: string[]; syncedAt?: string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b border-line bg-white px-4 py-2.5">
+      <Link href={href(today(), view)} className="btn btn-outline">Aujourd’hui</Link>
+      <span className="flex">
+        <Link href={href(shift(day, view, -1), view)} className="btn btn-ghost px-2" aria-label="Période précédente">‹</Link>
+        <Link href={href(shift(day, view, 1), view)} className="btn btn-ghost px-2" aria-label="Période suivante">›</Link>
+      </span>
+      <h1 className="font-display text-base font-semibold text-navy first-letter:uppercase sm:text-lg">{periodTitle(days)}</h1>
+      <nav className="flex gap-0.5 sm:ml-3" aria-label="Vue">
+        {VIEWS.map(([v, l]) => (
+          <Link key={v} href={href(day, v)} aria-current={v === view ? "page" : undefined} className={`rounded-md px-2.5 py-1 text-[13px] ${v === view ? "bg-navy-50 font-semibold text-navy" : "text-muted hover:bg-black/5"}`}>
+            {l}
+          </Link>
+        ))}
+      </nav>
+      <span className="ml-auto flex items-center gap-3">
+        {syncedAt && <AgendaRefresh syncedAt={syncedAt} />}
+        <span className="hidden sm:block">
+          <a href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer" className="btn btn-outline">
+            Ouvrir dans Google Agenda ↗
+          </a>
+        </span>
+      </span>
+    </div>
+  );
+}
+
+function Grid({ days, events }: { days: string[]; events: CalendarEvent[] }) {
+  const t = today();
+  const timed = events.filter((e) => !e.allDay);
+  const placedByDay = days.map((d) => layoutDay(timed, d));
+  const [first, last] = hourRange(placedByDay.flat());
+  const hours = Array.from({ length: last - first }, (_, i) => first + i);
+  const allDay = days.map((d) => {
+    const from = dayStart(d).getTime();
+    const to = dayStart(addDays(d, 1)).getTime();
+    return events.filter((e) => e.allDay && e.start.getTime() < to && e.end.getTime() > from);
+  });
+  const cols = { gridTemplateColumns: `52px repeat(${days.length}, minmax(0, 1fr))` };
+  return (
+    <div className="min-h-0 flex-1 overflow-auto bg-white">
+      <div className={days.length > 1 ? "min-w-[640px]" : ""}>
+        <div className="sticky top-0 z-20 grid border-b border-line bg-white" style={cols}>
+          <div />
+          {days.map((d) => (
+            <div key={d} className="py-1.5 text-center text-xs text-muted">
+              <span className="capitalize">{fmtWeekday.format(noonOf(d))}</span>
+              <b className={`mx-auto mt-0.5 block h-8 w-8 rounded-full font-display text-lg leading-8 ${d === t ? "bg-navy text-white" : "text-text"}`}>{fmtDayNum.format(noonOf(d))}</b>
+            </div>
+          ))}
+        </div>
+        {allDay.some((a) => a.length) && (
+          <div className="grid border-b border-line" style={cols}>
+            <div className="py-1 pr-1.5 text-right text-[10.5px] text-muted">Journée</div>
+            {allDay.map((list, i) => (
+              <div key={days[i]} className="space-y-0.5 border-l border-line p-0.5">
+                {list.map((e) => (
+                  <div key={e.id} className="relative h-[20px]">
+                    <EventBox e={e} style={{ inset: 0, paddingTop: 2 }} />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="grid pt-2" style={cols}>
+          <div>
+            {hours.map((h) => (
+              <div key={h} className="relative h-[48px] pr-1.5 text-right text-[10.5px] text-muted">
+                <span className="relative -top-2">{String(h).padStart(2, "0")}:00</span>
+              </div>
+            ))}
+          </div>
+          {days.map((d, i) => (
+            <div
+              key={d}
+              className="relative border-l border-line"
+              style={{ height: hours.length * 48, background: "repeating-linear-gradient(to bottom, transparent 0 47px, #ececec 47px 48px)" }}
+            >
+              {placedByDay[i].map((e) => (
+                <EventBox
+                  key={e.id}
+                  e={e}
+                  style={{
+                    top: (e.top - first * 60) * PX + 1,
+                    height: Math.max(e.height * PX - 2, 18),
+                    left: `calc(${(e.col / e.cols) * 100}% + 2px)`,
+                    width: `calc(${100 / e.cols}% - 5px)`,
+                  }}
+                />
+              ))}
+              {d === t && <NowLine dayStartMs={dayStart(d).getTime()} firstHour={first} pxPerMin={PX} />}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["searchParams"] }) {
+  const sp = await searchParams;
+  const user = await requireUser();
+  const day = isDay(sp.d) ? sp.d : today();
+  const view: AgendaView = VIEWS.some(([v]) => v === sp.vue) ? (sp.vue as AgendaView) : "travail";
+  const days = viewDays(day, view);
+
+  if (!calendarEnabled()) {
+    return (
+      <div id="agenda" className="mx-auto w-full max-w-2xl p-4 sm:p-8">
+        <h1 className="mb-4 font-display text-xl font-bold text-navy">Agenda</h1>
+        <EmptyState title="Agenda Google non activé">
+          L’affichage de l’agenda Google n’est pas encore activé sur IsoTeams. Un administrateur doit l’activer (voir le guide d’installation).
+        </EmptyState>
+      </div>
+    );
+  }
+
+  let data: Awaited<ReturnType<typeof loadCalendar>> = null;
+  let error: string | null = null;
+  try {
+    data = await loadCalendar(user.id, dayStart(days[0]), dayStart(addDays(days[days.length - 1], 1)));
+  } catch (e) {
+    if (e instanceof CalendarAuthError) data = null;
+    else error = e instanceof Error ? e.message : "Agenda indisponible.";
+  }
+
+  if (!data && !error) {
+    return (
+      <div id="agenda" className="mx-auto w-full max-w-2xl p-4 sm:p-8">
+        <h1 className="mb-4 font-display text-xl font-bold text-navy">Agenda</h1>
+        <EmptyState
+          title="Connectez votre agenda Google"
+          action={
+            <form action={connectGoogleCalendar}>
+              <button className="btn btn-primary">Connecter mon agenda Google</button>
+            </form>
+          }
+        >
+          IsoTeams affiche votre agenda Google en lecture seule. Google vous demandera une seule fois l’autorisation de consulter vos agendas.
+          Pour créer ou modifier un événement, vous continuerez d’utiliser Google Agenda.
+        </EmptyState>
+      </div>
+    );
+  }
+
+  const now = new Date();
+  const upcoming = (data?.events ?? []).filter((e) => !e.allDay && e.end > now && e.start.getTime() < now.getTime() + 36 * 3600_000).slice(0, 3);
+
+  return (
+    <div id="agenda" className="flex min-h-0 flex-1">
+      <aside className="hidden w-[250px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-line bg-panel p-3 lg:flex">
+        <h2 className="px-1 font-display text-lg font-bold text-navy">Agenda</h2>
+        <MiniMonth day={day} view={view} days={days} />
+        {upcoming.length > 0 && (
+          <section>
+            <h3 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">À venir</h3>
+            <ul className="space-y-1.5">
+              {upcoming.map((e) => (
+                <li key={e.id} className="rounded-md border border-line bg-white p-2 text-[13px]">
+                  <span className="block text-xs text-muted">
+                    {e.start <= now ? "En cours" : e.start.getTime() - now.getTime() < 3600_000 ? `Dans ${Math.max(1, Math.round((e.start.getTime() - now.getTime()) / 60_000))} min` : fmtWeekday.format(e.start)} · {fmtTime.format(e.start)}
+                  </span>
+                  <b className="block truncate font-semibold">{e.title}</b>
+                  {e.meetUrl && (
+                    <a href={e.meetUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block rounded bg-navy px-2 py-0.5 text-[11px] font-semibold text-white">
+                      Rejoindre Meet
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {data && (
+          <section>
+            <h3 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Agendas affichés</h3>
+            <ul className="space-y-1 px-1 text-[13px]">
+              {data.calendars.map((c) => (
+                <li key={c.id} className="flex items-center gap-2">
+                  <span className="h-3 w-3 shrink-0 rounded-[3px]" style={{ background: c.color }} aria-hidden="true" />
+                  <span className="truncate">{c.name}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <p className="px-1 text-xs text-muted">
+          Lecture seule. Les agendas affichés sont ceux cochés dans Google Agenda.
+        </p>
+        <form action={disconnectGoogleCalendar} className="mt-auto px-1">
+          <button className="text-xs text-muted underline hover:text-text">Déconnecter mon agenda Google</button>
+        </form>
+      </aside>
+      <section className="flex min-w-0 flex-1 flex-col">
+        <Header day={day} view={view} days={days} syncedAt={data ? now.toISOString() : undefined} />
+        {error ? (
+          <div className="p-6">
+            <EmptyState title="Agenda indisponible" action={<Link href={href(day, view)} className="btn btn-outline">Réessayer</Link>}>
+              {error}
+            </EmptyState>
+          </div>
+        ) : (
+          <Grid days={days} events={data?.events ?? []} />
+        )}
+      </section>
+    </div>
+  );
+}
+
+export default function AgendaPage(props: PageProps<"/agenda">) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <Agenda searchParams={props.searchParams} />
+    </Suspense>
+  );
+}

@@ -63,6 +63,7 @@ model User {
   chatReactions       ChatReaction[]
   saved               SavedItem[]
   mentionGroups       MentionGroupMember[]
+  googleToken         GoogleToken?
 }
 
 model Team {
@@ -329,4 +330,15 @@ model MentionGroupMember {
 
   @@id([groupId, userId])
   @@index([userId])
+}
+
+/// Jeton Google (agenda en lecture seule). Le jeton de rafraîchissement est chiffré (AES-256-GCM, clé dérivée d'AUTH_SECRET).
+model GoogleToken {
+  userId       String    @id
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshEnc   String
+  accessToken  String?
+  expiresAt    DateTime?
+  scope        String
+  updatedAt    DateTime  @updatedAt
 }
