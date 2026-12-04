@@ -16,8 +16,9 @@ export type ActivityItem = {
   text: string;
   /** Fil de canal, ou « c:<id> » pour une conversation */
   threadId: string;
-  /** Conversation à ouvrir (source « message ») */
+  /** Conversation à ouvrir et message à mettre en évidence (source « message ») */
   conversationId?: string;
+  messageId?: string;
   /** Emplacement : équipe › canal, ou « Messages » › titre de la conversation */
   team: string;
   channel: string;
@@ -143,6 +144,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
         text: plainText(m.body),
         threadId: `c:${m.conversationId}`,
         conversationId: m.conversationId,
+        messageId: m.id,
         team: "Messages",
         channel: convLabel(m.conversation),
       })),
@@ -155,6 +157,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       text: plainText(r.message.body) || "un fichier",
       threadId: `c:${r.message.conversationId}`,
       conversationId: r.message.conversationId,
+      messageId: r.messageId,
       team: "Messages",
       channel: convLabel(r.message.conversation),
       emoji: r.emoji,

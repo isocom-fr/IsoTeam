@@ -50,12 +50,23 @@ export function AutoRefresh({ ms = 10000 }: { ms?: number }) {
 }
 
 /** Keeps a scroll container pinned to the bottom when content first renders and when it grows. */
-export function ScrollToBottom({ dep }: { dep: string }) {
+/** Fait défiler jusqu'en bas à chaque nouveau message, ou une fois jusqu'au message `focusId` (ouvert depuis une notification). */
+export function ScrollToBottom({ dep, focusId }: { dep: string; focusId?: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  const focused = useRef<string | null>(null);
   useEffect(() => {
     const el = ref.current?.closest("[data-scroll]") as HTMLElement | null;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [dep]);
+    if (!el) return;
+    if (focusId && focused.current !== focusId) {
+      const target = document.getElementById(`msg-${focusId}`);
+      if (target) {
+        focused.current = focusId;
+        target.scrollIntoView({ block: "center" });
+        return;
+      }
+    }
+    el.scrollTop = el.scrollHeight; // nouveau message reçu après l'ouverture : retour en bas
+  }, [dep, focusId]);
   return <div ref={ref} />;
 }
 

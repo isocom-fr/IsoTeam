@@ -63,7 +63,7 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | `/t/[team]/settings` | Détails, membres (ajout par e-mail, rôles, retrait), quitter, supprimer |
 | `/files/[id]` | Aperçu d'un fichier (image, PDF, texte, CSV) + téléchargement ; `/files` redirige vers Administration › Fichiers (admins) ou Équipes |
 | `/admin/fichiers` | Administration › Fichiers : tous les fichiers, filtres (nom, type, taille ≥ 1/10/50 Mo), tri par Nom, Emplacement, Partagé par, Modifié, Taille ; sélection multiple et suppression définitive (base et stockage) |
-| `/activite` | Notifications : filtres Tout, Non lus, @Mentions, Réponses, Réactions, Messages, Équipes, Tâches (vide jusqu'au lot T2) |
+| `/activite` | Notifications : filtres Tout, Non lus, @Mentions, Réponses, Réactions, Messages, Équipes, Tâches (vide jusqu'au lot T2). Volet de droite comme Teams : le fil du canal, ou la conversation complète avec le message concerné mis en évidence (réponse et réactions sur place, lien « Ouvrir dans Messages ») |
 
 Sur ordinateur, les pages d'équipe affichent le panneau « Équipes » (vues rapides Mentions/Réponses, arborescence équipes et canaux avec date du dernier message).
 

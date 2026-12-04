@@ -5,6 +5,7 @@ import { ActivityTools, MarkActivityRead, ActivityItemMenu } from "@/components/
 import { requireUser } from "@/lib/session";
 import { Avatar, EmptyState, PageSkeleton } from "@/components/ui";
 import { ThreadView } from "@/components/thread-view";
+import { ConversationView } from "@/components/conversation-view";
 import { LocalTime } from "@/components/client/misc";
 
 export const metadata = { title: "Notifications" };
@@ -40,29 +41,6 @@ function verb(i: Item) {
   return `${first} a réagi à votre message`;
 }
 
-/** Notification d'une conversation : rappel du message et accès à la conversation. */
-function ConversationPreview({ item, backHref }: { item: Item; backHref: string }) {
-  return (
-    <div className="flex flex-1 flex-col">
-      <div className="flex items-center gap-2 border-b border-line bg-white px-4 py-3">
-        <Link href={backHref} className="text-sm text-muted hover:text-text md:hidden">← Retour</Link>
-        <h2 className="truncate font-display font-bold text-navy">{item.channel}</h2>
-      </div>
-      <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8">
-        <div className="card w-full max-w-lg p-4">
-          <p className="mb-2 flex items-center gap-2 text-sm">
-            <Avatar name={item.who.name} color={item.who.avatarColor} size={24} />
-            <span className="font-semibold">{verb(item)}</span>
-            <span className="ml-auto text-xs text-muted"><LocalTime iso={item.at.toISOString()} mode="datetime" /></span>
-          </p>
-          <p className="whitespace-pre-wrap text-sm">{item.text}</p>
-        </div>
-        <Link href={`/conversations/${item.conversationId}`} className="btn btn-primary">Ouvrir la conversation</Link>
-      </div>
-    </div>
-  );
-}
-
 async function Activity({ searchParams }: { searchParams: PageProps<"/activite">["searchParams"] }) {
   const sp = await searchParams;
   const filtre = typeof sp.filtre === "string" ? sp.filtre : "tout";
@@ -75,7 +53,8 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
   const openedKeys = fil ? all.filter((i) => i.threadId === fil && !i.read).map((i) => i.key) : [];
   const selected = fil ?? null;
   const selectedConv = fil?.startsWith("c:") ? (all.find((i) => i.threadId === fil) ?? null) : null;
-  const href = (f: string, t?: string) => `/activite?filtre=${f}${t ? `&fil=${t}` : ""}`;
+  const focus = typeof sp.m === "string" && /^[a-z0-9]{6,40}$/.test(sp.m) ? sp.m : null;
+  const href = (f: string, t?: string, m?: string) => `/activite?filtre=${f}${t ? `&fil=${t}` : ""}${m ? `&m=${m}` : ""}`;
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -110,11 +89,11 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
             </li>
           )}
           {items.map((i) => {
-            const active = selected === i.threadId;
+            const active = selected === i.threadId && (!i.messageId || !focus || focus === i.messageId);
             return (
               <li key={i.key} data-unread={!i.read || undefined} className="group/item relative">
                 <Link
-                  href={href(filtre, i.threadId)}
+                  href={href(filtre, i.threadId, i.messageId)}
                   className={`mb-1 flex gap-3 rounded-md border px-3 py-2.5 pr-8 transition ${active ? "border-navy bg-white shadow-sm" : "border-transparent hover:bg-white"}`}
                 >
                   <span className="relative shrink-0">
@@ -146,7 +125,13 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
       {fil && <MarkActivityRead threadId={fil} keys={openedKeys} />}
       <section className={`${selected ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col`}>
         {selectedConv ? (
-          <ConversationPreview item={selectedConv} backHref={href(filtre)} />
+          <ConversationView
+            id={selectedConv.conversationId!}
+            focusId={focus}
+            backHref={href(filtre)}
+            backLabel="Retour aux notifications"
+            openHref={`/conversations/${selectedConv.conversationId}`}
+          />
         ) : selected ? (
           <ThreadView threadId={selected} viewerId={user.id} backHref={href(filtre)} backLabel="Retour aux notifications" />
         ) : (
