@@ -19,7 +19,7 @@ Tu m'aides à faire l'inventaire détaillé des fonctionnalités de Microsoft Te
 
 ## Ce qu'IsoTeams sait déjà faire (pour ne pas tout redécrire)
 - **Équipes et canaux** : publiques ou privées, rôles propriétaire et membre, canal Général, renommer, supprimer, et fusionner deux canaux (Teams ne sait pas le faire).
-- **Publications** : objet, réponses en fil, 6 réactions fixes, mentions @personne, émojis, GIF GIPHY, pièces jointes, modifier ou supprimer.
+- **Publications** : objet, réponses en fil, 6 réactions fixes, mentions @personne, émojis, GIF (KLIPY), pièces jointes, modifier ou supprimer.
 - **Conversations privées** : à deux ou en groupe, titre, participants, quitter, non-lus.
 - **Activité** : réponses, mentions, réactions. Plus recherche (messages, conversations, fichiers) et onglet Fichiers par canal et par équipe.
 - **Notifications par e-mail** : choix rapides, période de tranquillité, pas d'e-mail quand on est actif.

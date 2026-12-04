@@ -234,3 +234,45 @@ export async function adminMoveLink(linkId: string, dir: "up" | "down") {
   await db.$transaction(links.map((l, k) => db.appLink.update({ where: { id: l.id }, data: { position: k + 1 } })));
   done();
 }
+
+/* ---------- Groupes de mention (@prod, @commerciaux…) ---------- */
+
+/** Identifiants réservés : mentions collectives existantes. */
+const RESERVED_HANDLES = ["canal", "equipe", "équipe", "channel", "team", "tous"];
+
+const groupSchema = z.object({
+  handle: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9][a-z0-9-]{1,29}$/, "Identifiant : 2 à 30 caractères, lettres minuscules sans accent, chiffres et tirets.")
+    .refine((h) => !RESERVED_HANDLES.includes(h), "Cet identifiant est réservé."),
+  name: z.string().trim().min(2, "Donnez un nom au groupe.").max(60),
+});
+
+export async function adminSaveGroup(groupId: string | null, _: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const parsed = groupSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const userIds = [...new Set(formData.getAll("userIds").map(String).filter(Boolean))];
+  const clash = await db.mentionGroup.findUnique({ where: { handle: parsed.data.handle } });
+  if (clash && clash.id !== groupId) return { error: `@${parsed.data.handle} existe déjà.` };
+  if (userIds.length && (await db.user.count({ where: { id: { in: userIds } } })) !== userIds.length) return { error: "Une des personnes choisies n’existe plus." };
+  if (groupId) {
+    await db.$transaction([
+      db.mentionGroup.update({ where: { id: groupId }, data: parsed.data }),
+      db.mentionGroupMember.deleteMany({ where: { groupId } }),
+      db.mentionGroupMember.createMany({ data: userIds.map((userId) => ({ groupId, userId })) }),
+    ]);
+  } else {
+    await db.mentionGroup.create({ data: { ...parsed.data, members: { create: userIds.map((userId) => ({ userId })) } } });
+  }
+  done();
+  return { ok: groupId ? "Groupe enregistré." : `Groupe @${parsed.data.handle} créé.` };
+}
+
+export async function adminDeleteGroup(groupId: string) {
+  await requireAdmin();
+  await db.mentionGroup.delete({ where: { id: groupId } });
+  done();
+}

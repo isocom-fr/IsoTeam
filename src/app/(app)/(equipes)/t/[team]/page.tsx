@@ -19,7 +19,7 @@ async function Overview({ params }: { params: Promise<{ team: string }> }) {
       orderBy: [{ isDefault: "desc" }, { name: "asc" }],
       include: {
         _count: { select: { messages: true, files: true } },
-        messages: { orderBy: { createdAt: "desc" }, take: 1, include: { author: true } },
+        messages: { where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 1, include: { author: true } },
       },
     }),
     db.membership.findMany({ where: { teamId: team.id }, include: { user: true }, orderBy: [{ role: "asc" }, { joinedAt: "asc" }] }),

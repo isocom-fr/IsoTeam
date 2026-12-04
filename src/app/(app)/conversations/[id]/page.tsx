@@ -4,10 +4,16 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { conversationTitle, getConversationForUser, otherMembers } from "@/lib/chat";
 import { dayLabel } from "@/lib/utils";
-import { Avatar, MessageBody, PageSkeleton } from "@/components/ui";
+import { Avatar, PageSkeleton } from "@/components/ui";
+import { RichBody } from "@/components/rich-body";
+import { PinnedBar } from "@/components/pinned-bar";
+import { editSource } from "@/lib/rich";
+import { plainText } from "@/lib/emojis";
+import { currentStatus } from "@/lib/status";
 import { IconBack } from "@/components/icons";
 import { ConvAvatar } from "@/components/conv-avatar";
-import { ChatBubble, ChatComposer, MarkRead, ParticipantsMenu } from "@/components/client/chat";
+import { ChatComposer, MarkRead, ParticipantsMenu } from "@/components/client/chat";
+import { ChatBubble, DeletedNotice } from "@/components/client/message-actions";
 import { Reactions } from "@/components/client/reactions";
 import { AutoRefresh, LocalTime, ScrollToBottom } from "@/components/client/misc";
 
@@ -19,20 +25,33 @@ async function Conversation({ params }: { params: PageProps<"/conversations/[id]
   const conv = await getConversationForUser(id, user.id);
   const [messages, users] = await Promise.all([
     db.chatMessage.findMany({
-      where: { conversationId: id },
+      where: { conversationId: id, OR: [{ deletedAt: null }, { deletedById: user.id }] },
       orderBy: { createdAt: "desc" },
       take: 200,
-      include: { author: true, reactions: { include: { user: { select: { id: true, name: true } } } } },
+      include: {
+        author: true,
+        reactions: { include: { user: { select: { id: true, name: true } } } },
+        saved: { where: { userId: user.id }, select: { id: true } },
+      },
     }),
     db.user.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
   ]);
   messages.reverse();
   const others = otherMembers(conv, user.id);
   const title = conversationTitle(conv, user.id);
-  const subtitle = conv.isGroup ? `${conv.members.length} participants` : others[0]?.title ?? "";
+  const otherStatus = !conv.isGroup && others[0] ? currentStatus(conv.members.find((m) => m.userId === others[0].id)!.user) : null;
+  const subtitle = conv.isGroup
+    ? `${conv.members.length} participants`
+    : [otherStatus?.locationLabel, otherStatus?.message ? `« ${otherStatus.message} »` : null, others[0]?.title].filter(Boolean).join(" · ");
+  // Confirmations de lecture : qui a vu jusqu'où (seenAt ne recule jamais, même après « marquer comme non lu »).
+  const readers = conv.members.filter((m) => m.userId !== user.id).map((m) => ({ name: m.user.name, seenAt: m.seenAt }));
+  const seenBy = (at: Date) => readers.filter((r) => r.seenAt >= at);
+  const lastMine = [...messages].reverse().find((m) => m.authorId === user.id && !m.deletedAt);
+  const pinned = messages.filter((m) => m.pinnedAt && !m.deletedAt).sort((a, b) => b.pinnedAt!.getTime() - a.pinnedAt!.getTime());
   const toPerson = (u: { id: string; name: string; avatarColor: string; title: string | null }) => ({ id: u.id, name: u.name, color: u.avatarColor, title: u.title });
   const members = conv.members.map((m) => toPerson(m.user));
   const names = conv.members.map((m) => m.user.name);
+  const mentions = conv.members.filter((x) => x.userId !== user.id).map((x) => ({ id: x.user.id, label: x.user.name, color: x.user.avatarColor }));
   const days = messages.map((m) => dayLabel(m.createdAt));
   const last = messages.at(-1) ?? null;
 
@@ -48,6 +67,7 @@ async function Conversation({ params }: { params: PageProps<"/conversations/[id]
         <ParticipantsMenu conversationId={conv.id} isGroup={conv.isGroup} title={conv.title} members={members} people={users.filter((u) => u.id !== user.id).map(toPerson)} />
       </div>
 
+      <PinnedBar items={pinned.map((p) => ({ id: p.id, href: `#msg-${p.id}`, author: p.author.name, text: plainText(p.body).slice(0, 140) }))} />
       <div data-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-paper">
         <div className="mx-auto flex max-w-[920px] flex-col px-3 py-4 sm:px-6">
           {messages.length === 0 && <p className="py-10 text-center text-sm text-muted">Aucun message. Écrivez le premier !</p>}
@@ -65,8 +85,10 @@ async function Conversation({ params }: { params: PageProps<"/conversations/[id]
               byEmoji.set(r.emoji, e);
             }
             const reactions = [...byEmoji].map(([emoji, v]) => ({ emoji, ...v }));
+            const seen = mine ? seenBy(m.createdAt) : [];
+            const allSeen = readers.length > 0 && seen.length === readers.length;
             return (
-              <div key={m.id} className={grouped ? "mt-0.5" : "mt-3"}>
+              <div key={m.id} id={`msg-${m.id}`} className={`scroll-mt-16 ${grouped ? "mt-0.5" : "mt-3"}`}>
                 {newDay && (
                   <div className="my-3 flex items-center gap-3 text-xs text-muted">
                     <span className="h-px flex-1 bg-line" />{days[i]}<span className="h-px flex-1 bg-line" />
@@ -81,13 +103,42 @@ async function Conversation({ params }: { params: PageProps<"/conversations/[id]
                         <LocalTime iso={m.createdAt.toISOString()} />
                       </p>
                     )}
-                    <ChatBubble id={m.id} body={m.body} mine={mine}>
-                      <div className={`min-w-0 rounded-lg px-3 py-2 text-[14px] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ${mine ? "bg-navy-50" : "bg-white"}`}>
-                        <MessageBody text={m.body} names={names} />
-                        {m.editedAt && <span className="ml-1 text-[11px] text-muted">(modifié)</span>}
+                    {m.deletedAt ? (
+                      <div className="rounded-lg border border-dashed border-line bg-white/60 px-3 py-2">
+                        <DeletedNotice id={m.id} kind="chat" deletedAt={m.deletedAt.toISOString()} label="Vous avez supprimé ce message." />
                       </div>
-                    </ChatBubble>
-                    <Reactions messageId={m.id} reactions={reactions} canReact kind="chat" align={mine ? "right" : "left"} />
+                    ) : (
+                      <>
+                        <ChatBubble id={m.id} conversationId={conv.id} source={mine ? editSource(m) : null} mine={mine} pinned={!!m.pinnedAt} saved={m.saved.length > 0}>
+                          <div className={`min-w-0 rounded-lg px-3 py-2 text-[14px] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ${mine ? "bg-navy-50" : "bg-white"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
+                            {m.important && <p className="text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
+                            <RichBody body={m.body} html={m.html} names={names} />
+                            {(m.editedAt || m.pinnedAt || m.saved.length > 0) && (
+                              <p className="mt-0.5 space-x-2 text-[11px] text-muted">
+                                {m.editedAt && <span>(modifié)</span>}
+                                {m.pinnedAt && <span>📌 Épinglé</span>}
+                                {m.saved.length > 0 && <span>🔖 Enregistré</span>}
+                              </p>
+                            )}
+                          </div>
+                          {mine && (
+                            <span className="self-end text-[11px] text-muted" title={seen.length ? `Vu par ${seen.map((r) => r.name).join(", ")}` : "Envoyé"} aria-label={allSeen ? "Vu" : seen.length ? `Vu par ${seen.length}` : "Envoyé"}>
+                              {allSeen ? (
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" /><circle cx="12" cy="12" r="2.8" /></svg>
+                              ) : (
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12.5 2.7 2.7L16.5 9.5" /></svg>
+                              )}
+                            </span>
+                          )}
+                        </ChatBubble>
+                        <Reactions messageId={m.id} reactions={reactions} canReact kind="chat" align={mine ? "right" : "left"} />
+                        {lastMine?.id === m.id && (
+                          <p data-read-receipt className="mt-0.5 px-1 text-[11px] text-muted" title={seen.map((r) => r.name).join(", ")}>
+                            {conv.isGroup ? (seen.length ? `Lu par ${seen.length} sur ${readers.length}` : "Envoyé") : allSeen ? "Vu" : "Envoyé"}
+                          </p>
+                        )}
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -99,7 +150,7 @@ async function Conversation({ params }: { params: PageProps<"/conversations/[id]
 
       <div className="shrink-0 border-t border-line bg-paper px-3 py-3 sm:px-6">
         <div className="mx-auto max-w-[920px]">
-          <ChatComposer conversationId={conv.id} members={conv.members.filter((x) => x.userId !== user.id).map((x) => ({ id: x.user.id, name: x.user.name, color: x.user.avatarColor }))} placeholder="Tapez un message" />
+          <ChatComposer conversationId={conv.id} mentions={mentions} placeholder="Tapez un message" />
         </div>
       </div>
       <MarkRead conversationId={conv.id} lastId={last?.id ?? null} />

@@ -1,127 +1,19 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { postMessage } from "@/lib/actions";
 import { formatBytes, initials } from "@/lib/utils";
 import { IconPaperclip, IconSend, IconX } from "@/components/icons";
-import { EmojiButton, GifButton, GifPreview, insertAtCaret, withGif, type Gif } from "@/components/client/expression-picker";
+import { EmojiButton, GifButton, GifPreview, type Gif } from "@/components/client/expression-picker";
+import { FormatToggle, ImportantToggle, messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
 
 export type Member = { id: string; name: string; color: string };
-
-/** Zone de texte avec suggestions @mention (membres de l'équipe). */
-export function MentionTextarea({
-  value,
-  onChange,
-  onSubmit,
-  members,
-  placeholder,
-  rows,
-  autoFocus,
-  id,
-  textareaRef,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  onSubmit: () => void;
-  members: Member[];
-  placeholder: string;
-  rows: number;
-  autoFocus?: boolean;
-  id: string;
-  textareaRef?: React.RefObject<HTMLTextAreaElement | null>;
-}) {
-  const innerRef = useRef<HTMLTextAreaElement>(null);
-  const ref = textareaRef ?? innerRef;
-  const pendingCaret = useRef<number | null>(null);
-  const [query, setQuery] = useState<string | null>(null);
-
-  // Replace le curseur juste après la mention insérée, dans le même rendu que la nouvelle valeur.
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (el && pendingCaret.current !== null) {
-      el.focus();
-      el.setSelectionRange(pendingCaret.current, pendingCaret.current);
-      pendingCaret.current = null;
-    }
-  }, [value]);
-  const [active, setActive] = useState(0);
-
-  const matches = useMemo(() => {
-    if (query === null) return [];
-    const q = query.toLowerCase();
-    return members.filter((m) => m.name.toLowerCase().split(" ").some((part) => part.startsWith(q)) || m.name.toLowerCase().startsWith(q)).slice(0, 6);
-  }, [query, members]);
-
-  function detect(text: string, caret: number) {
-    const before = text.slice(0, caret);
-    const m = before.match(/(?:^|\s)@([\p{L}-]{0,20})$/u);
-    setQuery(m ? m[1] : null);
-    setActive(0);
-  }
-
-  function pick(member: Member) {
-    const el = ref.current;
-    if (!el) return;
-    const caret = el.selectionStart;
-    const before = value.slice(0, caret).replace(/@([\p{L}-]{0,20})$/u, `@${member.name} `);
-    const next = before + value.slice(caret);
-    pendingCaret.current = before.length;
-    onChange(next);
-    setQuery(null);
-  }
-
-  return (
-    <div className="relative">
-      <textarea
-        ref={ref}
-        id={id}
-        value={value}
-        autoFocus={autoFocus}
-        rows={rows}
-        placeholder={placeholder}
-        onChange={(e) => {
-          onChange(e.target.value);
-          detect(e.target.value, e.target.selectionStart);
-        }}
-        onKeyDown={(e) => {
-          if (matches.length > 0) {
-            if (e.key === "ArrowDown") { e.preventDefault(); setActive((active + 1) % matches.length); return; }
-            if (e.key === "ArrowUp") { e.preventDefault(); setActive((active - 1 + matches.length) % matches.length); return; }
-            if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pick(matches[active]); return; }
-            if (e.key === "Escape") { setQuery(null); return; }
-          }
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            onSubmit();
-          }
-        }}
-        className="block w-full resize-none bg-transparent px-3 py-2.5 text-[14px] leading-relaxed outline-none placeholder:text-muted/80"
-      />
-      {matches.length > 0 && (
-        <ul role="listbox" className="absolute bottom-full left-2 z-30 mb-1 w-64 overflow-hidden rounded-md border border-line bg-white py-1 shadow-lg">
-          {matches.map((m, i) => (
-            <li key={m.id} role="option" aria-selected={i === active}>
-              <button
-                type="button"
-                onMouseDown={(e) => { e.preventDefault(); pick(m); }}
-                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm ${i === active ? "bg-navy-50" : "hover:bg-paper"}`}
-              >
-                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-semibold text-white" style={{ background: m.color }}>{initials(m.name)}</span>
-                {m.name}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 export function Composer({
   channelId,
   parentId,
-  members = [],
+  mentions = [],
   placeholder = "Démarrer une publication. Tapez @ pour mentionner quelqu’un.",
   withSubject = false,
   autoFocus = false,
@@ -129,7 +21,7 @@ export function Composer({
 }: {
   channelId: string;
   parentId?: string;
-  members?: Member[];
+  mentions?: MentionItem[];
   placeholder?: string;
   withSubject?: boolean;
   autoFocus?: boolean;
@@ -137,28 +29,31 @@ export function Composer({
 }) {
   const router = useRouter();
   const [subject, setSubject] = useState("");
-  const [body, setBody] = useState("");
+  const [empty, setEmpty] = useState(true);
+  const [format, setFormat] = useState(false);
+  const [important, setImportant] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const fileInput = useRef<HTMLInputElement>(null);
-  const textarea = useRef<HTMLTextAreaElement>(null);
+  const editor = useRef<RichEditorHandle>(null);
   const [gif, setGif] = useState<Gif | null>(null);
 
-  const canSend = (body.trim().length > 0 || files.length > 0 || subject.trim().length > 0 || !!gif) && !pending;
+  const canSend = (!empty || files.length > 0 || subject.trim().length > 0 || !!gif) && !pending;
 
   function send() {
     if (!canSend) return;
     setError(null);
-    const text = withGif(body, gif);
+    const html = messageHtml(editor.current?.getHTML() ?? "", gif ? [gif.url] : []);
     startTransition(async () => {
       try {
         if (files.length > 0) {
           const fd = new FormData();
           fd.set("channelId", channelId);
           fd.set("asMessage", "1");
-          fd.set("body", text);
+          fd.set("html", html);
           fd.set("subject", subject);
+          if (important) fd.set("important", "1");
           if (parentId) fd.set("parentId", parentId);
           files.forEach((f) => fd.append("files", f));
           const res = await fetch("/api/upload", { method: "POST", body: fd });
@@ -166,13 +61,16 @@ export function Composer({
           router.refresh();
         } else {
           const fd = new FormData();
-          fd.set("body", text);
+          fd.set("html", html);
           fd.set("subject", subject);
+          if (important) fd.set("important", "1");
           if (parentId) fd.set("parentId", parentId);
           const res = await postMessage(channelId, undefined, fd);
           if (res?.error) throw new Error(res.error);
         }
-        setBody("");
+        editor.current?.clear();
+        setEmpty(true);
+        setImportant(false);
         setSubject("");
         setFiles([]);
         setGif(null);
@@ -185,7 +83,8 @@ export function Composer({
 
   const id = `composer-${parentId ?? channelId}`;
   return (
-    <div className="rounded-md border border-line bg-white focus-within:border-b-2 focus-within:border-b-navy">
+    <div className={`rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${important ? "border-red-300" : "border-line"}`}>
+      {important && <p className="border-b border-red-100 bg-red-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
       {withSubject && (
         <>
           <label className="sr-only" htmlFor={`${id}-subject`}>Objet</label>
@@ -199,8 +98,7 @@ export function Composer({
           />
         </>
       )}
-      <label className="sr-only" htmlFor={id}>{placeholder}</label>
-      <MentionTextarea id={id} textareaRef={textarea} value={body} onChange={setBody} onSubmit={send} members={members} placeholder={placeholder} rows={withSubject ? 3 : 1} autoFocus={autoFocus} />
+      <RichEditor id={id} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={setEmpty} autoFocus={autoFocus} toolbar={format} minHeight={withSubject ? 72 : 40} />
       {gif && <GifPreview gif={gif} onRemove={() => setGif(null)} />}
       {files.length > 0 && (
         <ul className="flex flex-wrap gap-2 px-3 pb-2">
@@ -230,8 +128,10 @@ export function Composer({
           <button type="button" onClick={() => fileInput.current?.click()} className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text" aria-label="Joindre des fichiers" title="Joindre des fichiers">
             <IconPaperclip width={18} height={18} />
           </button>
-          <EmojiButton onPick={(e) => insertAtCaret(textarea.current, body, e, setBody)} />
+          <EmojiButton onPick={(e) => editor.current?.insertText(e)} />
           <GifButton onPick={setGif} />
+          <FormatToggle on={format} onToggle={() => setFormat(!format)} />
+          {!parentId && <ImportantToggle on={important} onToggle={() => setImportant(!important)} />}
           {error ? <span className="truncate text-xs text-red-700">{error}</span> : <span className="hidden truncate text-xs text-muted lg:inline">Entrée pour envoyer · Maj+Entrée pour aller à la ligne</span>}
         </div>
         <button type="button" onClick={send} disabled={!canSend} className="rounded p-1.5 text-navy hover:bg-navy-50 disabled:text-muted/50 disabled:hover:bg-transparent" aria-label="Envoyer" title="Envoyer">
@@ -243,7 +143,7 @@ export function Composer({
 }
 
 /** Carte "Publier dans le canal" en haut de l'onglet Publications. */
-export function NewPostCard({ channelId, channelName, members, me }: { channelId: string; channelName: string; members: Member[]; me: { name: string; color: string } }) {
+export function NewPostCard({ channelId, channelName, mentions, me }: { channelId: string; channelName: string; mentions: MentionItem[]; me: { name: string; color: string } }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="rounded-lg bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.1)]">
@@ -258,14 +158,14 @@ export function NewPostCard({ channelId, channelName, members, me }: { channelId
             <p className="text-sm font-semibold">Nouvelle publication</p>
             <button type="button" onClick={() => setOpen(false)} className="rounded p-1 text-muted hover:bg-black/5" aria-label="Fermer"><IconX width={16} height={16} /></button>
           </div>
-          <Composer channelId={channelId} members={members} withSubject autoFocus placeholder="Rédigez votre message. Tapez @ pour mentionner quelqu’un." onDone={() => setOpen(false)} />
+          <Composer channelId={channelId} mentions={mentions} withSubject autoFocus placeholder="Rédigez votre message. Tapez @ pour mentionner quelqu’un." onDone={() => setOpen(false)} />
         </div>
       )}
     </div>
   );
 }
 
-export function ReplyBox({ channelId, parentId, members }: { channelId: string; parentId: string; members: Member[] }) {
+export function ReplyBox({ channelId, parentId, mentions }: { channelId: string; parentId: string; mentions: MentionItem[] }) {
   const [open, setOpen] = useState(false);
   if (!open)
     return (
@@ -276,7 +176,7 @@ export function ReplyBox({ channelId, parentId, members }: { channelId: string; 
     );
   return (
     <div className="px-3 py-2.5">
-      <Composer channelId={channelId} parentId={parentId} members={members} placeholder="Répondre dans le thread" autoFocus />
+      <Composer channelId={channelId} parentId={parentId} mentions={mentions} placeholder="Répondre dans le thread" autoFocus />
     </div>
   );
 }

@@ -8,31 +8,36 @@ import { IconSearch } from "@/components/icons";
 import { MobileNav, RailNav } from "@/components/client/nav";
 import { Presence } from "@/components/client/misc";
 import { unreadByConversation } from "@/lib/chat";
+import { loadActivity } from "@/lib/activity";
+import { currentStatus, STATUS_DURATIONS, WORK_LOCATIONS } from "@/lib/status";
+import { StatusForm } from "@/components/client/status-form";
 import { db } from "@/lib/db";
 import { AppIcon } from "@/components/app-icons";
 
 async function navData() {
   const user = await requireUser();
-  const [unread, links] = await Promise.all([
+  const [unread, activity, links] = await Promise.all([
     unreadByConversation(user.id).then((m) => m.size),
+    loadActivity(user).then((items) => items.filter((i) => !i.read).length),
     db.appLink.findMany({ where: { enabled: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { id: true, label: true, url: true, icon: true, iconUrl: true } }),
   ]);
-  return { unread, isAdmin: user.role === "ADMIN", links };
+  return { unread, activity, isAdmin: user.role === "ADMIN", links };
 }
 
 async function Rail() {
-  const { unread, isAdmin, links } = await navData();
-  return <RailNav unread={unread} isAdmin={isAdmin} links={links} />;
+  const { unread, activity, isAdmin, links } = await navData();
+  return <RailNav unread={unread} activity={activity} isAdmin={isAdmin} links={links} />;
 }
 
 async function Mobile() {
-  const { unread } = await navData();
-  return <MobileNav unread={unread} />;
+  const { unread, activity } = await navData();
+  return <MobileNav unread={unread} activity={activity} />;
 }
 
 async function UserMenu() {
   const user = await requireUser();
   const links = await db.appLink.findMany({ where: { enabled: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] });
+  const status = currentStatus(user);
   return (
     <details className="relative">
       <summary className="flex cursor-pointer list-none items-center rounded-full outline-none ring-white/60 focus-visible:ring-2 [&::-webkit-details-marker]:hidden" aria-label="Mon compte">
@@ -53,7 +58,15 @@ async function UserMenu() {
             {user.title && <p className="truncate text-xs text-muted">{user.title}</p>}
           </div>
         </div>
+        <StatusForm
+          message={status.message ?? ""}
+          location={status.location ?? ""}
+          locations={Object.entries(WORK_LOCATIONS)}
+          durations={STATUS_DURATIONS.map(([v, l]) => [v, l])}
+          expiresAt={status.message && user.statusExpiresAt ? user.statusExpiresAt.toISOString() : null}
+        />
         <div className="mt-3 space-y-0.5 border-t border-line pt-2 text-sm">
+          <Link href="/enregistres" className="block rounded px-2 py-1.5 hover:bg-paper">Éléments enregistrés</Link>
           <Link href="/compte" className="block rounded px-2 py-1.5 hover:bg-paper">Mon compte et mot de passe</Link>
           {user.role === "ADMIN" && <Link href="/admin" className="block rounded px-2 py-1.5 hover:bg-paper">Administration</Link>}
         </div>

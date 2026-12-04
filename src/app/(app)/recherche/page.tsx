@@ -37,6 +37,8 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
         db.message.findMany({
           where: {
             channel: { teamId: { in: teamIds } },
+            deletedAt: null,
+            NOT: { parent: { is: { deletedAt: { not: null } } } }, // réponses d'une publication supprimée
             OR: [{ body: { contains: q, mode: "insensitive" } }, { subject: { contains: q, mode: "insensitive" } }],
           },
           include: { author: true, channel: { include: { team: true } } },
@@ -50,7 +52,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
           take: 30,
         }),
         db.chatMessage.findMany({
-          where: { conversation: { members: { some: { userId: user.id } } }, body: { contains: q, mode: "insensitive" } },
+          where: { conversation: { members: { some: { userId: user.id } } }, deletedAt: null, body: { contains: q, mode: "insensitive" } },
           include: { author: true, conversation: { include: { members: { include: { user: { select: { id: true, name: true, avatarColor: true } } } } } } },
           orderBy: { createdAt: "desc" },
           take: 30,

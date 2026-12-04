@@ -11,9 +11,14 @@ import { requireMember, requireUser } from "@/lib/session";
 import { requireConversationMember } from "@/lib/chat";
 import { notifyChannelMessage, notifyChatMessage, notifyTeamAdded } from "@/lib/notify";
 import { getStorage } from "@/lib/storage";
+import { prepareContent } from "@/lib/rich";
+import { purgeDeleted, undoDeadline } from "@/lib/deletion";
+import { parisDay, statusExpiry, WORK_LOCATIONS } from "@/lib/status";
 import { REACTIONS, slugify, TEAM_COLORS } from "@/lib/utils";
 
 export type FormState = { error?: string; ok?: string } | undefined;
+
+const MAX_PINS = 10;
 
 const AVATAR_COLORS = ["#0E5E5A", "#C2522D", "#4B4FB8", "#9A6B12", "#7A3E8C", "#2F7D3B", "#B03A5B"];
 
@@ -291,47 +296,77 @@ export async function postMessage(channelId: string, _: FormState, formData: For
   const user = await requireUser();
   const channel = await db.channel.findUniqueOrThrow({ where: { id: channelId } });
   await requireMember(channel.teamId, user.id);
-  const body = String(formData.get("body") ?? "").trim();
+  const content = prepareContent({ html: formData.get("html")?.toString(), body: formData.get("body")?.toString() });
+  if ("error" in content) return content;
+  const { body, html } = content;
   const parentId = String(formData.get("parentId") ?? "") || null;
   const subject = parentId ? null : String(formData.get("subject") ?? "").trim().slice(0, 200) || null;
+  // « Important » : publications uniquement (comme dans Teams), pas les réponses.
+  const important = !parentId && formData.get("important") === "1";
   if (!body && !subject) return { error: "Écrivez d’abord un message." };
-  if (body.length > 4000) return { error: "4 000 caractères maximum." };
   if (parentId) {
     const parent = await db.message.findUnique({ where: { id: parentId } });
-    if (!parent || parent.channelId !== channelId || parent.parentId) return { error: "Cette conversation n’existe plus." };
+    if (!parent || parent.channelId !== channelId || parent.parentId || parent.deletedAt) return { error: "Cette conversation n’existe plus." };
   }
-  const created = await db.message.create({ data: { channelId, authorId: user.id, body, parentId, subject } });
+  const created = await db.message.create({ data: { channelId, authorId: user.id, body, html, parentId, subject, important } });
   notifyChannelMessage(created.id);
   refreshAll();
   return { ok: "sent" };
 }
 
-export async function editMessage(messageId: string, body: string, subject?: string) {
+/** Modifie un message ; `html` vient de l'éditeur riche et est nettoyé côté serveur. */
+export async function editMessage(messageId: string, html: string, subject?: string): Promise<FormState> {
   const user = await requireUser();
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId } });
-  if (msg.authorId !== user.id) throw new Error("Vous ne pouvez modifier que vos propres messages.");
-  const text = body.trim();
-  if (!text && !subject?.trim()) throw new Error("Le message ne peut pas être vide.");
+  if (msg.authorId !== user.id || msg.deletedAt) throw new Error("Vous ne pouvez modifier que vos propres messages.");
+  const content = prepareContent({ html });
+  if ("error" in content) return content;
+  if (!content.body && !subject?.trim() && !msg.subject) return { error: "Le message ne peut pas être vide." };
   await db.message.update({
     where: { id: messageId },
-    data: { body: text.slice(0, 4000), editedAt: new Date(), ...(subject !== undefined && !msg.parentId ? { subject: subject.trim().slice(0, 200) || null } : {}) },
+    data: { ...content, editedAt: new Date(), ...(subject !== undefined && !msg.parentId ? { subject: subject.trim().slice(0, 200) || null } : {}) },
   });
   refreshAll();
+  return { ok: "saved" };
 }
 
+/** Suppression annulable : le message disparaît pour tout le monde, son auteur de la suppression peut l'annuler pendant 10 minutes. */
 export async function deleteMessage(messageId: string) {
   const user = await requireUser();
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId }, include: { channel: true } });
   const m = await requireMember(msg.channel.teamId, user.id);
   if (msg.authorId !== user.id && m.role !== "OWNER") throw new Error("Vous ne pouvez pas supprimer ce message.");
-  await db.message.delete({ where: { id: messageId } });
+  if (!msg.deletedAt) await db.message.update({ where: { id: messageId }, data: { deletedAt: new Date(), deletedById: user.id, pinnedAt: null, pinnedById: null } });
+  await purgeDeleted();
+  refreshAll();
+}
+
+export async function undoDeleteMessage(messageId: string) {
+  const user = await requireUser();
+  const res = await db.message.updateMany({
+    where: { id: messageId, deletedById: user.id, deletedAt: { gt: undoDeadline() } },
+    data: { deletedAt: null, deletedById: null },
+  });
+  if (res.count === 0) throw new Error("Le délai d’annulation est dépassé.");
+  refreshAll();
+}
+
+/** Épingle une publication en haut du canal (membres de l'équipe). */
+export async function pinMessage(messageId: string, pin: boolean) {
+  const user = await requireUser();
+  const msg = await db.message.findUniqueOrThrow({ where: { id: messageId }, include: { channel: true } });
+  await requireMember(msg.channel.teamId, user.id);
+  if (msg.parentId || msg.deletedAt) throw new Error("Seules les publications peuvent être épinglées.");
+  if (pin && !msg.pinnedAt && (await db.message.count({ where: { channelId: msg.channelId, pinnedAt: { not: null }, deletedAt: null } })) >= MAX_PINS)
+    throw new Error(`${MAX_PINS} éléments épinglés au maximum. Désépinglez-en un d’abord.`);
+  await db.message.update({ where: { id: messageId }, data: pin ? { pinnedAt: new Date(), pinnedById: user.id } : { pinnedAt: null, pinnedById: null } });
   refreshAll();
 }
 
 export async function toggleReaction(messageId: string, emoji: string) {
   const user = await requireUser();
   if (!(REACTIONS as readonly string[]).includes(emoji)) throw new Error("Réaction inconnue.");
-  const msg = await db.message.findUniqueOrThrow({ where: { id: messageId }, include: { channel: true } });
+  const msg = await db.message.findUniqueOrThrow({ where: { id: messageId, deletedAt: null }, include: { channel: true } });
   await requireMember(msg.channel.teamId, user.id);
   const key = { messageId_userId_emoji: { messageId, userId: user.id, emoji } };
   const existing = await db.reaction.findUnique({ where: key });
@@ -362,7 +397,10 @@ function directKey(a: string, b: string) {
 export async function startConversation(_: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const ids = [...new Set(formData.getAll("userIds").map(String).filter((id) => id && id !== user.id))].slice(0, 20);
-  const body = String(formData.get("body") ?? "").trim().slice(0, 4000);
+  const content = prepareContent({ html: formData.get("html")?.toString(), body: formData.get("body")?.toString() });
+  if ("error" in content) return content;
+  const { body, html } = content;
+  const important = formData.get("important") === "1";
   const title = String(formData.get("title") ?? "").trim().slice(0, 80) || null;
   if (ids.length === 0) return { error: "Ajoutez au moins une personne." };
   const found = await db.user.count({ where: { id: { in: ids } } });
@@ -386,55 +424,80 @@ export async function startConversation(_: FormState, formData: FormData): Promi
   if (body) {
     const now = new Date();
     await db.$transaction([
-      db.chatMessage.create({ data: { conversationId, authorId: user.id, body, createdAt: now } }),
+      db.chatMessage.create({ data: { conversationId, authorId: user.id, body, html, important, createdAt: now } }),
       db.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: now } }),
-      db.conversationMember.update({ where: { conversationId_userId: { conversationId, userId: user.id } }, data: { lastReadAt: now } }),
+      db.conversationMember.update({ where: { conversationId_userId: { conversationId, userId: user.id } }, data: { lastReadAt: now, seenAt: now, markedUnread: false } }),
     ]);
-    notifyChatMessage(conversationId, user.id, body);
+    notifyChatMessage(conversationId, user.id, body, important);
   }
   refreshAll();
   redirect(`/conversations/${conversationId}`);
 }
 
-export async function sendChatMessage(conversationId: string, body: string): Promise<FormState> {
+export async function sendChatMessage(conversationId: string, html: string, important = false): Promise<FormState> {
   const user = await requireUser();
   await requireConversationMember(conversationId, user.id);
-  const text = body.trim();
-  if (!text) return { error: "Écrivez d’abord un message." };
-  if (text.length > 4000) return { error: "4 000 caractères maximum." };
+  const content = prepareContent({ html });
+  if ("error" in content) return content;
+  if (!content.body) return { error: "Écrivez d’abord un message." };
   const now = new Date();
   await db.$transaction([
-    db.chatMessage.create({ data: { conversationId, authorId: user.id, body: text, createdAt: now } }),
+    db.chatMessage.create({ data: { conversationId, authorId: user.id, ...content, important: !!important, createdAt: now } }),
     db.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: now } }),
-    db.conversationMember.update({ where: { conversationId_userId: { conversationId, userId: user.id } }, data: { lastReadAt: now } }),
+    db.conversationMember.update({ where: { conversationId_userId: { conversationId, userId: user.id } }, data: { lastReadAt: now, seenAt: now, markedUnread: false } }),
   ]);
-  notifyChatMessage(conversationId, user.id, text);
+  notifyChatMessage(conversationId, user.id, content.body, !!important);
   refreshAll();
   return { ok: "sent" };
 }
 
-export async function editChatMessage(messageId: string, body: string) {
+export async function editChatMessage(messageId: string, html: string): Promise<FormState> {
   const user = await requireUser();
   const msg = await db.chatMessage.findUniqueOrThrow({ where: { id: messageId } });
-  if (msg.authorId !== user.id) throw new Error("Vous ne pouvez modifier que vos propres messages.");
-  const text = body.trim();
-  if (!text) throw new Error("Le message ne peut pas être vide.");
-  await db.chatMessage.update({ where: { id: messageId }, data: { body: text.slice(0, 4000), editedAt: new Date() } });
+  if (msg.authorId !== user.id || msg.deletedAt) throw new Error("Vous ne pouvez modifier que vos propres messages.");
+  const content = prepareContent({ html });
+  if ("error" in content) return content;
+  if (!content.body) return { error: "Le message ne peut pas être vide." };
+  await db.chatMessage.update({ where: { id: messageId }, data: { ...content, editedAt: new Date() } });
   refreshAll();
+  return { ok: "saved" };
 }
 
 export async function deleteChatMessage(messageId: string) {
   const user = await requireUser();
   const msg = await db.chatMessage.findUniqueOrThrow({ where: { id: messageId } });
   if (msg.authorId !== user.id) throw new Error("Vous ne pouvez supprimer que vos propres messages.");
-  await db.chatMessage.delete({ where: { id: messageId } });
+  if (!msg.deletedAt) await db.chatMessage.update({ where: { id: messageId }, data: { deletedAt: new Date(), deletedById: user.id, pinnedAt: null, pinnedById: null } });
+  await purgeDeleted();
+  refreshAll();
+}
+
+export async function undoDeleteChatMessage(messageId: string) {
+  const user = await requireUser();
+  const res = await db.chatMessage.updateMany({
+    where: { id: messageId, deletedById: user.id, deletedAt: { gt: undoDeadline() } },
+    data: { deletedAt: null, deletedById: null },
+  });
+  if (res.count === 0) throw new Error("Le délai d’annulation est dépassé.");
+  refreshAll();
+}
+
+/** Épingle un message en haut de la conversation (tous les participants). */
+export async function pinChatMessage(messageId: string, pin: boolean) {
+  const user = await requireUser();
+  const msg = await db.chatMessage.findUniqueOrThrow({ where: { id: messageId } });
+  await requireConversationMember(msg.conversationId, user.id);
+  if (msg.deletedAt) throw new Error("Ce message a été supprimé.");
+  if (pin && !msg.pinnedAt && (await db.chatMessage.count({ where: { conversationId: msg.conversationId, pinnedAt: { not: null }, deletedAt: null } })) >= MAX_PINS)
+    throw new Error(`${MAX_PINS} éléments épinglés au maximum. Désépinglez-en un d’abord.`);
+  await db.chatMessage.update({ where: { id: messageId }, data: pin ? { pinnedAt: new Date(), pinnedById: user.id } : { pinnedAt: null, pinnedById: null } });
   refreshAll();
 }
 
 export async function toggleChatReaction(messageId: string, emoji: string) {
   const user = await requireUser();
   if (!(REACTIONS as readonly string[]).includes(emoji)) throw new Error("Réaction inconnue.");
-  const msg = await db.chatMessage.findUniqueOrThrow({ where: { id: messageId } });
+  const msg = await db.chatMessage.findUniqueOrThrow({ where: { id: messageId, deletedAt: null } });
   await requireConversationMember(msg.conversationId, user.id);
   const key = { messageId_userId_emoji: { messageId, userId: user.id, emoji } };
   const existing = await db.chatReaction.findUnique({ where: key });
@@ -443,15 +506,113 @@ export async function toggleChatReaction(messageId: string, emoji: string) {
   refreshAll();
 }
 
-/** Marque la conversation comme lue jusqu'au dernier message affiché. */
+/** Marque la conversation comme lue jusqu'au dernier message affiché (et alimente les confirmations de lecture). */
 export async function markConversationRead(conversationId: string) {
   const user = await requireUser();
   const m = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId, userId: user.id } } });
   if (!m) return;
-  const last = await db.chatMessage.findFirst({ where: { conversationId }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
-  if (!last || last.createdAt <= m.lastReadAt) return;
-  await db.conversationMember.update({ where: { id: m.id }, data: { lastReadAt: last.createdAt } });
+  const last = await db.chatMessage.findFirst({ where: { conversationId, deletedAt: null }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+  const upTo = last && last.createdAt > m.lastReadAt ? last.createdAt : null;
+  if (!upTo && !m.markedUnread && (!last || last.createdAt <= m.seenAt)) return;
+  await db.conversationMember.update({
+    where: { id: m.id },
+    data: {
+      markedUnread: false,
+      ...(upTo ? { lastReadAt: upTo } : {}),
+      ...(last && last.createdAt > m.seenAt ? { seenAt: last.createdAt } : {}),
+    },
+  });
   refreshAll();
+}
+
+/**
+ * « Marquer comme non lu » : à partir d'un message précis, ou pour toute la conversation
+ * (dernier message reçu, ou simple marque si on n'a rien reçu). Les confirmations de lecture ne reculent pas.
+ */
+export async function markConversationUnread(conversationId: string, messageId?: string) {
+  const user = await requireUser();
+  const m = await requireConversationMember(conversationId, user.id);
+  const from = messageId
+    ? await db.chatMessage.findFirst({ where: { id: messageId, conversationId, deletedAt: null } })
+    : await db.chatMessage.findFirst({ where: { conversationId, deletedAt: null, authorId: { not: user.id } }, orderBy: { createdAt: "desc" } });
+  await db.conversationMember.update({
+    where: { id: m.id },
+    data: from && from.authorId !== user.id ? { lastReadAt: new Date(from.createdAt.getTime() - 1), markedUnread: false } : { markedUnread: true },
+  });
+  refreshAll();
+}
+
+export async function markAllConversationsRead() {
+  const user = await requireUser();
+  const now = new Date();
+  await db.conversationMember.updateMany({ where: { userId: user.id }, data: { lastReadAt: now, markedUnread: false } });
+  refreshAll();
+}
+
+/* ---------- Enregistrés ---------- */
+
+export async function toggleSaved(kind: "message" | "chat", id: string) {
+  const user = await requireUser();
+  if (kind === "message") {
+    const msg = await db.message.findUniqueOrThrow({ where: { id, deletedAt: null }, include: { channel: { include: { team: true } } } });
+    const member = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: msg.channel.teamId } } });
+    if (!member && msg.channel.team.visibility === "PRIVATE") throw new Error("Message introuvable.");
+    const existing = await db.savedItem.findUnique({ where: { userId_messageId: { userId: user.id, messageId: id } } });
+    if (existing) await db.savedItem.delete({ where: { id: existing.id } });
+    else await db.savedItem.create({ data: { userId: user.id, messageId: id } });
+  } else {
+    const msg = await db.chatMessage.findUniqueOrThrow({ where: { id, deletedAt: null } });
+    await requireConversationMember(msg.conversationId, user.id);
+    const existing = await db.savedItem.findUnique({ where: { userId_chatMessageId: { userId: user.id, chatMessageId: id } } });
+    if (existing) await db.savedItem.delete({ where: { id: existing.id } });
+    else await db.savedItem.create({ data: { userId: user.id, chatMessageId: id } });
+  }
+  refreshAll();
+}
+
+/* ---------- Activité : lu / non lu ---------- */
+
+const ACTIVITY_KEY_RE = /^[mrx]-[a-z0-9]{6,40}$/;
+
+export async function setActivityRead(keys: string[], read: boolean) {
+  const user = await requireUser();
+  const valid = [...new Set(keys)].filter((k) => ACTIVITY_KEY_RE.test(k)).slice(0, 200);
+  if (valid.length === 0) return;
+  await db.$transaction(
+    valid.map((key) =>
+      db.activityState.upsert({ where: { userId_key: { userId: user.id, key } }, create: { userId: user.id, key, read }, update: { read } }),
+    ),
+  );
+  refreshAll();
+}
+
+export async function markAllActivityRead() {
+  const user = await requireUser();
+  await db.$transaction([
+    db.user.update({ where: { id: user.id }, data: { activityReadAt: new Date() } }),
+    db.activityState.deleteMany({ where: { userId: user.id } }),
+  ]);
+  refreshAll();
+}
+
+/* ---------- Statut ---------- */
+
+export async function saveStatus(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const message = String(formData.get("statusMessage") ?? "").trim().slice(0, 120) || null;
+  const duration = String(formData.get("duration") ?? "never");
+  const location = String(formData.get("workLocation") ?? "");
+  await db.user.update({
+    where: { id: user.id },
+    data: {
+      statusMessage: message,
+      statusExpiresAt: message ? statusExpiry(duration) : null,
+      workLocation: location in WORK_LOCATIONS ? location : null,
+      workLocationDay: location in WORK_LOCATIONS ? parisDay() : null,
+    },
+  });
+  refreshAll();
+  return { ok: "Statut enregistré." };
 }
 
 export async function renameConversation(conversationId: string, _: FormState, formData: FormData): Promise<FormState> {

@@ -17,12 +17,17 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | Team | name, slug (unique), description, color, visibility PUBLIC/PRIVATE | createdBy → User |
 | Membership | userId, teamId, role OWNER/MEMBER | unique (userId, teamId) |
 | Channel | teamId, name, slug, description, isDefault | unique (teamId, slug) ; « Général » par défaut, non supprimable |
-| Message | channelId, authorId, subject?, body, parentId, editedAt | parentId = réponse ; un niveau de fil ; objet seulement sur la publication |
+| Message | channelId, authorId, subject?, body, html?, parentId, editedAt | parentId = réponse ; un niveau de fil ; objet seulement sur la publication ; html = mise en forme nettoyée, body = texte brut recalculé par le serveur |
+| Message / ChatMessage (lot 1) | important, pinnedAt, pinnedById, deletedAt, deletedById | suppression annulable 10 min puis purge ; épinglé = bandeau |
+| SavedItem | userId, messageId? / chatMessageId? | éléments enregistrés, visibles par leur propriétaire seulement |
+| ActivityState | userId, key, read | lu / non lu d'une notification quand il diffère de User.activityReadAt |
+| MentionGroup / MentionGroupMember | handle (unique), name / groupId, userId | groupes de mention gérés par l'admin |
+| User (statut) | statusMessage, statusExpiresAt, workLocation, workLocationDay, activityReadAt | lieu valable pour un jour (heure de Paris) |
 | Reaction | messageId, userId, emoji | unique (messageId, userId, emoji) ; 6 émojis autorisés |
 | AppLink | label, url, icon, iconUrl?, position, enabled | raccourcis externes, ouverts dans un nouvel onglet |
 | User.role / User.active | ADMIN/USER, actif | compte désactivé : connexion refusée, session coupée à la requête suivante |
 | Conversation | title?, isGroup, directKey (unique), lastMessageAt | directKey = ids triés : un seul 1:1 par paire |
-| ConversationMember | conversationId, userId, lastReadAt | lastReadAt sert aux compteurs de non-lus |
+| ConversationMember | conversationId, userId, lastReadAt, seenAt, markedUnread | lastReadAt : non-lus ; seenAt : confirmations de lecture (ne recule jamais) ; markedUnread : « marquer comme non lu » sans message reçu |
 | ChatMessage / ChatReaction | body, editedAt / emoji | séparés des messages de canal |
 | ChannelAlias | teamId, slug, channelId | ancienne adresse d'un canal fusionné, redirigée vers la cible |
 | Message.movedFrom | nom du canal d'origine | affiché « Déplacé depuis « … » » après une fusion |
@@ -77,14 +82,16 @@ Sur ordinateur, les pages d'équipe affichent le panneau « Équipes » (vues ra
 |---|---|---|
 | Postgres | oui | Postgres local (Supabase, Neon, RDS conviennent) |
 | Supabase Storage | optionnel | `LocalDiskStorage` écrit dans `./.data/uploads` |
+| KLIPY (GIF) | optionnel | bouton GIF masqué sans `KLIPY_API_KEY` |
+| Serveur SMTP | optionnel | e-mails écrits dans `.data/mails` |
 Aucun service payant n'est nécessaire.
 
 ## Hors périmètre pour l'instant
 - Temps réel (rafraîchissement toutes les 10 s au lieu de websockets)
 - Réunions, appels, calendrier ; pièces jointes dans les conversations
-- Présence et statut affichés aux autres (les notifications par e-mail sont faites)
+- Présence (Disponible, Occupé…) affichée aux autres : le message de statut et le lieu du jour sont faits
 - Réactions avec n'importe quel émoji (6 réactions fixes aujourd'hui ; le sélecteur d'émojis existe pour les messages)
-- Publications de type « Annonce », mise en forme riche, favoris / canaux épinglés
+- Publications de type « Annonce », favoris / canaux épinglés
 - Invitations par e-mail, mot de passe oublié en libre-service, SSO Microsoft 365, journal d'audit de l'administration
 - Versions de fichiers, dossiers, édition Office en ligne, antivirus
 - Canaux privés dans une équipe, mode sombre
@@ -92,19 +99,18 @@ Aucun service payant n'est nécessaire.
 ## Feuille de route issue de l'inventaire Teams (4 décembre 2026)
 Inventaire fait sur un compte d'une autre organisation, puis complété sur le compte Isocom : confirmations de lecture activées chez Isocom (« Lu par X sur Y »), « Enregistrer » et « Rappelez-le moi » présents, canaux Standard / Partagé / Privé, priorités Standard et Important seulement.
 
-**Lot 1 : effort faible, utilité forte**
-- Confirmations de lecture dans les conversations privées : « Vu » sous mon dernier message, « Lu par X sur Y » en groupe (calculé à partir de lastReadAt, déjà enregistré). Réglage personnel pour ne pas partager les siennes, comme dans Teams.
+**Lot 1 : fait le 4 décembre 2026** (avec la mise en forme riche et les mentions de groupe du lot 2). Choix retenus : confirmations de lecture actives pour tous, sans réglage personnel ; annulation de suppression pendant 10 minutes ; éditeur riche (HTML nettoyé côté serveur) plutôt que Markdown.
+- Confirmations de lecture dans les conversations privées : « Vu » sous mon dernier message, « Lu par X sur Y » en groupe.
 - Enregistrer un message (canal et conversation) et vue « Enregistrés ».
 - Épingler un message (canal et conversation) : bandeau en haut, liste des épinglés.
 - Marquer comme non lu, Tout marquer comme lu, filtre « Non lus » (conversations et Activité).
 - Priorité « Important » sur un message (libellé rouge, mention dans l'e-mail).
 - Message de statut avec expiration et lieu du jour (Bureau / À distance), affichés à côté du nom.
-- Annuler une suppression pendant quelques secondes.
+- Annuler une suppression.
 
 **Lot 2 : effort moyen, utilité forte**
-- Mise en forme légère en Markdown (gras, italique, barré, listes, liens, citation, code) avec barre d'outils et Ctrl+B / Ctrl+I. Pas de HTML stocké : aucun risque d'injection.
+- Fait : mise en forme riche (éditeur tiptap, HTML nettoyé par liste blanche côté serveur) ; mentions @canal, @équipe et groupes gérés par l'admin.
 - Notifications par canal : tout / mentions seulement / rien (e-mail et Activité).
-- Mentions de groupe : @canal, @équipe, et balises gérées par l'admin (@prod, @commerciaux).
 - « Rappelle-le moi » : un message revient dans l'Activité (et par e-mail) au moment choisi (plus tard aujourd'hui, demain, semaine prochaine, date précise). Utilise la relance planifiée existante.
 
 **Lot 3 : effort moyen, utilité moyenne**

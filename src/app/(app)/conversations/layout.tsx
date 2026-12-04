@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/session";
 import { conversationTitle, listConversations, otherMembers } from "@/lib/chat";
 import { Skeleton } from "@/components/ui";
 import { ConvAvatar } from "@/components/conv-avatar";
-import { ConversationShell, NewChatLink } from "@/components/client/chat";
+import { ConversationListTools, ConversationRowMenu, ConversationShell, NewChatLink } from "@/components/client/chat";
 import { ChannelLink } from "@/components/client/nav";
 import { LocalTime } from "@/components/client/misc";
 import { plainText } from "@/lib/emojis";
@@ -19,14 +19,15 @@ async function ConversationList() {
       </p>
     );
   return (
+    <ConversationListTools hasUnread={convs.some((c) => c.unread > 0)}>
     <ul className="space-y-px px-2 pb-4">
       {convs.map((c) => {
         const others = otherMembers(c, user.id);
         const preview = c.last ? `${c.last.author.id === user.id ? "Vous : " : c.isGroup ? `${c.last.author.name.split(" ")[0]} : ` : ""}${plainText(c.last.body)}` : "Aucun message";
         const unread = c.unread > 0;
         return (
-          <li key={c.id}>
-            <ChannelLink href={`/conversations/${c.id}`} className="!items-start !gap-3 !py-2">
+          <li key={c.id} data-unread={unread || undefined} className="group/row relative">
+            <ChannelLink href={`/conversations/${c.id}`} className="!items-start !gap-3 !py-2 pr-8">
               <ConvAvatar isGroup={c.isGroup} others={others} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline gap-2">
@@ -39,10 +40,14 @@ async function ConversationList() {
                 </span>
               </span>
             </ChannelLink>
+            <div className="absolute right-1 top-1.5 opacity-100 sm:opacity-0 sm:group-hover/row:opacity-100 sm:focus-within:opacity-100 [&:has([aria-expanded=true])]:opacity-100">
+              <ConversationRowMenu conversationId={c.id} unread={unread} />
+            </div>
           </li>
         );
       })}
     </ul>
+    </ConversationListTools>
   );
 }
 

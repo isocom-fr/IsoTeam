@@ -47,6 +47,30 @@ export function findMentions<T extends { name: string }>(body: string, members: 
   return members.filter((m) => found.has(m));
 }
 
+/** Mentions collectives reconnues dans tous les canaux. */
+export const TEAM_HANDLES = ["canal", "équipe", "equipe"];
+
+/**
+ * Mentions de groupe présentes dans le texte : « @canal », « @équipe » ou « @<identifiant> » d'un groupe défini par l'administrateur.
+ * Insensible à la casse ; « @prodution » ne déclenche pas « @prod ».
+ */
+export function findGroupMentions(body: string, handles: string[]) {
+  const lower = body.toLowerCase();
+  const found = new Set<string>();
+  for (const h of handles) {
+    const token = "@" + h.toLowerCase();
+    for (let i = lower.indexOf(token); i >= 0; i = lower.indexOf(token, i + 1)) {
+      if (/[\p{L}\p{N}_-]/u.test(lower[i + token.length] ?? "")) continue;
+      if (i > 0 && /[\p{L}\p{N}]/u.test(lower[i - 1])) continue; // adresse e-mail, pas une mention
+      found.add(h);
+      break;
+    }
+  }
+  return found;
+}
+
+const tag = (important: boolean) => (important ? "[Important] " : "");
+
 /** Nouvelle publication ou réponse dans un canal : mentions et réponses à « mes » conversations. */
 export function notifyChannelMessage(messageId: string) {
   schedule(async () => {
@@ -58,7 +82,7 @@ export function notifyChannelMessage(messageId: string) {
         parent: { include: { replies: { select: { authorId: true } } } },
       },
     });
-    if (!msg) return [];
+    if (!msg || msg.deletedAt) return [];
     const { channel, author } = msg;
     const team = channel.team;
     const members = team.memberships.map((m) => m.user).filter((u) => u.active && u.id !== author.id);
@@ -68,11 +92,19 @@ export function notifyChannelMessage(messageId: string) {
     const out: QueuedMail[] = [];
     const done = new Set<string>();
 
-    for (const u of findMentions(msg.body, members)) {
+    // Mentions nominatives, puis @canal / @équipe (tous les membres) et groupes de l'administrateur.
+    const mentioned = new Map(findMentions(msg.body, members).map((u) => [u.id, u]));
+    const groups = await db.mentionGroup.findMany({ select: { handle: true, members: { select: { userId: true } } } });
+    const hits = findGroupMentions(msg.body, [...TEAM_HANDLES, ...groups.map((g) => g.handle)]);
+    const everyone = TEAM_HANDLES.some((h) => hits.has(h));
+    const groupIds = new Set(groups.filter((g) => hits.has(g.handle)).flatMap((g) => g.members.map((x) => x.userId)));
+    for (const u of members) if (everyone || groupIds.has(u.id)) mentioned.set(u.id, u);
+
+    for (const u of mentioned.values()) {
       done.add(u.id);
       if (!u.emailOnMention) continue;
       out.push(
-        mail(u, "mention", `${author.name} vous a mentionné dans ${channel.name}`, {
+        mail(u, "mention", `${tag(msg.important)}${author.name} vous a mentionné dans ${channel.name}`, {
           title: `${author.name} vous a mentionné`,
           intro: `Dans ${where}${msg.subject ? `, « ${msg.subject} »` : ""} :`,
           quote: plainText(msg.body),
@@ -88,7 +120,7 @@ export function notifyChannelMessage(messageId: string) {
         if (done.has(u.id) || !involved.has(u.id) || !u.emailOnReply) continue;
         const own = u.id === msg.parent.authorId;
         out.push(
-          mail(u, "reply", `${author.name} a répondu ${own ? "à votre publication" : "à une conversation suivie"}`, {
+          mail(u, "reply", `${tag(msg.important)}${author.name} a répondu ${own ? "à votre publication" : "à une conversation suivie"}`, {
             title: `Nouvelle réponse de ${author.name}`,
             intro: `${own ? "À votre publication" : "Dans une conversation à laquelle vous avez participé"}${msg.parent.subject ? ` « ${msg.parent.subject} »` : ""}, ${where} :`,
             quote: plainText(msg.body),
@@ -103,7 +135,7 @@ export function notifyChannelMessage(messageId: string) {
 }
 
 /** Message privé (conversation) : un e-mail au plus toutes les 30 minutes par conversation. */
-export function notifyChatMessage(conversationId: string, authorId: string, body: string) {
+export function notifyChatMessage(conversationId: string, authorId: string, body: string, important = false) {
   schedule(async () => {
     const conv = await db.conversation.findUnique({
       where: { id: conversationId },
@@ -123,10 +155,10 @@ export function notifyChatMessage(conversationId: string, authorId: string, body
     );
     const out: QueuedMail[] = [];
     for (const { user: u } of conv.members) {
-      if (u.id === authorId || !u.active || !u.emailOnChat || recentlyMailed.has(u.id)) continue;
+      if (u.id === authorId || !u.active || !u.emailOnChat || (!important && recentlyMailed.has(u.id))) continue; // un message Important passe outre la limite de 30 min
       const label = conv.isGroup ? (conv.title ?? "une conversation de groupe") : null;
       out.push(
-        mail(u, "chat", label ? `Nouveau message dans ${label}` : `Nouveau message de ${author.name}`, {
+        mail(u, "chat", tag(important) + (label ? `Nouveau message dans ${label}` : `Nouveau message de ${author.name}`), {
           title: label ? `${author.name} a écrit dans ${label}` : `${author.name} vous a écrit`,
           intro: "Message reçu dans IsoTeams :",
           quote: plainText(body),

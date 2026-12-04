@@ -44,6 +44,14 @@ model User {
   quietEnd            Int                  @default(420)
   quietWeekend        Boolean              @default(true)
   lastSeenAt          DateTime?
+  /// Message de statut, effacé automatiquement à statusExpiresAt (si renseigné)
+  statusMessage       String?
+  statusExpiresAt     DateTime?
+  /// Lieu de travail du jour : "bureau" ou "distance", valable pour workLocationDay (AAAA-MM-JJ, heure de Paris)
+  workLocation        String?
+  workLocationDay     String?
+  /// « Tout marquer comme lu » dans Activité : tout ce qui est antérieur est lu
+  activityReadAt      DateTime             @default(now())
   createdAt           DateTime             @default(now())
   memberships         Membership[]
   messages            Message[]
@@ -53,6 +61,8 @@ model User {
   chats               ConversationMember[]
   chatMessages        ChatMessage[]
   chatReactions       ChatReaction[]
+  saved               SavedItem[]
+  mentionGroups       MentionGroupMember[]
 }
 
 model Team {
@@ -110,12 +120,21 @@ model Message {
   editedAt  DateTime?
   /// Nom du canal d'origine quand la publication a été déplacée par une fusion de canaux
   movedFrom String?
+  /// Mise en forme riche (HTML nettoyé côté serveur) ; body garde le texte brut pour la recherche et les e-mails
+  html        String?
+  important   Boolean    @default(false)
+  pinnedAt    DateTime?
+  pinnedById  String?
+  /// Suppression annulable : le message est masqué, puis effacé définitivement après le délai d'annulation
+  deletedAt   DateTime?
+  deletedById String?
   channel   Channel    @relation(fields: [channelId], references: [id], onDelete: Cascade)
   author    User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
   parent    Message?   @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
   replies   Message[]  @relation("Replies")
   files     File[]
   reactions Reaction[]
+  saved     SavedItem[]
 
   @@index([channelId, createdAt])
   @@index([parentId])
@@ -172,6 +191,9 @@ model ConversationMember {
   userId         String
   joinedAt       DateTime     @default(now())
   lastReadAt     DateTime     @default(now())
+  /// Dernier message réellement vu (confirmations de lecture) : ne recule jamais, même après « marquer comme non lu »
+  seenAt         DateTime     @default(now())
+  markedUnread   Boolean      @default(false)
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -186,9 +208,16 @@ model ChatMessage {
   body           String
   createdAt      DateTime       @default(now())
   editedAt       DateTime?
+  html           String?
+  important      Boolean        @default(false)
+  pinnedAt       DateTime?
+  pinnedById     String?
+  deletedAt      DateTime?
+  deletedById    String?
   conversation   Conversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   author         User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
   reactions      ChatReaction[]
+  saved          SavedItem[]
 
   @@index([conversationId, createdAt])
 }
@@ -254,4 +283,50 @@ model EmailOutbox {
 
   @@index([sentAt, nextAttemptAt])
   @@index([userId, kind, dedupeKey, createdAt])
+}
+
+/// Message enregistré (« Enregistrer ce message ») : visible uniquement par son propriétaire.
+model SavedItem {
+  id            String       @id @default(cuid())
+  userId        String
+  messageId     String?
+  chatMessageId String?
+  createdAt     DateTime     @default(now())
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message       Message?     @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  chatMessage   ChatMessage? @relation(fields: [chatMessageId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, messageId])
+  @@unique([userId, chatMessageId])
+  @@index([userId, createdAt])
+}
+
+/// État lu / non lu d'un élément d'Activité, quand il diffère de la règle « antérieur à activityReadAt = lu ».
+model ActivityState {
+  userId    String
+  key       String
+  read      Boolean
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, key])
+}
+
+/// Groupe de mention géré par l'administrateur (@prod, @commerciaux…).
+model MentionGroup {
+  id        String               @id @default(cuid())
+  /// Identifiant tapé après @ : minuscules, chiffres et tirets
+  handle    String               @unique
+  name      String
+  createdAt DateTime             @default(now())
+  members   MentionGroupMember[]
+}
+
+model MentionGroupMember {
+  groupId String
+  userId  String
+  group   MentionGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, userId])
+  @@index([userId])
 }

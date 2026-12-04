@@ -18,16 +18,16 @@ function isActive(path: string, match: string[]) {
 
 const ADMIN = { href: "/admin", match: ["/admin"], label: "Admin", Icon: IconSettings };
 
-function Badge({ n }: { n: number }) {
+function Badge({ n, label = "conversations non lues" }: { n: number; label?: string }) {
   if (n <= 0) return null;
   return (
-    <span className="absolute -right-2 -top-1.5 min-w-[18px] rounded-full bg-coral px-1 text-center text-[10.5px] font-bold leading-[18px] text-white" aria-label={`${n} conversations non lues`}>
+    <span className="absolute -right-2 -top-1.5 min-w-[18px] rounded-full bg-coral px-1 text-center text-[10.5px] font-bold leading-[18px] text-white" aria-label={`${n} ${label}`}>
       {n > 99 ? "99+" : n}
     </span>
   );
 }
 
-export function RailNav({ unread = 0, isAdmin = false, links = [] }: { unread?: number; isAdmin?: boolean; links?: AppLinkData[] }) {
+export function RailNav({ unread = 0, activity = 0, isAdmin = false, links = [] }: { unread?: number; activity?: number; isAdmin?: boolean; links?: AppLinkData[] }) {
   const path = usePathname();
   const items = isAdmin ? [...ITEMS, ADMIN] : ITEMS;
   return (
@@ -47,6 +47,7 @@ export function RailNav({ unread = 0, isAdmin = false, links = [] }: { unread?: 
             <span className="relative">
               <Icon width={22} height={22} strokeWidth={active ? 2.2 : 1.7} />
               {href === "/conversations" && <Badge n={unread} />}
+              {href === "/activite" && <Badge n={activity} label="notifications non lues" />}
             </span>
             {label}
           </Link>
@@ -70,7 +71,7 @@ export function RailNav({ unread = 0, isAdmin = false, links = [] }: { unread?: 
   );
 }
 
-export function MobileNav({ unread = 0 }: { unread?: number }) {
+export function MobileNav({ unread = 0, activity = 0 }: { unread?: number; activity?: number }) {
   const path = usePathname();
   return (
     <nav aria-label="Navigation principale" className="fixed inset-x-0 bottom-0 z-30 flex h-14 border-t border-line bg-white md:hidden">
@@ -86,6 +87,7 @@ export function MobileNav({ unread = 0 }: { unread?: number }) {
             <span className="relative">
               <Icon width={22} height={22} />
               {href === "/conversations" && <Badge n={unread} />}
+              {href === "/activite" && <Badge n={activity} label="notifications non lues" />}
             </span>
             {label}
           </Link>

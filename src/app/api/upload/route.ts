@@ -3,11 +3,12 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { notifyChannelMessage } from "@/lib/notify";
+import { prepareContent } from "@/lib/rich";
 import { getStorage } from "@/lib/storage";
 import { slugify } from "@/lib/utils";
 
 /**
- * Multipart upload. Fields: channelId, files[] (1..10), optional body + parentId.
+ * Multipart upload. Fields: channelId, files[] (1..10), optional html (ou body) + parentId + important.
  * With `asMessage=1` the files are posted to the channel as a message.
  */
 export async function POST(req: Request) {
@@ -18,7 +19,10 @@ export async function POST(req: Request) {
   const form = await req.formData();
   const channelId = String(form.get("channelId") ?? "");
   const asMessage = form.get("asMessage") === "1";
-  const body = String(form.get("body") ?? "").trim();
+  const content = prepareContent({ html: form.get("html")?.toString(), body: form.get("body")?.toString() });
+  if ("error" in content) return NextResponse.json({ error: content.error }, { status: 400 });
+  const { body, html } = content;
+  const important = form.get("important") === "1";
   const parentId = String(form.get("parentId") ?? "") || null;
   const subject = parentId ? null : String(form.get("subject") ?? "").trim().slice(0, 200) || null;
   const files = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
@@ -27,8 +31,11 @@ export async function POST(req: Request) {
   if (!channel) return NextResponse.json({ error: "Canal introuvable." }, { status: 404 });
   const member = await db.membership.findUnique({ where: { userId_teamId: { userId, teamId: channel.teamId } } });
   if (!member) return NextResponse.json({ error: "Rejoignez l’équipe pour partager des fichiers." }, { status: 403 });
+  if (parentId) {
+    const parent = await db.message.findUnique({ where: { id: parentId } });
+    if (!parent || parent.channelId !== channelId || parent.parentId || parent.deletedAt) return NextResponse.json({ error: "Cette conversation n’existe plus." }, { status: 404 });
+  }
   if (files.length === 0 && !body) return NextResponse.json({ error: "Rien à envoyer." }, { status: 400 });
-  if (body.length > 4000) return NextResponse.json({ error: "4 000 caractères maximum." }, { status: 400 });
   if (files.length > 10) return NextResponse.json({ error: "10 fichiers maximum à la fois." }, { status: 400 });
 
   const maxBytes = Number(process.env.MAX_UPLOAD_MB ?? 25) * 1024 * 1024;
@@ -52,7 +59,7 @@ export async function POST(req: Request) {
 
   const result = await db.$transaction(async (tx) => {
     const message = asMessage || body
-      ? await tx.message.create({ data: { channelId, authorId: userId, body, parentId, subject } })
+      ? await tx.message.create({ data: { channelId, authorId: userId, body, html, parentId, subject, important: important && !parentId } })
       : null;
     await tx.file.createMany({
       data: stored.map(({ key, file }) => ({

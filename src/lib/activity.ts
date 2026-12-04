@@ -1,0 +1,114 @@
+import "server-only";
+import { db } from "@/lib/db";
+import { plainText } from "@/lib/emojis";
+import { channelLabel } from "@/components/channel-header";
+import { findGroupMentions } from "@/lib/notify";
+
+export type ActivityKind = "reponse" | "mention" | "reaction";
+export type ActivityItem = {
+  key: string;
+  kind: ActivityKind;
+  at: Date;
+  who: { name: string; avatarColor: string };
+  text: string;
+  threadId: string;
+  team: string;
+  channel: string;
+  emoji?: string;
+  /** Mention collective (@canal, @équipe, @groupe) plutôt que nominative */
+  via?: string;
+  read: boolean;
+};
+
+const SINCE_DAYS = 30;
+
+/** Réponses, mentions (nominatives et collectives) et réactions des 30 derniers jours, avec leur état lu / non lu. */
+export async function loadActivity(user: { id: string; name: string; activityReadAt: Date }): Promise<ActivityItem[]> {
+  const userId = user.id;
+  const since = new Date(Date.now() - SINCE_DAYS * 86400000);
+  const [teamIds, myGroups] = await Promise.all([
+    db.membership.findMany({ where: { userId }, select: { teamId: true } }).then((r) => r.map((m) => m.teamId)),
+    db.mentionGroup.findMany({ where: { members: { some: { userId } } }, select: { handle: true } }),
+  ]);
+  const alive = { deletedAt: null, NOT: { parent: { is: { deletedAt: { not: null } } } } };
+  const inMyTeams = { channel: { teamId: { in: teamIds } }, ...alive };
+  const loc = { channel: { include: { team: true } }, author: true } as const;
+  const tokens = [user.name, "canal", "équipe", "equipe", ...myGroups.map((g) => g.handle)];
+
+  const [replies, mentionCandidates, reactions] = await Promise.all([
+    db.message.findMany({
+      where: {
+        ...inMyTeams,
+        createdAt: { gte: since },
+        authorId: { not: userId },
+        parent: { OR: [{ authorId: userId }, { replies: { some: { authorId: userId } } }] },
+      },
+      include: loc,
+      orderBy: { createdAt: "desc" },
+      take: 60,
+    }),
+    db.message.findMany({
+      where: { ...inMyTeams, createdAt: { gte: since }, authorId: { not: userId }, OR: tokens.map((t) => ({ body: { contains: `@${t}`, mode: "insensitive" as const } })) },
+      include: loc,
+      orderBy: { createdAt: "desc" },
+      take: 80,
+    }),
+    db.reaction.findMany({
+      where: { createdAt: { gte: since }, userId: { not: userId }, message: { authorId: userId, ...inMyTeams } },
+      include: { user: true, message: { include: { channel: { include: { team: true } } } } },
+      orderBy: { createdAt: "desc" },
+      take: 60,
+    }),
+  ]);
+
+  // Vérification fine des mentions (« @prod » ne doit pas répondre à « @production »).
+  const mentions = mentionCandidates.flatMap((m) => {
+    const hits = findGroupMentions(m.body, tokens);
+    if (hits.size === 0) return [];
+    const via = hits.has(user.name) ? undefined : [...hits][0];
+    return [{ m, via }];
+  });
+
+  const mentionIds = new Set(mentions.map(({ m }) => m.id));
+  const items: Omit<ActivityItem, "read">[] = [
+    ...mentions.map(({ m, via }) => ({
+      key: `m-${m.id}`,
+      kind: "mention" as const,
+      at: m.createdAt,
+      who: m.author,
+      text: m.subject ? `${m.subject} · ${plainText(m.body)}` : plainText(m.body),
+      threadId: m.parentId ?? m.id,
+      team: m.channel.team.name,
+      channel: channelLabel(m.channel),
+      via: via === "equipe" ? "équipe" : via,
+    })),
+    ...replies
+      .filter((m) => !mentionIds.has(m.id))
+      .map((m) => ({
+        key: `r-${m.id}`,
+        kind: "reponse" as const,
+        at: m.createdAt,
+        who: m.author,
+        text: plainText(m.body) || "a partagé un fichier",
+        threadId: m.parentId!,
+        team: m.channel.team.name,
+        channel: channelLabel(m.channel),
+      })),
+    ...reactions.map((r) => ({
+      key: `x-${r.id}`,
+      kind: "reaction" as const,
+      at: r.createdAt,
+      who: r.user,
+      text: r.message.subject || plainText(r.message.body),
+      threadId: r.message.parentId ?? r.message.id,
+      team: r.message.channel.team.name,
+      channel: channelLabel(r.message.channel),
+      emoji: r.emoji,
+    })),
+  ];
+  const sorted = items.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 80);
+  const states = new Map(
+    (await db.activityState.findMany({ where: { userId, key: { in: sorted.map((i) => i.key) } } })).map((s) => [s.key, s.read]),
+  );
+  return sorted.map((i) => ({ ...i, read: states.get(i.key) ?? i.at <= user.activityReadAt }));
+}

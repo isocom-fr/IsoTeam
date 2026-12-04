@@ -366,6 +366,8 @@ async function main() {
   await db.channel.deleteMany();
   await db.membership.deleteMany();
   await db.team.deleteMany();
+  await db.mentionGroup.deleteMany();
+  await db.activityState.deleteMany();
   await db.user.deleteMany();
 
   const passwordHash = await bcrypt.hash("isoteams-demo", 10);
@@ -438,7 +440,7 @@ async function main() {
         const before = c.msgs.findIndex((m, i) => i > 0 && m[1] < 120);
         readAt = before > 0 ? times[before - 1] : (mine.at(-1) ?? times[0]);
       }
-      await db.conversationMember.create({ data: { conversationId: conv.id, userId: users[u], joinedAt: times[0], lastReadAt: readAt } });
+      await db.conversationMember.create({ data: { conversationId: conv.id, userId: users[u], joinedAt: times[0], lastReadAt: readAt, seenAt: readAt } });
     }
     for (const [i, [by, at, body, reactions]] of c.msgs.entries()) {
       const m = await db.chatMessage.create({ data: { conversationId: conv.id, authorId: users[by], body, createdAt: times[i] } });
@@ -447,6 +449,10 @@ async function main() {
       }
     }
   }
+
+  // Groupes de mention d'exemple (gérés dans Administration › Groupes de mention).
+  await db.mentionGroup.create({ data: { handle: "prod", name: "Atelier de production", members: { create: (["camille", "sarah", "nicolas", "thomas"] as U[]).map((u) => ({ userId: users[u] })) } } });
+  await db.mentionGroup.create({ data: { handle: "commerciaux", name: "Équipe commerciale", members: { create: (["julie", "lea"] as U[]).map((u) => ({ userId: users[u] })) } } });
 
   const counts = await Promise.all([db.user.count(), db.team.count(), db.channel.count(), db.message.count(), db.file.count(), db.reaction.count()]);
   console.log(`Terminé : ${counts[0]} utilisateurs, ${counts[1]} équipes, ${counts[2]} canaux, ${counts[3]} messages, ${counts[4]} fichiers, ${counts[5]} réactions.`);

@@ -24,9 +24,13 @@ export async function unreadByConversation(userId: string) {
     SELECT m."conversationId", COUNT(*)::bigint AS n
     FROM "ChatMessage" m
     JOIN "ConversationMember" cm ON cm."conversationId" = m."conversationId" AND cm."userId" = ${userId}
-    WHERE m."authorId" <> ${userId} AND m."createdAt" > cm."lastReadAt"
+    WHERE m."authorId" <> ${userId} AND m."createdAt" > cm."lastReadAt" AND m."deletedAt" IS NULL
     GROUP BY m."conversationId"`);
-  return new Map(rows.map((r) => [r.conversationId, Number(r.n)]));
+  const map = new Map(rows.map((r) => [r.conversationId, Number(r.n)]));
+  // « Marquer comme non lu » sans message reçu : la conversation compte comme 1 non lu.
+  const marked = await db.conversationMember.findMany({ where: { userId, markedUnread: true }, select: { conversationId: true } });
+  for (const m of marked) if (!map.has(m.conversationId)) map.set(m.conversationId, 1);
+  return map;
 }
 
 export async function listConversations(userId: string) {
@@ -37,7 +41,7 @@ export async function listConversations(userId: string) {
       take: 100,
       include: {
         members: { include: { user: { select: { id: true, name: true, avatarColor: true } } }, orderBy: { joinedAt: "asc" } },
-        messages: { orderBy: { createdAt: "desc" }, take: 1, include: { author: { select: { id: true, name: true } } } },
+        messages: { where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 1, include: { author: { select: { id: true, name: true } } } },
       },
     }),
     unreadByConversation(userId),

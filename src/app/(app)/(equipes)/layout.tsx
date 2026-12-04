@@ -16,7 +16,7 @@ async function TeamsPanel() {
   });
   const last = await db.message.groupBy({
     by: ["channelId"],
-    where: { channel: { teamId: { in: teams.map((t) => t.id) } } },
+    where: { channel: { teamId: { in: teams.map((t) => t.id) } }, deletedAt: null },
     _max: { createdAt: true },
   });
   const lastBy = new Map(last.map((l) => [l.channelId, l._max.createdAt]));

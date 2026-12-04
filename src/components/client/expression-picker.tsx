@@ -105,7 +105,7 @@ export function EmojiButton({ onPick }: { onPick: (emoji: string) => void }) {
 }
 
 let gifStatus: Promise<boolean> | null = null;
-/** Les GIF sont-ils activés sur le serveur (clé GIPHY configurée) ? Une seule requête par page. */
+/** Les GIF sont-ils activés sur le serveur (clé KLIPY configurée) ? Une seule requête par page. */
 function gifsEnabled() {
   gifStatus ??= fetch("/api/gifs?status=1").then((r) => (r.ok ? r.json() : { enabled: false })).then((j) => !!j.enabled).catch(() => false);
   return gifStatus;
@@ -129,25 +129,25 @@ export function GifButton({ onPick }: { onPick: (gif: Gif) => void }) {
     return () => { alive = false; };
   }, []);
 
-  async function load(query: string, offset = 0) {
+  async function load(query: string, page = 1) {
     const n = ++seq.current;
     setState("loading");
     try {
-      const res = await fetch(`/api/gifs?${new URLSearchParams({ q: query, offset: String(offset) })}`);
+      const res = await fetch(`/api/gifs?${new URLSearchParams({ q: query, page: String(page) })}`);
       const j = await res.json();
       if (n !== seq.current) return;
-      if (!res.ok) throw new Error(j.error ?? "GIPHY ne répond pas.");
-      setGifs((g) => (offset ? [...g, ...j.gifs] : j.gifs));
+      if (!res.ok) throw new Error(j.error ?? "Le service de GIF ne répond pas.");
+      setGifs((g) => (page > 1 ? [...g, ...j.gifs] : j.gifs));
       setNext(j.next);
       setState("idle");
     } catch (e) {
       if (n !== seq.current) return;
-      setError(e instanceof Error ? e.message : "GIPHY ne répond pas.");
+      setError(e instanceof Error ? e.message : "Le service de GIF ne répond pas.");
       setState("error");
     }
   }
 
-  // Recherche différée pendant la frappe (limite le nombre d'appels à GIPHY).
+  // Recherche différée pendant la frappe (limite le nombre d'appels à KLIPY).
   useEffect(() => {
     if (!open) return;
     const t = setTimeout(() => load(q.trim()), q ? 450 : 0);
@@ -163,7 +163,7 @@ export function GifButton({ onPick }: { onPick: (gif: Gif) => void }) {
       {open && (
         <div className={panel} role="dialog" aria-label="GIF">
           <div className="border-b border-line p-2">
-            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher sur GIPHY" aria-label="Rechercher un GIF" className="input h-8 text-sm" />
+            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher sur KLIPY" aria-label="Rechercher un GIF" className="input h-8 text-sm" />
           </div>
           <div
             className="max-h-72 overflow-y-auto p-2"
@@ -177,27 +177,27 @@ export function GifButton({ onPick }: { onPick: (gif: Gif) => void }) {
             <div className="columns-2 gap-2 [&>*]:mb-2">
               {gifs.map((g) => (
                 <button key={g.id} type="button" onClick={() => { onPick(g); setOpen(false); setQ(""); }} className="block w-full overflow-hidden rounded-md bg-paper hover:ring-2 hover:ring-coral" title={g.title || "GIF"} aria-label={g.title || "GIF"}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- aperçu servi par le CDN GIPHY */}
+                  {/* eslint-disable-next-line @next/next/no-img-element -- aperçu servi par le CDN KLIPY */}
                   <img src={g.preview} alt="" loading="lazy" referrerPolicy="no-referrer" className="block w-full" style={{ aspectRatio: `${g.width} / ${g.height}` }} />
                 </button>
               ))}
             </div>
           </div>
-          <p className="border-t border-line px-2 py-1 text-right text-[10px] font-semibold uppercase tracking-wide text-muted">Powered by GIPHY</p>
+          <p className="border-t border-line px-2 py-1 text-right text-[10px] font-semibold uppercase tracking-wide text-muted">Propulsé par KLIPY</p>
         </div>
       )}
     </div>
   );
 }
 
-/** Texte du message envoyé : le GIF est un lien GIPHY sur sa propre ligne, affiché en image dans le message. */
+/** Texte du message envoyé : le GIF est un lien KLIPY sur sa propre ligne, affiché en image dans le message. */
 export const withGif = (body: string, gif: Gif | null) => [body.trim(), gif?.url].filter(Boolean).join("\n");
 
 /** Aperçu du GIF choisi, avant envoi. */
 export function GifPreview({ gif, onRemove }: { gif: Gif; onRemove: () => void }) {
   return (
     <div className="relative mx-3 mb-2 inline-block">
-      {/* eslint-disable-next-line @next/next/no-img-element -- GIF servi par le CDN GIPHY */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- GIF servi par le CDN KLIPY */}
       <img src={gif.url} alt={gif.title || "GIF"} referrerPolicy="no-referrer" className="block max-h-40 rounded-md" />
       <button type="button" onClick={onRemove} aria-label="Retirer le GIF" className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white hover:bg-black/80">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>

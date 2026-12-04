@@ -1,32 +1,33 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
-import { teamMembers } from "@/lib/channel-data";
+import { channelMentionItems } from "@/lib/channel-data";
 import { dayLabel } from "@/lib/utils";
 import { TeamBadge } from "@/components/ui";
 import { IconBack } from "@/components/icons";
 import { channelLabel } from "@/components/channel-header";
-import { MessageItem, messageInclude } from "@/components/message";
+import { MessageItem, messageInclude, visibleTo } from "@/components/message";
 import { Composer } from "@/components/client/composer";
 import { AutoRefresh, ScrollToBottom } from "@/components/client/misc";
 import { plainText } from "@/lib/emojis";
 
 /** Fil de discussion complet : publication + toutes les réponses + "Répondre dans le thread". */
 export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { threadId: string; viewerId: string; backHref?: string; backLabel?: string }) {
+  const include = messageInclude(viewerId);
   const root = await db.message.findUnique({
     where: { id: threadId },
     include: {
-      ...messageInclude,
+      ...include,
       channel: { include: { team: true } },
-      replies: { orderBy: { createdAt: "asc" }, include: messageInclude },
+      replies: { where: visibleTo(viewerId), orderBy: { createdAt: "asc" }, include },
     },
   });
-  if (!root || root.parentId) notFound();
+  if (!root || root.parentId || (root.deletedAt && root.deletedById !== viewerId)) notFound();
   const team = root.channel.team;
   const membership = await db.membership.findUnique({ where: { userId_teamId: { userId: viewerId, teamId: team.id } } });
   if (!membership && team.visibility === "PRIVATE") notFound();
-  const members = await teamMembers(team.id);
-  const names = members.map((m) => m.name);
+  const { members, groups, items: mentions } = await channelMentionItems(team.id);
+  const names = [...members.map((m) => m.name), "canal", "équipe", ...groups.map((g) => g.handle)];
   const isOwner = membership?.role === "OWNER";
   const channelHref = `/t/${team.slug}/${root.channel.slug}`;
   const days = [root, ...root.replies].map((m) => dayLabel(m.createdAt));
@@ -49,8 +50,8 @@ export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { 
       <div data-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-paper">
         <div className="mx-auto max-w-[920px] px-3 py-4 sm:px-6">
           <article className="overflow-hidden rounded-lg bg-white shadow-[0_1px_3px_rgba(0,0,0,0.1)]">
-            <MessageItem m={root} viewerId={viewerId} isOwner={isOwner} isMember={!!membership} names={names} variant="root" />
-            {root.replies.map((r, i) => {
+            <MessageItem m={root} viewerId={viewerId} isOwner={isOwner} isMember={!!membership} names={names} mentions={mentions} variant="root" />
+            {!root.deletedAt && root.replies.map((r, i) => {
               const label = days[i + 1];
               const sep = label !== days[i];
               return (
@@ -62,7 +63,7 @@ export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { 
                       <span className="h-px flex-1 bg-line" />
                     </div>
                   )}
-                  <MessageItem m={r} viewerId={viewerId} isOwner={isOwner} isMember={!!membership} names={names} />
+                  <MessageItem m={r} viewerId={viewerId} isOwner={isOwner} isMember={!!membership} names={names} mentions={mentions} />
                 </div>
               );
             })}
@@ -70,10 +71,10 @@ export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { 
           <ScrollToBottom dep={`${root.replies.at(-1)?.id ?? root.id}`} />
         </div>
       </div>
-      {membership && (
+      {membership && !root.deletedAt && (
         <div className="shrink-0 border-t border-line bg-paper px-3 py-3 sm:px-6">
           <div className="mx-auto max-w-[920px]">
-            <Composer channelId={root.channelId} parentId={root.id} members={members} placeholder="Répondre dans le thread" />
+            <Composer channelId={root.channelId} parentId={root.id} mentions={mentions} placeholder="Répondre dans le thread" />
           </div>
         </div>
       )}

@@ -1,12 +1,18 @@
-import { Avatar, FileChip, MessageBody } from "@/components/ui";
-import { EditableMessage } from "@/components/client/message-actions";
+import { Avatar, FileChip } from "@/components/ui";
+import { RichBody } from "@/components/rich-body";
+import { DeletedNotice, EditableMessage } from "@/components/client/message-actions";
 import { LocalTime } from "@/components/client/misc";
 import { Reactions, type ReactionSummary } from "@/components/client/reactions";
+import { editSource } from "@/lib/rich";
 
 export type MessageData = {
   id: string;
   subject?: string | null;
   body: string;
+  html: string | null;
+  important: boolean;
+  pinnedAt: Date | null;
+  deletedAt: Date | null;
   createdAt: Date;
   editedAt: Date | null;
   movedFrom?: string | null;
@@ -15,14 +21,21 @@ export type MessageData = {
   author: { name: string; avatarColor: string };
   files: { id: string; name: string; mimeType: string; size: number }[];
   reactions: { emoji: string; userId: string; user: { name: string } }[];
+  saved: { id: string }[];
 };
 
-/** Prisma include commun pour afficher un message. */
-export const messageInclude = {
-  author: true,
-  files: true,
-  reactions: { include: { user: { select: { name: true } } }, orderBy: { createdAt: "asc" as const } },
-};
+/** Prisma include commun pour afficher un message (avec « enregistré » pour la personne qui regarde). */
+export function messageInclude(viewerId: string) {
+  return {
+    author: true,
+    files: true,
+    reactions: { include: { user: { select: { name: true } } }, orderBy: { createdAt: "asc" as const } },
+    saved: { where: { userId: viewerId }, select: { id: true } },
+  };
+}
+
+/** Messages visibles : non supprimés, ou supprimés par la personne qui regarde (pour pouvoir annuler). */
+export const visibleTo = (viewerId: string) => ({ OR: [{ deletedAt: null }, { deletedById: viewerId }] });
 
 export function summarize(reactions: MessageData["reactions"], viewerId: string): ReactionSummary[] {
   const map = new Map<string, ReactionSummary>();
@@ -42,6 +55,7 @@ export function MessageItem({
   isOwner,
   isMember,
   names,
+  mentions,
   variant = "reply",
 }: {
   m: MessageData;
@@ -49,23 +63,37 @@ export function MessageItem({
   isOwner: boolean;
   isMember: boolean;
   names: string[];
+  mentions?: import("@/components/client/rich-editor").MentionItem[];
   variant?: "root" | "reply";
 }) {
   const root = variant === "root";
+  if (m.deletedAt)
+    return (
+      <div id={`msg-${m.id}`} className={root ? "px-4 py-4 sm:px-5" : "px-4 py-2.5 sm:px-5"}>
+        <DeletedNotice id={m.id} kind="message" deletedAt={m.deletedAt.toISOString()} label={root ? "Vous avez supprimé cette publication et ses réponses." : "Vous avez supprimé ce message."} />
+      </div>
+    );
+  const src = m.authorId === viewerId ? editSource(m) : null;
   return (
-    <div className={`group/msg flex gap-3 ${root ? "px-4 pb-3 pt-4 sm:px-5" : "px-4 py-2.5 sm:px-5"}`}>
+    <div id={`msg-${m.id}`} className={`group/msg flex scroll-mt-24 gap-3 ${root ? "px-4 pb-3 pt-4 sm:px-5" : "px-4 py-2.5 sm:px-5"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
       <Avatar name={m.author.name} color={m.author.avatarColor} size={root ? 32 : 28} />
       <EditableMessage
         id={m.id}
-        body={m.body}
+        source={src}
+        mentions={mentions}
         subject={root ? m.subject ?? null : undefined}
         canEdit={m.authorId === viewerId}
         canDelete={m.authorId === viewerId || isOwner}
+        canPin={root && isMember}
+        pinned={!!m.pinnedAt}
+        saved={m.saved.length > 0}
         meta={
           <p className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
             <span className="font-semibold">{m.author.name}</span>
             <span className="text-xs text-muted"><LocalTime iso={m.createdAt.toISOString()} /></span>
             {m.editedAt && <span className="text-xs text-muted">Modifié</span>}
+            {m.pinnedAt && <span className="text-xs text-muted" title="Épinglé en haut du canal">📌 Épinglé</span>}
+            {m.saved.length > 0 && <span className="text-xs text-muted" title="Dans vos éléments enregistrés">🔖 Enregistré</span>}
             {root && m.movedFrom && (
               <span className="rounded bg-navy-50 px-1.5 py-px text-[11px] text-navy" title="Publication déplacée lors d’une fusion de canaux">
                 Déplacé depuis « {m.movedFrom} »
@@ -74,8 +102,9 @@ export function MessageItem({
           </p>
         }
       >
+        {m.important && <p className="mt-0.5 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
         {root && m.subject && <h2 className="mb-1.5 mt-1 font-display text-[17px] font-semibold leading-snug text-text">{m.subject}</h2>}
-        {m.body && <MessageBody text={m.body} names={names} />}
+        {m.body && <RichBody body={m.body} html={m.html} names={names} />}
         {m.files.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-2">
             {m.files.map((f) => <FileChip key={f.id} file={f} />)}

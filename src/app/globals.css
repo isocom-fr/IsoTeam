@@ -73,3 +73,21 @@ body {
 .scrollbar-thin {
   scrollbar-width: thin;
 }
+
+/* Messages en mise en forme riche (affichage et éditeur) */
+.rich > * + *, .rich li > * + * { margin-top: 0.35em; }
+.rich h2 { @apply font-display text-[17px] font-semibold; }
+.rich h3 { @apply font-display text-[15px] font-semibold; }
+.rich ul { @apply list-disc pl-5; }
+.rich ol { @apply list-decimal pl-5; }
+.rich blockquote { @apply border-l-[3px] border-line pl-3 text-text/80; }
+.rich code { @apply rounded bg-black/[0.06] px-1 py-px font-mono text-[12.5px]; }
+.rich pre { @apply overflow-x-auto rounded-md bg-black/[0.06] p-2 font-mono text-[12.5px]; }
+.rich pre code { @apply bg-transparent p-0; }
+.rich a { @apply text-navy-600 underline underline-offset-2; }
+.rich span[data-type="mention"] { @apply font-semibold text-coral-700; }
+.rich img { @apply my-1 block max-h-60 max-w-full rounded-md sm:max-w-xs; }
+.rich-input p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  @apply pointer-events-none float-left h-0 text-muted/80;
+}

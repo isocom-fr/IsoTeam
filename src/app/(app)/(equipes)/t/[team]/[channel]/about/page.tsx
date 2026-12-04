@@ -12,9 +12,9 @@ async function About({ params }: { params: Promise<{ team: string; channel: stri
   const { team, channel, membership } = await getChannelForUser(teamSlug, channelSlug, user.id);
   const canMerge = !channel.isDefault && (membership?.role === "OWNER" || user.role === "ADMIN");
   const [messages, files, posters, targets] = await Promise.all([
-    db.message.count({ where: { channelId: channel.id } }),
+    db.message.count({ where: { channelId: channel.id, deletedAt: null } }),
     db.file.count({ where: { channelId: channel.id } }),
-    db.message.groupBy({ by: ["authorId"], where: { channelId: channel.id } }),
+    db.message.groupBy({ by: ["authorId"], where: { channelId: channel.id, deletedAt: null } }),
     canMerge
       ? db.team.findMany({
           where: user.role === "ADMIN" ? {} : { id: team.id },
@@ -23,7 +23,7 @@ async function About({ params }: { params: Promise<{ team: string; channel: stri
         })
       : Promise.resolve([]),
   ]);
-  const roots = canMerge ? await db.message.count({ where: { channelId: channel.id, parentId: null } }) : 0;
+  const roots = canMerge ? await db.message.count({ where: { channelId: channel.id, parentId: null, deletedAt: null } }) : 0;
   // L'équipe courante en premier.
   const groups = [...targets].sort((a, b) => Number(b.id === team.id) - Number(a.id === team.id)).filter((t) => t.channels.length > 0);
   return (

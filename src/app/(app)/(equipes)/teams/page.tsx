@@ -19,7 +19,7 @@ async function TeamsContent() {
       include: {
         _count: { select: { memberships: true, channels: true, files: true } },
         memberships: { take: 5, orderBy: { joinedAt: "asc" }, include: { user: true } },
-        channels: { select: { messages: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } } } },
+        channels: { select: { messages: { where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } } } },
       },
     }),
     db.team.findMany({

@@ -5,18 +5,19 @@ import Link from "next/link";
 import { useRouter, useSelectedLayoutSegment } from "next/navigation";
 import {
   addConversationMembers,
-  deleteChatMessage,
-  editChatMessage,
   leaveConversation,
+  markAllConversationsRead,
   markConversationRead,
+  markConversationUnread,
   renameConversation,
   sendChatMessage,
   startConversation,
 } from "@/lib/actions";
 import { initials } from "@/lib/utils";
-import { IconEdit, IconSend, IconTrash, IconX } from "@/components/icons";
-import { MentionTextarea, type Member } from "@/components/client/composer";
-import { EmojiButton, GifButton, GifPreview, insertAtCaret, withGif, type Gif } from "@/components/client/expression-picker";
+import { IconSend, IconX } from "@/components/icons";
+import { EmojiButton, GifButton, GifPreview, type Gif } from "@/components/client/expression-picker";
+import { FormatToggle, ImportantToggle, messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
+import { MoreMenu } from "@/components/client/message-actions";
 
 /** Sur mobile : liste OU conversation ouverte. Sur ordinateur : les deux côte à côte. */
 export function ConversationShell({ panel, children }: { panel: React.ReactNode; children: React.ReactNode }) {
@@ -30,93 +31,102 @@ export function ConversationShell({ panel, children }: { panel: React.ReactNode;
   );
 }
 
-/** Marque la conversation comme lue à l'affichage et à chaque nouveau message. */
+/**
+ * Marque la conversation comme lue à l'affichage et à chaque nouveau message,
+ * seulement quand l'onglet est visible : les confirmations de lecture (« Vu ») restent exactes.
+ */
 export function MarkRead({ conversationId, lastId }: { conversationId: string; lastId: string | null }) {
   useEffect(() => {
-    if (lastId) markConversationRead(conversationId).catch(() => {});
+    if (!lastId) return;
+    const mark = () => { if (document.visibilityState === "visible") markConversationRead(conversationId).catch(() => {}); };
+    mark();
+    document.addEventListener("visibilitychange", mark);
+    return () => document.removeEventListener("visibilitychange", mark);
   }, [conversationId, lastId]);
   return null;
 }
 
-export function ChatComposer({ conversationId, members, placeholder }: { conversationId: string; members: Member[]; placeholder: string }) {
-  const [body, setBody] = useState("");
+/** Liste des conversations avec le filtre « Non lus » et « Tout marquer comme lu ». */
+export function ConversationListTools({ hasUnread, children }: { hasUnread: boolean; children: React.ReactNode }) {
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [pending, start] = useTransition();
+  return (
+    <div data-unread-only={unreadOnly || undefined} className="group/list">
+      <div className="flex items-center gap-1.5 px-4 pb-2">
+        <button type="button" onClick={() => setUnreadOnly(!unreadOnly)} aria-pressed={unreadOnly} className={`rounded-full border px-3 py-1 text-xs transition ${unreadOnly ? "border-navy bg-navy text-white" : "border-line bg-white hover:bg-paper"}`}>
+          Non lus
+        </button>
+        {hasUnread && (
+          <button type="button" disabled={pending} onClick={() => start(() => markAllConversationsRead())} className="ml-auto text-xs text-navy hover:underline disabled:opacity-50">
+            Tout marquer comme lu
+          </button>
+        )}
+      </div>
+      {unreadOnly && !hasUnread && <p className="px-4 py-6 text-sm text-muted">Aucune conversation non lue.</p>}
+      <div className="group-data-[unread-only]/list:[&_li:not([data-unread])]:hidden">{children}</div>
+    </div>
+  );
+}
+
+/** Menu « … » d'une conversation dans la liste. */
+export function ConversationRowMenu({ conversationId, unread }: { conversationId: string; unread: boolean }) {
+  const [, start] = useTransition();
+  return (
+    <MoreMenu
+      label="Options de la conversation"
+      items={[
+        unread
+          ? { label: "Marquer comme lu", onSelect: () => start(() => markConversationRead(conversationId)) }
+          : { label: "Marquer comme non lu", onSelect: () => start(() => markConversationUnread(conversationId)) },
+      ]}
+    />
+  );
+}
+
+export function ChatComposer({ conversationId, mentions, placeholder }: { conversationId: string; mentions: MentionItem[]; placeholder: string }) {
+  const [empty, setEmpty] = useState(true);
   const [gif, setGif] = useState<Gif | null>(null);
+  const [format, setFormat] = useState(false);
+  const [important, setImportant] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const textarea = useRef<HTMLTextAreaElement>(null);
-  const canSend = (body.trim().length > 0 || !!gif) && !pending;
+  const editor = useRef<RichEditorHandle>(null);
+  const canSend = (!empty || !!gif) && !pending;
 
   function send() {
     if (!canSend) return;
-    const before = { body, gif };
-    const text = withGif(body, gif);
+    const html = messageHtml(editor.current?.getHTML() ?? "", gif ? [gif.url] : []);
+    const before = { gif, important };
     setError(null);
-    setBody("");
+    editor.current?.clear();
+    setEmpty(true);
     setGif(null);
+    setImportant(false);
     start(async () => {
-      const res = await sendChatMessage(conversationId, text);
+      const res = await sendChatMessage(conversationId, html, before.important);
       if (res?.error) {
         setError(res.error);
-        setBody(before.body);
         setGif(before.gif);
+        setImportant(before.important);
       }
     });
   }
 
   return (
-    <div className="rounded-md border border-line bg-white focus-within:border-b-2 focus-within:border-b-navy">
-      <label className="sr-only" htmlFor={`chat-${conversationId}`}>{placeholder}</label>
-      <MentionTextarea id={`chat-${conversationId}`} textareaRef={textarea} value={body} onChange={setBody} onSubmit={send} members={members} placeholder={placeholder} rows={1} autoFocus />
+    <div className={`rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${important ? "border-red-300" : "border-line"}`}>
+      {important && <p className="border-b border-red-100 bg-red-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
+      <RichEditor id={`chat-${conversationId}`} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={setEmpty} autoFocus toolbar={format} />
       {gif && <GifPreview gif={gif} onRemove={() => setGif(null)} />}
       <div className="flex items-center justify-between gap-2 px-1.5 pb-1.5">
-        <EmojiButton onPick={(e) => insertAtCaret(textarea.current, body, e, setBody)} />
+        <EmojiButton onPick={(e) => editor.current?.insertText(e)} />
         <GifButton onPick={setGif} />
+        <FormatToggle on={format} onToggle={() => setFormat(!format)} />
+        <ImportantToggle on={important} onToggle={() => setImportant(!important)} />
         {error ? <span className="truncate px-1.5 text-xs text-red-700">{error}</span> : <span className="hidden truncate px-1.5 text-xs text-muted lg:inline">Entrée pour envoyer · Maj+Entrée pour aller à la ligne</span>}
         <button type="button" onClick={send} disabled={!canSend} className="ml-auto rounded p-1.5 text-navy hover:bg-navy-50 disabled:text-muted/50 disabled:hover:bg-transparent" aria-label="Envoyer" title="Envoyer">
           <IconSend width={18} height={18} />
         </button>
       </div>
-    </div>
-  );
-}
-
-/** Bulle de message avec modifier / supprimer pour son auteur. */
-export function ChatBubble({ id, body, mine, children }: { id: string; body: string; mine: boolean; children: React.ReactNode }) {
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(body);
-  const [pending, start] = useTransition();
-  if (editing)
-    return (
-      <div className="w-full max-w-[560px] space-y-2 rounded-lg bg-white p-2 shadow-sm">
-        <textarea className="input min-h-16" value={value} onChange={(e) => setValue(e.target.value)} autoFocus aria-label="Message" />
-        <div className="flex justify-end gap-2">
-          <button className="btn btn-ghost" onClick={() => setEditing(false)}>Annuler</button>
-          <button className="btn btn-primary" disabled={pending || !value.trim()} onClick={() => start(async () => { await editChatMessage(id, value); setEditing(false); })}>
-            Enregistrer
-          </button>
-        </div>
-      </div>
-    );
-  return (
-    <div className={`group/bubble relative flex items-start gap-1 ${mine ? "flex-row-reverse" : ""}`}>
-      {children}
-      {mine && (
-        <div className="flex shrink-0 items-center opacity-100 transition sm:opacity-0 sm:group-hover/bubble:opacity-100 sm:focus-within:opacity-100">
-          <button type="button" onClick={() => { setValue(body); setEditing(true); }} className="rounded p-1 text-muted hover:bg-black/5 hover:text-text" aria-label="Modifier le message" title="Modifier">
-            <IconEdit width={14} height={14} />
-          </button>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => { if (confirm("Supprimer ce message ?")) start(() => deleteChatMessage(id)); }}
-            className="rounded p-1 text-muted hover:bg-red-50 hover:text-red-700"
-            aria-label="Supprimer le message"
-            title="Supprimer"
-          >
-            <IconTrash width={14} height={14} />
-          </button>
-        </div>
-      )}
     </div>
   );
 }
@@ -187,9 +197,17 @@ export function PeoplePicker({ people, selected, setSelected, autoFocus }: { peo
 export function NewConversationForm({ people, initial }: { people: Person[]; initial: Person[] }) {
   const [selected, setSelected] = useState<Person[]>(initial);
   const [state, action, pending] = useActionState(startConversation, undefined);
-  const [body, setBody] = useState("");
+  const editor = useRef<RichEditorHandle>(null);
+  const form = useRef<HTMLFormElement>(null);
   return (
-    <form action={action} className="flex min-h-0 flex-1 flex-col">
+    <form
+      ref={form}
+      action={(fd) => {
+        fd.set("html", editor.current?.getHTML() ?? "");
+        return action(fd);
+      }}
+      className="flex min-h-0 flex-1 flex-col"
+    >
       <div className="space-y-2 border-b border-line bg-white px-4 py-3 sm:px-6">
         <PeoplePicker people={people} selected={selected} setSelected={setSelected} autoFocus={initial.length === 0} />
         {selected.length > 1 && (
@@ -202,22 +220,15 @@ export function NewConversationForm({ people, initial }: { people: Person[]; ini
       <div className="border-t border-line bg-paper px-3 py-3 sm:px-6">
         {state?.error && <p className="mb-2 text-sm text-red-700">{state.error}</p>}
         <div className="flex items-end gap-2 rounded-md border border-line bg-white focus-within:border-b-2 focus-within:border-b-navy">
-          <textarea
-            name="body"
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            rows={1}
-            autoFocus={initial.length > 0}
-            placeholder="Tapez un message"
-            aria-label="Premier message"
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                e.currentTarget.form?.requestSubmit();
-              }
-            }}
-            className="block flex-1 resize-none bg-transparent px-3 py-2.5 text-[14px] outline-none placeholder:text-muted/80"
-          />
+          <div className="min-w-0 flex-1">
+            <RichEditor
+              id="new-chat-body"
+              handleRef={editor}
+              placeholder="Tapez un message"
+              autoFocus={initial.length > 0}
+              onSubmit={() => form.current?.requestSubmit()}
+            />
+          </div>
           <button disabled={pending || selected.length === 0} className="m-1.5 rounded p-1.5 text-navy hover:bg-navy-50 disabled:text-muted/50" aria-label="Envoyer" title="Envoyer">
             <IconSend width={18} height={18} />
           </button>

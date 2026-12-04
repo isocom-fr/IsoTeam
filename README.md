@@ -54,8 +54,8 @@ Pour développer avec des données d'exemple fictives (efface toute la base, ref
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | avec `smtp` | Serveur d'envoi ; port 465 = TLS direct, 587 = STARTTLS |
 | `APP_URL` | avec `smtp` | Adresse publique du site, utilisée dans les liens des e-mails |
 | `CRON_SECRET` | non | Protège `POST /api/cron/mail`, qui relance les e-mails en échec |
-| `GIPHY_API_KEY` | non | Active le bouton GIF dans les messages (clé créée sur developers.giphy.com). Sans clé, le bouton n'apparaît pas |
-| `GIPHY_RATING` | non | Classement des GIF autorisés, `g` (tout public) par défaut |
+| `KLIPY_API_KEY` | non | Active le bouton GIF dans les messages (clé créée sur partner.klipy.com/api-keys). Sans clé, le bouton n'apparaît pas |
+| `KLIPY_CONTENT_FILTER` | non | Filtre de contenu KLIPY : `off`, `low`, `medium` ou `high` (défaut, le plus strict) |
 | `ALLOW_SIGNUP` | non | `true` rouvre l'inscription publique. Par défaut fermée : les comptes sont créés dans Administration. Lu au build : rebuild après changement |
 
 ## Déployer
@@ -97,10 +97,25 @@ Fonctionnement : l'e-mail est d'abord enregistré dans la table `EmailOutbox`, p
 
 Dans les publications, les réponses et les conversations :
 - **Émojis** : sélecteur par catégories (Smileys, Gestes, Cœurs et symboles, Travail, Nourriture et fête, Nature et météo), recherche en français (« merci », « bravo », « colis »…), onglet « Récents » mémorisé sur l'appareil. Les émojis tapés directement au clavier fonctionnent aussi.
-- **GIF** : recherche GIPHY (tendances à l'ouverture), aperçu avant envoi, texte et GIF dans le même message. La recherche passe par le serveur (`/api/gifs`), la clé n'est jamais envoyée au navigateur. Seules les images du CDN GIPHY sont affichées en ligne ; tout autre lien d'image reste un simple lien.
+- **GIF** : recherche KLIPY (tendances à l'ouverture), aperçu avant envoi, texte et GIF dans le même message. La recherche passe par le serveur (`/api/gifs`), la clé n'est jamais envoyée au navigateur ; KLIPY reçoit un identifiant d'utilisateur haché, jamais le nom ni l'e-mail. Seules les images du CDN KLIPY (`static*.klipy.com`) sont affichées en ligne ; tout autre lien d'image reste un simple lien.
 - Dans les aperçus, la recherche, l'activité et les e-mails, un GIF apparaît comme « [GIF] ».
 
-À savoir : les images GIF sont chargées directement depuis les serveurs de GIPHY par le navigateur de chacun (GIPHY voit donc l'adresse IP des personnes qui affichent un GIF). La clé GIPHY gratuite de départ est limitée en nombre de requêtes ; vérifier les conditions et la mention « Powered by GIPHY » exigée dans les conditions d'utilisation de GIPHY au moment de créer la clé.
+À savoir : les images GIF sont chargées directement depuis les serveurs de KLIPY par le navigateur de chacun (KLIPY voit donc l'adresse IP des personnes qui affichent un GIF). La clé de test KLIPY est limitée à 100 appels par heure ; la clé de production se demande dans le Partner Panel. Désactiver les publicités pour la clé dans le Partner Panel (« Update App Details ») : le serveur écarte de toute façon les résultats qui ne sont pas des GIF. La mention « Propulsé par KLIPY » est affichée dans le sélecteur ; vérifier les règles d'attribution de KLIPY (docs.klipy.com/attribution) avant la mise en production.
+
+## Messages : mise en forme, épinglés, enregistrés, lecture
+
+- **Mise en forme** (bouton « Mise en forme » ou raccourcis) : gras (Ctrl+B), italique (Ctrl+I), souligné (Ctrl+U), barré, titre, listes à puces et numérotées, citation, code, liens. Entrée envoie, Maj+Entrée va à la ligne ; dans une liste, Entrée crée un nouvel élément et Ctrl+Entrée envoie.
+- **Sécurité** : le HTML produit par l'éditeur est nettoyé côté serveur avec une liste blanche stricte (`src/lib/rich.ts`, bibliothèque sanitize-html) avant l'enregistrement, puis de nouveau à l'affichage. Pas de script, pas d'attribut d'événement, pas de style, liens `http`, `https` et `mailto` seulement, images limitées aux GIF du CDN KLIPY. Le texte brut est recalculé par le serveur (recherche, mentions, e-mails, aperçus). Un message sans mise en forme est stocké en texte brut, comme avant.
+- **Important** (bouton « ! ») : publication ou message privé mis en évidence en rouge ; l'e-mail porte « [Important] » et, en conversation privée, passe outre la limite d'un e-mail toutes les 30 minutes.
+- **Menu « … » d'un message** : Enregistrer (retrouvé dans **Menu du compte › Éléments enregistrés**), Épingler (bandeau « Épinglé » en haut du canal ou de la conversation, 10 au plus), Marquer comme non lu (conversation), Modifier, Supprimer.
+- **Annuler une suppression** : le message disparaît aussitôt pour tout le monde ; la personne qui l'a supprimé voit « Annuler » pendant 10 minutes, puis le message est effacé définitivement (purge par `/api/cron/mail` et à chaque suppression).
+- **Confirmations de lecture** (conversations privées, actives pour tous) : « Envoyé » puis « Vu » sous mon dernier message, « Lu par X sur Y » dans un groupe ; icône sur chacun de mes messages. Un message n'est compté comme lu que si l'onglet est visible. « Marquer comme non lu » ne retire pas le « Vu » déjà donné.
+- **Non-lus** : filtre « Non lus » et « Tout marquer comme lu » dans Conversation et Activité, « Marquer comme non lu » sur une conversation, un message ou une notification. Pastille du nombre de notifications non lues sur l'icône Activité.
+- **Statut** (menu du compte) : message avec durée (1 h, 4 h, aujourd'hui, cette semaine, sans fin) et lieu du jour « Au bureau » ou « À distance », affichés dans l'en-tête des conversations à deux. Le lieu s'efface tout seul le lendemain (heure de Paris).
+
+## Mentions de groupe
+
+Dans un canal, après « @ » : **@canal** et **@équipe** préviennent tous les membres de l'équipe ; les groupes créés dans **Administration › Groupes de mention** (par exemple @prod, @commerciaux) préviennent leurs membres qui font partie de l'équipe. Ils reçoivent la mention dans Activité (« Julie a mentionné @prod ») et par e-mail selon leurs préférences. Les identifiants canal, equipe, équipe, channel, team et tous sont réservés.
 
 ## Fusion de canaux
 
