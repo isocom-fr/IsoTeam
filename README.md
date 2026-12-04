@@ -7,8 +7,8 @@ Espace de travail d'équipe aux couleurs Isocom : équipes, canaux, publications
 | | |
 |---|---|
 | ![Canal](docs/apercu/1-canal-publications.png) | ![Fil](docs/apercu/2-fil.png) |
-| ![Activité](docs/apercu/3-activite.png) | ![Recherche](docs/apercu/4-recherche.png) |
-| ![Fichiers du canal](docs/apercu/5-fichiers-canal.png) | ![Accueil](docs/apercu/6-accueil.png) |
+| ![Notifications](docs/apercu/38-notifications-filtres.png) | ![Recherche](docs/apercu/4-recherche.png) |
+| ![Administration › Fichiers](docs/apercu/36-admin-fichiers.png) | ![Accueil](docs/apercu/6-accueil.png) |
 
 | ![Conversation](docs/apercu/8-conversation.png) | ![Administration](docs/apercu/9-admin-utilisateur.png) |
 | ![Raccourcis](docs/apercu/11-raccourcis.png) | ![Barre latérale](docs/apercu/12-admin-barre-laterale.png) |
@@ -97,7 +97,13 @@ Chacun clique ensuite une fois sur « Connecter mon agenda Google » dans l'ongl
 
 ## Raccourcis de la barre latérale
 
-Administration > Barre latérale : nom, adresse, icône (liste intégrée ou image par URL), ordre, affichage. Ouverture dans un nouvel onglet. Par défaut : Mail (`https://mail.google.com/a/iso-com.fr`), Tâches (`https://task.iso-com.fr`), Production (`https://isocom26.github.io/stockbadge/?v=2`). Le raccourci Agenda n'existe plus : l'onglet Agenda le remplace (supprimer l'ancien raccourci dans Administration si la base en contient encore un).
+Ordre de la barre latérale : Notifications, Messages, Équipes, Tâches, Agenda, Administration (admins seulement), puis, après un séparateur, les raccourcis externes.
+
+Administration > Barre latérale : nom, adresse, icône (liste intégrée ou image par URL), ordre, affichage. Ouverture dans un nouvel onglet. Par défaut : Mail (`https://mail.google.com/a/iso-com.fr`), Tâches (`https://task.iso-com.fr`), Production (`https://isocom26.github.io/stockbadge/?v=2`), Téléphonie (`https://3cx-isocom.intuidis.com:5001/`, ajouté par migration). Les raccourcis nommés « Agenda » ou « Tâches » sont masqués de la barre : les modules intégrés les remplacent (le raccourci Tâches reste utilisé par la page Tâches provisoire jusqu'au lot T1).
+
+## Fichiers (administration)
+
+Les onglets Fichiers et À propos des canaux sont retirés ; les fichiers restent visibles dans les messages, et les paramètres du canal (renommer, fusionner, supprimer) passent derrière le bouton ⚙ de l'en-tête. **Administration › Fichiers** sert à purger les fichiers lourds : filtres par nom, type et taille, tri par Nom, Emplacement, Partagé par, Modifié et Taille (taille décroissante par défaut, 500 lignes au plus), sélection multiple et « Supprimer la sélection » après confirmation. La suppression est définitive : le fichier disparaît des messages et du stockage.
 
 ## Notifications par e-mail
 
@@ -125,16 +131,16 @@ Dans les publications, les réponses et les conversations :
 - **Menu « … » d'un message** : Enregistrer (retrouvé dans **Menu du compte › Éléments enregistrés**), Épingler (bandeau « Épinglé » en haut du canal ou de la conversation, 10 au plus), Marquer comme non lu (conversation), Modifier, Supprimer.
 - **Annuler une suppression** : le message disparaît aussitôt pour tout le monde ; la personne qui l'a supprimé voit « Annuler » pendant 10 minutes, puis le message est effacé définitivement (purge par `/api/cron/mail` et à chaque suppression).
 - **Confirmations de lecture** (conversations privées, actives pour tous) : « Envoyé » puis « Vu » sous mon dernier message, « Lu par X sur Y » dans un groupe ; icône sur chacun de mes messages. Un message n'est compté comme lu que si l'onglet est visible. « Marquer comme non lu » ne retire pas le « Vu » déjà donné.
-- **Non-lus** : filtre « Non lus » et « Tout marquer comme lu » dans Conversation et Activité, « Marquer comme non lu » sur une conversation, un message ou une notification. Pastille du nombre de notifications non lues sur l'icône Activité.
+- **Non-lus** : filtre « Non lus » et « Tout marquer comme lu » dans Messages et Notifications, « Marquer comme non lu » sur une conversation, un message ou une notification. Pastille du nombre de notifications non lues sur l’icône Notifications.
 - **Statut** (menu du compte) : message avec durée (1 h, 4 h, aujourd'hui, cette semaine, sans fin) et lieu du jour « Au bureau » ou « À distance », affichés dans l'en-tête des conversations à deux. Le lieu s'efface tout seul le lendemain (heure de Paris).
 
 ## Mentions de groupe
 
-Dans un canal, après « @ » : **@canal** et **@équipe** préviennent tous les membres de l'équipe ; les groupes créés dans **Administration › Groupes de mention** (par exemple @prod, @commerciaux) préviennent leurs membres qui font partie de l'équipe. Ils reçoivent la mention dans Activité (« Julie a mentionné @prod ») et par e-mail selon leurs préférences. Les identifiants canal, equipe, équipe, channel, team et tous sont réservés.
+Dans un canal, après « @ » : **@canal** et **@équipe** préviennent tous les membres de l'équipe ; les groupes créés dans **Administration › Groupes de mention** (par exemple @prod, @commerciaux) préviennent leurs membres qui font partie de l'équipe. Ils reçoivent la mention dans Notifications (« Julie a mentionné @prod ») et par e-mail selon leurs préférences. Les identifiants canal, equipe, équipe, channel, team et tous sont réservés.
 
 ## Fusion de canaux
 
-Dans **À propos** d'un canal : « Fusionner ce canal dans un autre ». Les publications, réponses, réactions et fichiers sont déplacés dans le canal choisi (date d'origine conservée, mention « Déplacé depuis « ancien canal » »), le canal source est supprimé et son ancienne adresse redirige vers le canal cible, y compris après plusieurs fusions successives.
+Dans les **Paramètres du canal** (bouton ⚙) : « Fusionner ce canal dans un autre ». Les publications, réponses, réactions et fichiers sont déplacés dans le canal choisi (date d'origine conservée, mention « Déplacé depuis « ancien canal » »), le canal source est supprimé et son ancienne adresse redirige vers le canal cible, y compris après plusieurs fusions successives.
 - Propriétaire de l'équipe : vers un canal de la même équipe.
 - Administrateur : vers n'importe quelle équipe (les contenus deviennent visibles des membres de l'équipe cible).
 - Le canal Général ne peut pas être fusionné dans un autre (il peut recevoir une fusion). L'opération est irréversible.

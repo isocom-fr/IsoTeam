@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import { fromHHMM } from "@/lib/mail/quiet";
 import { notifyTeamAdded } from "@/lib/notify";
 import { requireAdmin, requireUser } from "@/lib/session";
+import { getStorage } from "@/lib/storage";
 import type { FormState } from "@/lib/actions";
 
 const AVATAR_COLORS = ["#1E3151", "#EB6A65", "#E7711B", "#2A4470", "#B9403B", "#3E7C6B", "#7A4E9C", "#2B6CB0"];
@@ -275,4 +276,17 @@ export async function adminDeleteGroup(groupId: string) {
   await requireAdmin();
   await db.mentionGroup.delete({ where: { id: groupId } });
   done();
+}
+
+/** Administration > Fichiers : suppression définitive (base + stockage) d'une sélection de fichiers. */
+export async function adminDeleteFiles(ids: string[]): Promise<{ deleted: number; freed: number }> {
+  await requireAdmin();
+  const unique = [...new Set(ids.filter((x) => typeof x === "string"))].slice(0, 500);
+  if (unique.length === 0) return { deleted: 0, freed: 0 };
+  const files = await db.file.findMany({ where: { id: { in: unique } }, select: { id: true, size: true, storageKey: true } });
+  await db.file.deleteMany({ where: { id: { in: files.map((f) => f.id) } } });
+  // La base d'abord : si la suppression physique échoue, le fichier n'est plus référencé (journalisé pour nettoyage).
+  await Promise.all(files.map((f) => getStorage().delete(f.storageKey).catch((e) => console.error("Suppression stockage", f.storageKey, e))));
+  revalidatePath("/", "layout");
+  return { deleted: files.length, freed: files.reduce((n, f) => n + f.size, 0) };
 }

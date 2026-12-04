@@ -36,7 +36,7 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | User.quiet* | Enabled, Start, End (minutes, heure de Paris), Weekend | période de tranquillité : e-mails différés (EmailOutbox.deferred) puis regroupés en récapitulatif |
 | EmailOutbox | to, subject, html, text, kind, dedupeKey, attempts, nextAttemptAt, sentAt | file d'envoi durable, nouvelles tentatives |
 | GoogleToken | userId, refreshEnc (chiffré), accessToken, expiresAt, scope | agenda Google en lecture seule ; supprimé à la déconnexion ou si Google refuse le jeton |
-| File | teamId, channelId, uploaderId, messageId?, name, mimeType, size, storageKey | messageId nul = envoyé depuis l'onglet Fichiers |
+| File | teamId, channelId, uploaderId, messageId?, name, mimeType, size, storageKey | messageId nul = envoyé depuis l'ancien onglet Fichiers (retiré) |
 
 ## Écrans
 | Route | Écran |
@@ -54,15 +54,16 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | `/admin/liens` | Raccourcis de la barre latérale (Mail, Tâches, Production…) : nom, URL, icône, ordre, affichage |
 | `/teams` | Mes équipes + équipes publiques à rejoindre |
 | `/teams/new` | Créer une équipe |
-| `/t/[team]` | Vue d'équipe : canaux, membres, fichiers récents |
+| `/t/[team]` | Vue d'équipe : canaux, membres |
 | `/t/[team]/[channel]` | Publications : nouvelle publication avec objet, « Ouvrir N réponses », 2 dernières réponses, répondre, réactions, mentions |
 | `/t/[team]/[channel]/fil/[id]` | Fil complet d'une publication, « Accéder au canal » |
-| `/t/[team]/[channel]/files` | Fichiers du canal + envoi |
-| `/t/[team]/[channel]/about` | Statistiques, renommer, fusionner dans un autre canal, supprimer |
-| `/t/[team]/files` | Tous les fichiers de l'équipe, recherche et filtre par type |
+| `/t/[team]/[channel]/files`, `/t/[team]/files` | Anciennes adresses, redirigées vers le canal ou l'équipe |
+| `/t/[team]/[channel]/about` | Paramètres du canal (bouton ⚙ de l'en-tête, plus d'onglets) : statistiques, renommer, fusionner, supprimer |
 | `/t/[team]/new-channel` | Créer un canal |
 | `/t/[team]/settings` | Détails, membres (ajout par e-mail, rôles, retrait), quitter, supprimer |
-| `/files`, `/files/[id]` | Fichiers de toutes mes équipes, aperçu (image, PDF, texte, CSV) + téléchargement |
+| `/files/[id]` | Aperçu d'un fichier (image, PDF, texte, CSV) + téléchargement ; `/files` redirige vers Administration › Fichiers (admins) ou Équipes |
+| `/admin/fichiers` | Administration › Fichiers : tous les fichiers, filtres (nom, type, taille ≥ 1/10/50 Mo), tri par Nom, Emplacement, Partagé par, Modifié, Taille ; sélection multiple et suppression définitive (base et stockage) |
+| `/activite` | Notifications : filtres Tout, Non lus, @Mentions, Réponses, Réactions, Messages, Équipes, Tâches (vide jusqu'au lot T2) |
 
 Sur ordinateur, les pages d'équipe affichent le panneau « Équipes » (vues rapides Mentions/Réponses, arborescence équipes et canaux avec date du dernier message).
 

@@ -5,13 +5,20 @@ import { channelLabel } from "@/components/channel-header";
 import { findGroupMentions } from "@/lib/notify";
 
 export type ActivityKind = "reponse" | "mention" | "reaction";
+/** Origine de la notification : canal d'équipe, conversation (Messages) ou tâche (à venir avec les Tâches). */
+export type ActivitySource = "equipe" | "message" | "tache";
 export type ActivityItem = {
   key: string;
   kind: ActivityKind;
+  source: ActivitySource;
   at: Date;
   who: { name: string; avatarColor: string };
   text: string;
+  /** Fil de canal, ou « c:<id> » pour une conversation */
   threadId: string;
+  /** Conversation à ouvrir (source « message ») */
+  conversationId?: string;
+  /** Emplacement : équipe › canal, ou « Messages » › titre de la conversation */
   team: string;
   channel: string;
   emoji?: string;
@@ -35,7 +42,9 @@ export async function loadActivity(user: { id: string; name: string; activityRea
   const loc = { channel: { include: { team: true } }, author: true } as const;
   const tokens = [user.name, "canal", "équipe", "equipe", ...myGroups.map((g) => g.handle)];
 
-  const [replies, mentionCandidates, reactions] = await Promise.all([
+  const inMyConversations = { conversation: { members: { some: { userId } } }, deletedAt: null };
+  const conv = { conversation: { include: { members: { include: { user: { select: { id: true, name: true } } } } } } } as const;
+  const [replies, mentionCandidates, reactions, chatMentionCandidates, chatReactions] = await Promise.all([
     db.message.findMany({
       where: {
         ...inMyTeams,
@@ -59,7 +68,22 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       orderBy: { createdAt: "desc" },
       take: 60,
     }),
+    // Messages : mentions nominatives dans les conversations de groupe, réactions à mes messages.
+    db.chatMessage.findMany({
+      where: { ...inMyConversations, createdAt: { gte: since }, authorId: { not: userId }, body: { contains: `@${user.name}`, mode: "insensitive" } },
+      include: { author: true, ...conv },
+      orderBy: { createdAt: "desc" },
+      take: 60,
+    }),
+    db.chatReaction.findMany({
+      where: { createdAt: { gte: since }, userId: { not: userId }, message: { authorId: userId, ...inMyConversations } },
+      include: { user: true, message: { include: conv } },
+      orderBy: { createdAt: "desc" },
+      take: 60,
+    }),
   ]);
+  const convLabel = (c: { title: string | null; members: { user: { id: string; name: string } }[] }) =>
+    c.title || c.members.filter((m) => m.user.id !== userId).map((m) => m.user.name).join(", ") || "Conversation";
 
   // Vérification fine des mentions (« @prod » ne doit pas répondre à « @production »).
   const mentions = mentionCandidates.flatMap((m) => {
@@ -74,6 +98,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
     ...mentions.map(({ m, via }) => ({
       key: `m-${m.id}`,
       kind: "mention" as const,
+      source: "equipe" as const,
       at: m.createdAt,
       who: m.author,
       text: m.subject ? `${m.subject} · ${plainText(m.body)}` : plainText(m.body),
@@ -87,6 +112,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       .map((m) => ({
         key: `r-${m.id}`,
         kind: "reponse" as const,
+        source: "equipe" as const,
         at: m.createdAt,
         who: m.author,
         text: plainText(m.body) || "a partagé un fichier",
@@ -97,12 +123,40 @@ export async function loadActivity(user: { id: string; name: string; activityRea
     ...reactions.map((r) => ({
       key: `x-${r.id}`,
       kind: "reaction" as const,
+      source: "equipe" as const,
       at: r.createdAt,
       who: r.user,
       text: r.message.subject || plainText(r.message.body),
       threadId: r.message.parentId ?? r.message.id,
       team: r.message.channel.team.name,
       channel: channelLabel(r.message.channel),
+      emoji: r.emoji,
+    })),
+    ...chatMentionCandidates
+      .filter((m) => findGroupMentions(m.body, [user.name]).size > 0)
+      .map((m) => ({
+        key: `cm-${m.id}`,
+        kind: "mention" as const,
+        source: "message" as const,
+        at: m.createdAt,
+        who: m.author,
+        text: plainText(m.body),
+        threadId: `c:${m.conversationId}`,
+        conversationId: m.conversationId,
+        team: "Messages",
+        channel: convLabel(m.conversation),
+      })),
+    ...chatReactions.map((r) => ({
+      key: `cx-${r.id}`,
+      kind: "reaction" as const,
+      source: "message" as const,
+      at: r.createdAt,
+      who: r.user,
+      text: plainText(r.message.body) || "un fichier",
+      threadId: `c:${r.message.conversationId}`,
+      conversationId: r.message.conversationId,
+      team: "Messages",
+      channel: convLabel(r.message.conversation),
       emoji: r.emoji,
     })),
   ];

@@ -46,7 +46,7 @@ async function About({ params }: { params: Promise<{ team: string; channel: stri
 
         {membership ? (
           <ActionForm action={updateChannel.bind(null, channel.id)} className="card space-y-4 p-5">
-            <h2 className="font-display text-lg font-bold text-ink">Informations du canal</h2>
+            <h2 className="font-display text-lg font-bold text-ink">Paramètres du canal</h2>
             <div>
               <label className="label" htmlFor="name">Nom</label>
               <input className="input" id="name" name="name" defaultValue={channel.name} required maxLength={40} />

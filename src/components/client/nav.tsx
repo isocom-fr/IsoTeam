@@ -2,15 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconActivity, IconCalendar, IconChat, IconFiles, IconSettings, IconTeams } from "@/components/icons";
+import { IconActivity, IconCalendar, IconChat, IconSettings, IconTasks, IconTeams } from "@/components/icons";
 import { AppIcon, type AppLinkData } from "@/components/app-icons";
 
 const ITEMS = [
-  { href: "/activite", match: ["/activite"], label: "Activité", Icon: IconActivity },
-  { href: "/conversations", match: ["/conversations"], label: "Message", Icon: IconChat },
+  { href: "/activite", match: ["/activite"], label: "Notifications", Icon: IconActivity },
+  { href: "/conversations", match: ["/conversations"], label: "Messages", Icon: IconChat },
   { href: "/teams", match: ["/teams", "/t/"], label: "Équipes", Icon: IconTeams },
+  { href: "/taches", match: ["/taches"], label: "Tâches", Icon: IconTasks },
   { href: "/agenda", match: ["/agenda"], label: "Agenda", Icon: IconCalendar },
-  { href: "/files", match: ["/files"], label: "Fichiers", Icon: IconFiles },
 ];
 
 function isActive(path: string, match: string[]) {

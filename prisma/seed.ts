@@ -356,6 +356,7 @@ async function main() {
       { label: "Mail", url: "https://mail.google.com/a/iso-com.fr", icon: "mail", position: 1 },
       { label: "Tâches", url: "https://task.iso-com.fr", icon: "tasks", position: 3 },
       { label: "Production", url: "https://isocom26.github.io/stockbadge/?v=2", icon: "factory", position: 4 },
+      { label: "Téléphonie", url: "https://3cx-isocom.intuidis.com:5001/", icon: "phone", position: 5 },
     ],
   });
   await db.conversation.deleteMany();

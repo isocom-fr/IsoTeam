@@ -14,6 +14,10 @@ import { StatusForm } from "@/components/client/status-form";
 import { db } from "@/lib/db";
 import { AppIcon } from "@/components/app-icons";
 
+/** Raccourcis remplacés par un module intégré (Agenda, Tâches) : masqués pour éviter les doublons. */
+const NATIVE = new Set(["agenda", "taches"]);
+const notNative = <T extends { label: string }>(l: T) => !NATIVE.has(l.label.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase());
+
 async function navData() {
   const user = await requireUser();
   const [unread, activity, links] = await Promise.all([
@@ -21,7 +25,7 @@ async function navData() {
     loadActivity(user).then((items) => items.filter((i) => !i.read).length),
     db.appLink.findMany({ where: { enabled: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { id: true, label: true, url: true, icon: true, iconUrl: true } }),
   ]);
-  return { unread, activity, isAdmin: user.role === "ADMIN", links };
+  return { unread, activity, isAdmin: user.role === "ADMIN", links: links.filter(notNative) };
 }
 
 async function Rail() {
@@ -36,7 +40,7 @@ async function Mobile() {
 
 async function UserMenu() {
   const user = await requireUser();
-  const links = await db.appLink.findMany({ where: { enabled: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] });
+  const links = (await db.appLink.findMany({ where: { enabled: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] })).filter(notNative);
   const status = currentStatus(user);
   return (
     <details className="relative">

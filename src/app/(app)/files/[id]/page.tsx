@@ -51,7 +51,7 @@ async function Preview({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <div className="mx-auto w-full max-w-5xl p-4 sm:p-8">
-      <Link href={`/t/${file.team.slug}/${file.channel.slug}/files`} className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-text">
+      <Link href={`/t/${file.team.slug}/${file.channel.slug}`} className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-text">
         <IconBack width={16} height={16} /> {file.team.name} › {file.channel.isDefault ? "Général" : file.channel.name}
       </Link>
       <div className="mb-5 flex flex-wrap items-start gap-3">
@@ -95,7 +95,7 @@ async function Preview({ params }: { params: Promise<{ id: string }> }) {
 
       {canDelete && (
         <div className="mt-6 flex justify-end">
-          <ConfirmAction action={async () => { "use server"; await deleteFile(file.id); const { redirect } = await import("next/navigation"); redirect(`/t/${file.team.slug}/${file.channel.slug}/files`); }} confirmText={`Supprimer « ${file.name} » ?`}>
+          <ConfirmAction action={async () => { "use server"; await deleteFile(file.id); const { redirect } = await import("next/navigation"); redirect(`/t/${file.team.slug}/${file.channel.slug}`); }} confirmText={`Supprimer « ${file.name} » ?`}>
             Supprimer le fichier
           </ConfirmAction>
         </div>

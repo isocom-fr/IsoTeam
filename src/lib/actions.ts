@@ -572,7 +572,7 @@ export async function toggleSaved(kind: "message" | "chat", id: string) {
 
 /* ---------- Activité : lu / non lu ---------- */
 
-const ACTIVITY_KEY_RE = /^[mrx]-[a-z0-9]{6,40}$/;
+const ACTIVITY_KEY_RE = /^(?:[mrx]|c[mx])-[a-z0-9]{6,40}$/;
 
 export async function setActivityRead(keys: string[], read: boolean) {
   const user = await requireUser();

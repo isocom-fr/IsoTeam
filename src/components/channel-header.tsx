@@ -1,5 +1,6 @@
+import Link from "next/link";
 import { TeamBadge } from "@/components/ui";
-import { Tabs } from "@/components/client/nav";
+import { IconSettings } from "@/components/icons";
 import { MobileBack, JoinBanner } from "@/components/team-bits";
 
 export function channelLabel(c: { name: string; isDefault?: boolean }) {
@@ -17,7 +18,6 @@ export function ChannelHeader({
   isMember: boolean;
   actions?: React.ReactNode;
 }) {
-  const base = `/t/${team.slug}/${channel.slug}`;
   return (
     <div className="shrink-0 border-b border-line bg-white">
       {!isMember && <JoinBanner teamId={team.id} teamName={team.name} />}
@@ -32,14 +32,19 @@ export function ChannelHeader({
             <p className="truncate text-xs text-muted">{team.name}</p>
           </div>
         </div>
-        <Tabs
-          tabs={[
-            { href: base, label: "Publications", match: `${base}/fil/` },
-            { href: `${base}/files`, label: "Fichiers" },
-            { href: `${base}/about`, label: "À propos" },
-          ]}
-        />
-        {actions && <div className="ml-auto">{actions}</div>}
+        <div className="ml-auto flex items-center gap-1">
+          {actions}
+          {isMember && (
+            <Link
+              href={`/t/${team.slug}/${channel.slug}/about`}
+              className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-navy"
+              aria-label="Paramètres du canal"
+              title="Paramètres du canal"
+            >
+              <IconSettings width={18} height={18} />
+            </Link>
+          )}
+        </div>
       </div>
     </div>
   );

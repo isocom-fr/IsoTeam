@@ -2,9 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { getTeamForUser, requireUser } from "@/lib/session";
-import { formatBytes } from "@/lib/utils";
-import { Avatar, FileIcon, PageSkeleton, TeamBadge } from "@/components/ui";
-import { IconBack, IconChat, IconFiles, IconLock, IconPlus, IconSettings } from "@/components/icons";
+import { Avatar, PageSkeleton, TeamBadge } from "@/components/ui";
+import { IconBack, IconChat, IconLock, IconPlus, IconSettings } from "@/components/icons";
 import { JoinBanner } from "@/components/team-bits";
 import { channelLabel } from "@/components/channel-header";
 import { LocalTime } from "@/components/client/misc";
@@ -13,7 +12,7 @@ async function Overview({ params }: { params: Promise<{ team: string }> }) {
   const { team: slug } = await params;
   const user = await requireUser();
   const { team, membership } = await getTeamForUser(slug, user.id);
-  const [channels, members, files] = await Promise.all([
+  const [channels, members] = await Promise.all([
     db.channel.findMany({
       where: { teamId: team.id },
       orderBy: [{ isDefault: "desc" }, { name: "asc" }],
@@ -23,7 +22,6 @@ async function Overview({ params }: { params: Promise<{ team: string }> }) {
       },
     }),
     db.membership.findMany({ where: { teamId: team.id }, include: { user: true }, orderBy: [{ role: "asc" }, { joinedAt: "asc" }] }),
-    db.file.findMany({ where: { teamId: team.id }, orderBy: { createdAt: "desc" }, take: 6, include: { uploader: true, channel: true } }),
   ]);
   const base = `/t/${team.slug}`;
 
@@ -41,7 +39,6 @@ async function Overview({ params }: { params: Promise<{ team: string }> }) {
             <p className="mt-1 max-w-2xl text-muted">{team.description || "Pas encore de description."}</p>
           </div>
           <div className="flex w-full gap-2 sm:w-auto">
-            <Link href={`${base}/files`} className="btn btn-outline"><IconFiles width={16} height={16} /> Fichiers</Link>
             {membership && (
               <Link href={`${base}/settings`} className="btn btn-outline"><IconSettings width={16} height={16} /> {membership.role === "OWNER" ? "Gérer" : "Membres"}</Link>
             )}
@@ -102,29 +99,6 @@ async function Overview({ params }: { params: Promise<{ team: string }> }) {
               </ul>
             </section>
 
-            <section>
-              <div className="mb-2 flex items-center justify-between">
-                <h2 className="font-display text-base font-semibold text-navy">Fichiers récents</h2>
-                <Link href={`${base}/files`} className="text-sm text-navy hover:underline">Tous les fichiers</Link>
-              </div>
-              {files.length === 0 ? (
-                <p className="card p-4 text-sm text-muted">Aucun fichier partagé pour l’instant.</p>
-              ) : (
-                <ul className="card divide-y divide-line">
-                  {files.map((f) => (
-                    <li key={f.id}>
-                      <Link href={`/files/${f.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-paper">
-                        <FileIcon mime={f.mimeType} name={f.name} size={32} />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium">{f.name}</p>
-                          <p className="truncate text-xs text-muted">{channelLabel(f.channel)} · {f.uploader.name.split(" ")[0]} · <LocalTime iso={f.createdAt.toISOString()} mode="list" /> · {formatBytes(f.size)}</p>
-                        </div>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
           </div>
         </div>
       </div>
