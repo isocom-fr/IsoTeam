@@ -12,8 +12,28 @@ Firebase App Hosting fait tourner l'application Next.js. La base PostgreSQL peut
 ## 2. Base PostgreSQL
 **Option A, Postgres managé externe (le plus simple)** : créer une base (ex. Neon, région Europe), copier la chaîne de connexion avec `sslmode=require`.
 
-**Option B, Firebase SQL Connect (PostgreSQL chez Firebase)** : SQL Connect crée une instance Cloud SQL for PostgreSQL (région au choix, ex. `europe-west1`). IsoTeams n'utilise pas l'API GraphQL de SQL Connect : il se connecte directement à cette base avec Prisma, ce que la doc Firebase prévoit (« connect to the SQL Connect-managed Cloud SQL database directly via a SQL client », rôle IAM `roles/cloudsql.client` puis `firebase dataconnect:sql:grant`). À la création, refuser que SQL Connect gère les migrations : c'est Prisma qui s'en charge. Points à valider sur ton projet : la chaîne de connexion depuis App Hosting (IP publique + SSL, ou socket Cloud SQL) n'est pas documentée côté Firebase et je n'ai pas pu la tester. Essai gratuit 90 jours (Spark) ou 3 mois (Blaze), puis Cloud SQL à partir d'environ 9,37 $/mois selon la page tarifaire Firebase : vérifie les montants au moment de décider.
+**Option B, Firebase SQL Connect (PostgreSQL chez Firebase)** : SQL Connect crée une instance Cloud SQL for PostgreSQL (région au choix, ex. `europe-west1`). IsoTeams n'utilise pas l'API GraphQL de SQL Connect : il se connecte directement à cette base avec Prisma, ce que la doc Firebase prévoit (« connect to the SQL Connect-managed Cloud SQL database directly via a SQL client », rôle IAM `roles/cloudsql.client` puis `firebase dataconnect:sql:grant`). À la création, ignorer l'étape du schéma (générateur Gemini) : c'est Prisma qui gère le schéma et les migrations ; ne jamais lancer `firebase dataconnect:sql:migrate`. Essai gratuit de 90 jours, puis tarifs Cloud SQL : vérifie les montants au moment de décider.
 Source : https://firebase.google.com/docs/sql-connect
+
+**Configuration en place pour Isocom** : instance `isoteams-pg` (PostgreSQL 18, `europe-west4`), base `isoteams`, utilisateur `isoteams` (authentification intégrée), nom de connexion `isoteams-c267c:europe-west4:isoteams-pg`.
+
+### Connexion depuis App Hosting
+App Hosting ne monte pas de socket `/cloudsql`. Au démarrage du serveur, `src/instrumentation.ts` lance le **connecteur Cloud SQL** (`@google-cloud/cloud-sql-connector`, `startLocalProxy`) qui ouvre une socket Unix dans `/tmp/cloudsql` et relaie la connexion, chiffrée et authentifiée par IAM, vers l'instance. Pas de réseau autorisé à ouvrir, pas d'IP fixe.
+- Variable `CLOUD_SQL_INSTANCE` (dans `apphosting.yaml`, disponible au runtime seulement).
+- Secret `isoteams-database-url` : `postgresql://isoteams:MOT_DE_PASSE@localhost/isoteams?host=/tmp/cloudsql` (encoder en URL les caractères spéciaux du mot de passe : `@` → `%40`, `/` → `%2F`, `:` → `%3A`, `#` → `%23`…).
+- Le compte de service d'exécution du backend App Hosting doit avoir le rôle **Client Cloud SQL** (`roles/cloudsql.client`) sur le projet.
+Source : https://www.npmjs.com/package/@google-cloud/cloud-sql-connector
+
+### Migrations
+`prisma migrate deploy` n'est **pas** lancé au build (Cloud Build n'a pas accès à Cloud SQL). Avant de pousser sur `main` un commit qui contient une nouvelle migration, l'appliquer depuis un poste :
+```bash
+gcloud auth application-default login          # compte ayant le rôle Client Cloud SQL
+./cloud-sql-proxy --port 5432 isoteams-c267c:europe-west4:isoteams-pg
+# dans un autre terminal, à la racine du dépôt :
+DATABASE_URL='postgresql://isoteams:MOT_DE_PASSE@127.0.0.1:5432/isoteams' npx prisma migrate deploy
+```
+Le même tunnel sert pour `npm run admin:create` (§5). Ne jamais lancer `npm run db:exemple` sur la base de production.
+Source : https://cloud.google.com/sql/docs/postgres/connect-auth-proxy
 
 ## 3. Secrets
 ```bash
@@ -26,7 +46,7 @@ firebase apphosting:secrets:set isoteams-google-client-secret
 ```
 
 ## 4. Backend App Hosting
-Console Firebase > App Hosting > Créer un backend > relier le dépôt GitHub `isocom-fr/IsoTeam`, branche `main`, dossier racine `/`. Chaque push sur `main` redéploie. Le build exécute `prisma migrate deploy` puis `next build` (voir `apphosting.yaml`).
+Console Firebase > App Hosting > Créer un backend > relier le dépôt GitHub `isocom-fr/IsoTeam`, branche `main`, dossier racine `/`. Chaque push sur `main` redéploie. Le build exécute seulement `next build` : les migrations se lancent à part (§2, « Migrations »). Région du backend : `europe-west4`, la même que la base.
 
 ## 5. Premier administrateur
 Depuis un poste ayant accès à la base :
