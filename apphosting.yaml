@@ -1,8 +1,10 @@
 # Firebase App Hosting : configuration de production d'IsoTeams.
 # Les secrets sont créés avec `firebase apphosting:secrets:set <nom>` (voir DEPLOIEMENT-FIREBASE.md).
-# Les migrations Prisma sont appliquées à chaque build, avant `next build`.
+# Les migrations Prisma ne sont PAS lancées au build : Cloud Build n'a pas accès à Cloud SQL.
+# On les applique depuis un poste via le Cloud SQL Auth Proxy avant de pousser un changement
+# de schéma (voir DEPLOIEMENT-FIREBASE.md, « Migrations »).
 scripts:
-  buildCommand: npx prisma migrate deploy && npm run build
+  buildCommand: npm run build
 
 runConfig:
   minInstances: 0
@@ -10,6 +12,14 @@ runConfig:
   memoryMiB: 1024
 
 env:
+  # Instance Cloud SQL : au démarrage, src/instrumentation.ts ouvre un proxy local
+  # (/tmp/cloudsql) via le connecteur Cloud SQL. Le compte de service du backend
+  # doit avoir le rôle « Client Cloud SQL » (roles/cloudsql.client).
+  # DATABASE_URL a alors la forme : postgresql://isoteams:MOT_DE_PASSE@localhost/isoteams?host=/tmp/cloudsql
+  - variable: CLOUD_SQL_INSTANCE
+    value: isoteams-c267c:europe-west4:isoteams-pg
+    availability:
+      - RUNTIME
   - variable: STORAGE_DRIVER
     value: gcs
   # À remplacer par le bucket Storage du projet Firebase (Console > Storage).
