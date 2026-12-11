@@ -8,6 +8,8 @@ const head = Poppins({ subsets: ["latin"], variable: "--font-head", weight: ["50
 export const metadata: Metadata = {
   title: { default: "IsoTeams", template: "%s · IsoTeams" },
   description: "IsoTeams réunit les échanges et les fichiers de chaque pôle Isocom.",
+  applicationName: "IsoTeams",
+  appleWebApp: { capable: true, title: "IsoTeams", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = { themeColor: "#1e3151" };

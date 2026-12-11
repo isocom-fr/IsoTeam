@@ -160,6 +160,14 @@ Chacun règle ensuite dans **Mon compte > Notifications par e-mail**, sur le mod
 
 Fonctionnement : l'e-mail est d'abord enregistré dans la table `EmailOutbox`, puis envoyé juste après la réponse HTTP (`after()` de Next.js). En cas d'échec, il est retenté avec un délai croissant, 5 fois au maximum. Les récapitulatifs de fin de période de tranquillité et les e-mails restés en attente après un arrêt du serveur ne partent que si la file est relancée : appeler toutes les 10 minutes `POST /api/cron/mail` avec l'en-tête `Authorization: Bearer $CRON_SECRET` (Cloud Scheduler sur Firebase).
 
+## Notifications sur l'appareil
+
+**Pastille dans l'onglet** : le titre devient « (3) IsoTeams » et l'icône de l'onglet porte une pastille chiffrée. Le nombre additionne les notifications non lues et les conversations privées non lues ; il est relu à l'affichage de l'onglet, à chaque changement de page et toutes les 30 s (`GET /api/badge`).
+
+**Application installable** : manifeste (`src/app/manifest.ts`), icônes (`public/icons`, `src/app/apple-icon.png`) et service worker (`public/sw.js`, sans cache). Sur iPhone : Safari › Partager › « Sur l'écran d'accueil » ; sur Android et ordinateur : « Installer l'application » dans Chrome ou Edge.
+
+Administration › Notifications › « Sur l'appareil » : chaque canal peut être coupé pour tous (« Activé »), avoir une valeur par défaut, être verrouillé, et les choix personnels peuvent être effacés. Chacun règle les canaux libres dans Mon compte. Lot 2 à venir : notifications système (Web Push) et pastille sur l'icône de l'application installée.
+
 ## Émojis et GIF
 
 Dans les publications, les réponses et les conversations :

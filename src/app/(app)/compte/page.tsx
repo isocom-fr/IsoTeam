@@ -6,11 +6,20 @@ import { NotificationPrefs } from "@/components/client/notification-prefs";
 import { mailDriver } from "@/lib/mail/transport";
 import { EMAIL_KINDS, effectivePrefs, getPolicies } from "@/lib/mail/policy";
 import { ActionForm, SubmitButton } from "@/components/client/forms";
+import { DevicePrefs } from "@/components/client/device-prefs";
+import { DEVICE_CHANNELS, getDevicePolicies, wantsDevice } from "@/lib/device-policy";
 import { Avatar, PageSkeleton } from "@/components/ui";
 
 async function Account() {
   const user = await requireUser();
-  const policies = await getPolicies();
+  const [policies, device] = await Promise.all([getPolicies(), getDevicePolicies()]);
+  const channels = DEVICE_CHANNELS.filter((c) => device[c.channel].enabled).map((c) => ({
+    field: c.field,
+    label: c.label,
+    help: c.help,
+    locked: device[c.channel].locked,
+    value: wantsDevice(user, c.channel, device),
+  }));
   const kinds = EMAIL_KINDS.map((k) => ({ field: k.field, label: k.label, help: k.help, ...policies[k.kind] }));
   return (
     <div className="mx-auto w-full max-w-xl space-y-5 p-4 sm:p-8">
@@ -23,6 +32,7 @@ async function Account() {
           <p className="mt-0.5 text-xs text-muted">Pour modifier votre nom ou votre adresse, contactez un administrateur.</p>
         </div>
       </div>
+      {channels.length > 0 && <DevicePrefs channels={channels} />}
       <section id="notifications" className="scroll-mt-4">
         <NotificationPrefs
           email={user.email}

@@ -11,6 +11,7 @@ import { fromHHMM } from "@/lib/mail/quiet";
 import { notifyTeamAdded } from "@/lib/notify";
 import { requireAdmin, requireUser } from "@/lib/session";
 import { EMAIL_KINDS, getPolicies } from "@/lib/mail/policy";
+import { DEVICE_CHANNELS, getDevicePolicies } from "@/lib/device-policy";
 import { getStorage } from "@/lib/storage";
 import type { FormState } from "@/lib/actions";
 
@@ -211,6 +212,41 @@ export async function adminSaveEmailPolicies(_: FormState, formData: FormData): 
   });
   revalidatePath("/admin/notifications");
   revalidatePath("/compte");
+  return { ok: resets.length ? `Réglages enregistrés. Choix personnels effacés pour : ${resets.join(", ")}.` : "Réglages enregistrés." };
+}
+
+/* ---------- Notifications sur l'appareil ---------- */
+
+/** Choix personnels de l'utilisateur connecté pour les canaux que l'administrateur laisse libres. */
+export async function saveDevicePrefs(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const policies = await getDevicePolicies();
+  const data: Record<string, boolean> = {};
+  for (const c of DEVICE_CHANNELS) {
+    const p = policies[c.channel];
+    if (p.enabled && !p.locked) data[c.field] = formData.get(c.field) === "on";
+  }
+  if (Object.keys(data).length) await db.user.update({ where: { id: user.id }, data });
+  revalidatePath("/", "layout");
+  return { ok: "Préférences enregistrées." };
+}
+
+export async function adminSaveDevicePolicies(_: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const resets: string[] = [];
+  await db.$transaction(async (tx) => {
+    for (const c of DEVICE_CHANNELS) {
+      const enabled = formData.get(`enabled_${c.channel}`) === "on";
+      const defaultOn = formData.get(`default_${c.channel}`) === "on";
+      const locked = formData.get(`locked_${c.channel}`) === "on";
+      await tx.devicePolicy.upsert({ where: { channel: c.channel }, create: { channel: c.channel, enabled, defaultOn, locked }, update: { enabled, defaultOn, locked } });
+      if (formData.get(`reset_${c.channel}`) === "on") {
+        await tx.user.updateMany({ data: { [c.field]: null } });
+        resets.push(c.label);
+      }
+    }
+  });
+  revalidatePath("/", "layout");
   return { ok: resets.length ? `Réglages enregistrés. Choix personnels effacés pour : ${resets.join(", ")}.` : "Réglages enregistrés." };
 }
 

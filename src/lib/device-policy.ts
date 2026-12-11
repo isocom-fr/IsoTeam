@@ -1,0 +1,41 @@
+import "server-only";
+import { db } from "@/lib/db";
+
+/**
+ * Notifications sur l'appareil, réglables par l'administrateur :
+ * - enabled : canal actif pour tout le monde (sinon masqué partout, y compris dans « Mon compte ») ;
+ * - defaultOn / locked : valeur par défaut, éventuellement imposée, comme pour les e-mails.
+ */
+export const DEVICE_CHANNELS = [
+  {
+    channel: "tab",
+    field: "notifTab",
+    label: "Pastille dans l’onglet du navigateur",
+    help: "Le nombre de notifications et de conversations non lues s’affiche sur l’icône de l’onglet et dans son titre, par exemple « (3) IsoTeams ».",
+  },
+] as const;
+
+export type DeviceChannel = (typeof DEVICE_CHANNELS)[number]["channel"];
+export type DeviceField = (typeof DEVICE_CHANNELS)[number]["field"];
+export type DevicePolicyValue = { enabled: boolean; defaultOn: boolean; locked: boolean };
+export type DevicePolicies = Record<DeviceChannel, DevicePolicyValue>;
+type Prefs = Partial<Record<DeviceField, boolean | null>>;
+
+export async function getDevicePolicies(): Promise<DevicePolicies> {
+  const rows = await db.devicePolicy.findMany();
+  const out = {} as DevicePolicies;
+  for (const c of DEVICE_CHANNELS) {
+    const r = rows.find((x) => x.channel === c.channel);
+    out[c.channel] = { enabled: r?.enabled ?? true, defaultOn: r?.defaultOn ?? true, locked: r?.locked ?? false };
+  }
+  return out;
+}
+
+/** Le canal est-il actif pour cette personne ? Coupé par l'administrateur : non ; verrouillé : la valeur imposée. */
+export function wantsDevice(user: Prefs, channel: DeviceChannel, policies: DevicePolicies): boolean {
+  const p = policies[channel];
+  if (!p.enabled) return false;
+  if (p.locked) return p.defaultOn;
+  const field = DEVICE_CHANNELS.find((c) => c.channel === channel)!.field;
+  return user[field] ?? p.defaultOn;
+}

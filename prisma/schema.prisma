@@ -45,6 +45,8 @@ model User {
   quietStart          Int                    @default(1140)
   quietEnd            Int                    @default(420)
   quietWeekend        Boolean                @default(true)
+  /// Nombre de non-lus dans l'onglet du navigateur (null : valeur par défaut de l'administrateur)
+  notifTab            Boolean?
   lastSeenAt          DateTime?
   /// Message de statut, effacé automatiquement à statusExpiresAt (si renseigné)
   statusMessage       String?
@@ -641,6 +643,15 @@ model TaskNotification {
 /// kind : mention, reply, chat, teamAdded, task
 model EmailPolicy {
   kind      String  @id
+  defaultOn Boolean @default(true)
+  locked    Boolean @default(false)
+}
+
+/// Notifications sur l'appareil, par canal : "tab" (pastille d'onglet). Lot 2 : "push", "icon".
+/// enabled coupe le canal pour tout le monde ; defaultOn/locked comme EmailPolicy.
+model DevicePolicy {
+  channel   String  @id
+  enabled   Boolean @default(true)
   defaultOn Boolean @default(true)
   locked    Boolean @default(false)
 }
