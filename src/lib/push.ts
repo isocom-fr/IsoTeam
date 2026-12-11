@@ -5,6 +5,7 @@ import { badgeCount } from "@/lib/badge";
 import { getDevicePolicies, wantsDevice } from "@/lib/device-policy";
 import { isQuiet } from "@/lib/mail/quiet";
 import { ACTIVE_WINDOW_MS } from "@/lib/mail/outbox";
+import { isPushEndpointAllowed } from "@/lib/push-endpoint";
 
 /**
  * Web Push : clés VAPID dans VAPID_PUBLIC_KEY (variable) et VAPID_PRIVATE_KEY (secret).
@@ -65,6 +66,11 @@ export async function sendPush(notes: PushNote[], opts: { force?: boolean } = {}
 }
 
 async function deliver(s: { id: string; endpoint: string; p256dh: string; auth: string }, payload: Payload) {
+  // Abonnement enregistré avant la liste des services autorisés, ou altéré en base : on ne l'appelle pas.
+  if (!isPushEndpointAllowed(s.endpoint)) {
+    await db.pushSubscription.delete({ where: { id: s.id } }).catch(() => {});
+    return;
+  }
   try {
     await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(payload), {
       TTL: 24 * 3600,
