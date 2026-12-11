@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, cache } from "react";
 import Link from "next/link";
 import { logout } from "@/lib/actions";
 import { requireUser } from "@/lib/session";
@@ -13,20 +13,24 @@ import { currentStatus, STATUS_DURATIONS, WORK_LOCATIONS } from "@/lib/status";
 import { StatusForm } from "@/components/client/status-form";
 import { db } from "@/lib/db";
 import { AppIcon } from "@/components/app-icons";
+import { TabBadge } from "@/components/client/tab-badge";
+import { ServiceWorker } from "@/components/client/service-worker";
+import { getDevicePolicies, wantsDevice } from "@/lib/device-policy";
 
 /** Raccourcis remplacés par un module intégré (Agenda, Tâches) : masqués pour éviter les doublons. */
 const NATIVE = new Set(["agenda", "taches"]);
 const notNative = <T extends { label: string }>(l: T) => !NATIVE.has(l.label.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase());
 
-async function navData() {
+/** Une seule lecture par requête, partagée par la barre latérale, la barre mobile et la pastille. */
+const navData = cache(async () => {
   const user = await requireUser();
   const [unread, activity, links] = await Promise.all([
     unreadByConversation(user.id).then((m) => m.size),
     loadActivity(user).then((items) => items.filter((i) => !i.read).length),
     db.appLink.findMany({ where: { enabled: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { id: true, label: true, url: true, icon: true, iconUrl: true } }),
   ]);
-  return { unread, activity, isAdmin: user.role === "ADMIN", links: links.filter(notNative) };
-}
+  return { user, unread, activity, isAdmin: user.role === "ADMIN", links: links.filter(notNative) };
+});
 
 async function Rail() {
   const { unread, activity, isAdmin, links } = await navData();
@@ -36,6 +40,13 @@ async function Rail() {
 async function Mobile() {
   const { unread, activity } = await navData();
   return <MobileNav unread={unread} activity={activity} />;
+}
+
+/** Pastille de l'onglet : valeur initiale calculée côté serveur, puis relue par le navigateur. */
+async function Badge() {
+  const [{ user, unread, activity }, policies] = await Promise.all([navData(), getDevicePolicies()]);
+  const enabled = wantsDevice(user, "tab", policies);
+  return <TabBadge initialTotal={enabled ? unread + activity : 0} enabled={enabled} />;
 }
 
 async function UserMenu() {
@@ -96,6 +107,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
       <Presence />
+      <ServiceWorker />
+      <Suspense fallback={null}>
+        <Badge />
+      </Suspense>
       <header className="flex h-12 shrink-0 items-center gap-3 bg-navy px-3 text-white">
         <Link href="/teams" className="flex shrink-0 items-center gap-2 md:w-[260px]" aria-label="IsoTeams, accueil">
           <LogoMark size={28} onDark />
