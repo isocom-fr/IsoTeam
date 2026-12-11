@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { isPushEndpointAllowed } from "@/lib/push-endpoint";
 
 /**
  * Abonnements Web Push de la personne connectée.
@@ -9,7 +10,7 @@ import { db } from "@/lib/db";
  * DELETE /api/push  { endpoint }                          : le supprime (bouton « Désactiver sur cet appareil »)
  */
 const subSchema = z.object({
-  endpoint: z.string().url().max(2000).refine((u) => u.startsWith("https://"), "Endpoint HTTPS attendu."),
+  endpoint: z.string().max(2000).refine(isPushEndpointAllowed, "Service push non reconnu."),
   keys: z.object({ p256dh: z.string().min(10).max(200), auth: z.string().min(8).max(100) }),
 });
 

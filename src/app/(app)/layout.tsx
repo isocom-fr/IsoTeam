@@ -1,6 +1,5 @@
 import { Suspense, cache } from "react";
 import Link from "next/link";
-import { logout } from "@/lib/actions";
 import { requireUser } from "@/lib/session";
 import { LogoMark } from "@/components/logo";
 import { Avatar } from "@/components/ui";
@@ -15,6 +14,7 @@ import { db } from "@/lib/db";
 import { AppIcon } from "@/components/app-icons";
 import { TabBadge } from "@/components/client/tab-badge";
 import { PushBanner } from "@/components/client/push";
+import { LogoutForm } from "@/components/client/logout-form";
 import { pushConfigured, vapidPublicKey } from "@/lib/push";
 import { ServiceWorker } from "@/components/client/service-worker";
 import { getDevicePolicies, wantsDevice } from "@/lib/device-policy";
@@ -69,9 +69,7 @@ async function UserMenu() {
       <div className="absolute right-0 top-11 z-50 w-72 rounded-lg border border-line bg-white p-3 text-text shadow-xl">
         <div className="mb-2 flex items-center justify-between">
           <span className="font-display text-sm font-bold text-navy">ISOCOM</span>
-          <form action={logout}>
-            <button className="text-xs text-muted hover:text-text hover:underline">Se déconnecter</button>
-          </form>
+          <LogoutForm />
         </div>
         <div className="flex items-center gap-3">
           <Avatar name={user.name} color={user.avatarColor} size={48} />

@@ -5,6 +5,7 @@ import { badgeCount } from "@/lib/badge";
 import { getDevicePolicies, wantsDevice } from "@/lib/device-policy";
 import { isQuiet } from "@/lib/mail/quiet";
 import { ACTIVE_WINDOW_MS } from "@/lib/mail/outbox";
+import { isPushEndpointAllowed } from "@/lib/push-endpoint";
 
 /**
  * Web Push : clés VAPID dans VAPID_PUBLIC_KEY (variable) et VAPID_PRIVATE_KEY (secret).
@@ -46,17 +47,22 @@ export async function sendPush(notes: PushNote[], opts: { force?: boolean } = {}
     getDevicePolicies(),
     db.user.findMany({ where: { id: { in: [...new Set(notes.map((n) => n.userId))] }, active: true }, include: { pushSubscriptions: true } }),
   ]);
-  const byId = new Map(users.map((u) => [u.id, u]));
-  const badges = new Map<string, number | undefined>();
+  const eligible = new Map(
+    users
+      .filter((u) => u.pushSubscriptions.length > 0 && wantsDevice(u, "push", policies))
+      .filter((u) => opts.force || !((u.lastSeenAt && now.getTime() - u.lastSeenAt.getTime() < ACTIVE_WINDOW_MS) || isQuiet(now, u)))
+      .map((u) => [u.id, u]),
+  );
+  // Nombre de non-lus calculé une fois par personne, en parallèle (et non une personne après l'autre).
+  const badges = new Map(
+    await Promise.all(
+      [...eligible.values()].map(async (u) => [u.id, wantsDevice(u, "icon", policies) ? (await badgeCount(u)).total : undefined] as const),
+    ),
+  );
   const jobs: Promise<void>[] = [];
   for (const n of notes) {
-    const u = byId.get(n.userId);
-    if (!u || u.pushSubscriptions.length === 0 || !wantsDevice(u, "push", policies)) continue;
-    if (!opts.force) {
-      if (u.lastSeenAt && now.getTime() - u.lastSeenAt.getTime() < ACTIVE_WINDOW_MS) continue;
-      if (isQuiet(now, u)) continue;
-    }
-    if (!badges.has(u.id)) badges.set(u.id, wantsDevice(u, "icon", policies) ? (await badgeCount(u)).total : undefined);
+    const u = eligible.get(n.userId);
+    if (!u) continue;
     const payload: Payload = { title: clip(n.title, 120), body: clip(n.body, 240), url: n.url, tag: n.tag, badge: badges.get(u.id) };
     for (const s of u.pushSubscriptions) jobs.push(deliver(s, payload));
   }
@@ -65,6 +71,11 @@ export async function sendPush(notes: PushNote[], opts: { force?: boolean } = {}
 }
 
 async function deliver(s: { id: string; endpoint: string; p256dh: string; auth: string }, payload: Payload) {
+  // Abonnement enregistré avant la liste des services autorisés, ou altéré en base : on ne l'appelle pas.
+  if (!isPushEndpointAllowed(s.endpoint)) {
+    await db.pushSubscription.delete({ where: { id: s.id } }).catch(() => {});
+    return;
+  }
   try {
     await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(payload), {
       TTL: 24 * 3600,
