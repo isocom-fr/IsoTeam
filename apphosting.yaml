@@ -20,6 +20,15 @@ env:
     value: isoteams-c267c:europe-west4:isoteams-pg
     availability:
       - RUNTIME
+  # Notifications système (Web Push). Clé publique : sans risque à publier. Clé privée : secret
+  # isoteams-vapid-private. Les deux forment une paire : ne jamais changer l'une sans l'autre
+  # (tous les appareils devraient alors se réabonner).
+  - variable: VAPID_PUBLIC_KEY
+    value: BOAuaEWJKBjJ2NQwg0LI2FUaGBnCTT8jBLP0wEKNE3dEfYjUvKzcSnHmgEpWSVB6SqMhTYzyCaYQTmH-T4aMDL8
+  - variable: VAPID_PRIVATE_KEY
+    secret: isoteams-vapid-private
+  - variable: VAPID_SUBJECT
+    value: mailto:contact@iso-com.fr
   - variable: STORAGE_DRIVER
     value: gcs
   # À remplacer par le bucket Storage du projet Firebase (Console > Storage).
