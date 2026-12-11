@@ -36,6 +36,10 @@ env:
     value: isoteams-c267c.firebasestorage.app  # à confirmer dans Console > Storage
   - variable: AUTH_TRUST_HOST
     value: "true"
+  # Adresse publique du site : derrière App Hosting, Auth.js verrait sinon l'hôte interne (localhost:8080)
+  # et l'adresse de retour Google ne correspondrait plus (redirect_uri_mismatch). À changer avec le domaine personnalisé.
+  - variable: AUTH_URL
+    value: https://isoteams--isoteams-c267c.europe-west4.hosted.app
   - variable: MAX_UPLOAD_MB
     value: "25"
   # Notifications par e-mail : décommenter après avoir créé le secret isoteams-smtp-pass
