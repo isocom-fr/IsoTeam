@@ -5,6 +5,7 @@ import { enqueue, processOutbox, type QueuedMail } from "@/lib/mail/outbox";
 import { renderMail, type MailContent } from "@/lib/mail/template";
 import { plainText } from "@/lib/emojis";
 import { getPolicies, wants } from "@/lib/mail/policy";
+import type { PushNote } from "@/lib/push";
 
 /** Un message de conversation privée ne génère qu'un e-mail par destinataire et par conversation toutes les 30 minutes. */
 const CHAT_THROTTLE_MS = 30 * 60_000;
@@ -15,15 +16,30 @@ function mail(r: Recipient, kind: string, subject: string, content: MailContent,
   return { userId: r.id, to: r.email, subject, kind, dedupeKey, href: content.href, ...renderMail(content) };
 }
 
+/** Un événement à signaler : e-mail (si la personne le veut) et notification système (filtrée dans sendPush). */
+type Note = { mail?: QueuedMail; push?: PushNote };
+
+/** Notification système tirée du contenu de l'e-mail : même titre, extrait du message, même lien. */
+function push(r: Recipient, content: MailContent, tag?: string): PushNote {
+  return { userId: r.id, title: content.title, body: content.quote ?? content.intro ?? "", url: content.href ?? "/activite", tag };
+}
+
 /**
  * Programme l'envoi après la réponse HTTP. L'e-mail est d'abord écrit dans la file (EmailOutbox) ;
  * si l'envoi échoue ou que le serveur s'arrête, le prochain passage du processeur le reprend.
+ * Les notifications système partent juste après (sans file : un push manqué n'est pas rejoué).
  */
-function schedule(work: () => Promise<QueuedMail[]>) {
+function schedule(work: () => Promise<Note[]>) {
   after(async () => {
     try {
-      const mails = await work();
-      await enqueue(mails);
+      const notes = await work();
+      const pushes = notes.flatMap((n) => (n.push ? [n.push] : []));
+      if (pushes.length) {
+        // Import différé : push → badge → activity → notify formerait un cycle au chargement.
+        const { sendPush } = await import("@/lib/push");
+        await sendPush(pushes).catch((err) => console.error("[push]", err));
+      }
+      await enqueue(notes.flatMap((n) => (n.mail ? [n.mail] : [])));
       await processOutbox();
     } catch (err) {
       console.error("[notify]", err);
@@ -90,7 +106,7 @@ export function notifyChannelMessage(messageId: string) {
     const rootId = msg.parentId ?? msg.id;
     const href = `/t/${team.slug}/${channel.slug}/fil/${rootId}`;
     const where = `${team.name} › ${channel.name}`;
-    const out: QueuedMail[] = [];
+    const out: Note[] = [];
     const done = new Set<string>();
     const policies = await getPolicies();
 
@@ -104,32 +120,35 @@ export function notifyChannelMessage(messageId: string) {
 
     for (const u of mentioned.values()) {
       done.add(u.id);
-      if (!wants(u, "mention", policies)) continue;
-      out.push(
-        mail(u, "mention", `${tag(msg.important)}${author.name} vous a mentionné dans ${channel.name}`, {
-          title: `${author.name} vous a mentionné`,
-          intro: `Dans ${where}${msg.subject ? `, « ${msg.subject} »` : ""} :`,
-          quote: plainText(msg.body),
-          cta: "Ouvrir la conversation",
-          href,
-        }, messageId),
-      );
+      const content = {
+        title: `${tag(msg.important)}${author.name} vous a mentionné`,
+        intro: `Dans ${where}${msg.subject ? `, « ${msg.subject} »` : ""} :`,
+        quote: plainText(msg.body),
+        cta: "Ouvrir la conversation",
+        href,
+      };
+      out.push({
+        mail: wants(u, "mention", policies) ? mail(u, "mention", `${tag(msg.important)}${author.name} vous a mentionné dans ${channel.name}`, { ...content, title: `${author.name} vous a mentionné` }, messageId) : undefined,
+        push: push(u, { ...content, intro: where }, `fil-${rootId}`),
+      });
     }
 
     if (msg.parent) {
       const involved = new Set([msg.parent.authorId, ...msg.parent.replies.map((r) => r.authorId)]);
       for (const u of members) {
-        if (done.has(u.id) || !involved.has(u.id) || !wants(u, "reply", policies)) continue;
+        if (done.has(u.id) || !involved.has(u.id)) continue;
         const own = u.id === msg.parent.authorId;
-        out.push(
-          mail(u, "reply", `${tag(msg.important)}${author.name} a répondu ${own ? "à votre publication" : "à une conversation suivie"}`, {
-            title: `Nouvelle réponse de ${author.name}`,
-            intro: `${own ? "À votre publication" : "Dans une conversation à laquelle vous avez participé"}${msg.parent.subject ? ` « ${msg.parent.subject} »` : ""}, ${where} :`,
-            quote: plainText(msg.body),
-            cta: "Voir la réponse",
-            href,
-          }, messageId),
-        );
+        const content = {
+          title: `Nouvelle réponse de ${author.name}`,
+          intro: `${own ? "À votre publication" : "Dans une conversation à laquelle vous avez participé"}${msg.parent.subject ? ` « ${msg.parent.subject} »` : ""}, ${where} :`,
+          quote: plainText(msg.body),
+          cta: "Voir la réponse",
+          href,
+        };
+        out.push({
+          mail: wants(u, "reply", policies) ? mail(u, "reply", `${tag(msg.important)}${author.name} a répondu ${own ? "à votre publication" : "à une conversation suivie"}`, content, messageId) : undefined,
+          push: push(u, { ...content, title: `${tag(msg.important)}${content.title}` }, `fil-${rootId}`),
+        });
       }
     }
     return out;
@@ -155,20 +174,24 @@ export function notifyChatMessage(conversationId: string, authorId: string, body
         })
       ).map((r) => r.userId),
     );
-    const out: QueuedMail[] = [];
+    const out: Note[] = [];
     const policies = await getPolicies();
     for (const { user: u } of conv.members) {
-      if (u.id === authorId || !u.active || !wants(u, "chat", policies) || (!important && recentlyMailed.has(u.id))) continue; // un message Important passe outre la limite de 30 min
+      if (u.id === authorId || !u.active) continue;
       const label = conv.isGroup ? (conv.title ?? "une conversation de groupe") : null;
-      out.push(
-        mail(u, "chat", tag(important) + (label ? `Nouveau message dans ${label}` : `Nouveau message de ${author.name}`), {
-          title: label ? `${author.name} a écrit dans ${label}` : `${author.name} vous a écrit`,
-          intro: "Message reçu dans IsoTeams :",
-          quote: plainText(body),
-          cta: "Répondre",
-          href: `/conversations/${conversationId}`,
-        }, conversationId),
-      );
+      const content = {
+        title: label ? `${author.name} a écrit dans ${label}` : `${author.name} vous a écrit`,
+        intro: "Message reçu dans IsoTeams :",
+        quote: plainText(body),
+        cta: "Répondre",
+        href: `/conversations/${conversationId}`,
+      };
+      // E-mail : un au plus toutes les 30 min par conversation, sauf message Important. Notification système : à chaque message.
+      const mailIt = wants(u, "chat", policies) && (important || !recentlyMailed.has(u.id));
+      out.push({
+        mail: mailIt ? mail(u, "chat", tag(important) + (label ? `Nouveau message dans ${label}` : `Nouveau message de ${author.name}`), content, conversationId) : undefined,
+        push: push(u, { ...content, title: tag(important) + content.title }, `conv-${conversationId}`),
+      });
     }
     return out;
   });
@@ -186,15 +209,19 @@ export function notifyTeamAdded(userIds: string[], teamId: string, byUserId: str
     ]);
     if (!team) return [];
     return users
-      .filter((u) => u.id !== byUserId && wants(u, "teamAdded", policies))
-      .map((u) =>
-        mail(u, "team", `Vous avez été ajouté à l’équipe ${team.name}`, {
+      .filter((u) => u.id !== byUserId)
+      .map((u): Note => {
+        const content = {
           title: `Bienvenue dans ${team.name}`,
           intro: `${by?.name ?? "Un administrateur"} vous a ajouté à l’équipe ${team.name}.`,
           cta: "Ouvrir l’équipe",
           href: `/t/${team.slug}`,
-        }, teamId),
-      );
+        };
+        return {
+          mail: wants(u, "teamAdded", policies) ? mail(u, "team", `Vous avez été ajouté à l’équipe ${team.name}`, content, teamId) : undefined,
+          push: push(u, content, `team-${teamId}`),
+        };
+      });
   });
 }
 
@@ -210,20 +237,24 @@ export function mailTaskNotifications(ids: string[]) {
       getPolicies(),
     ]);
     return rows
-      .filter((n) => n.user.active && wants(n.user, "task", policies))
-      .map((n) => {
+      .filter((n) => n.user.active)
+      .map((n): Note => {
         const who = n.creator?.name ?? "Quelqu’un";
         const where = `${n.card.board.project.ownerId ? "Mes tâches" : n.card.board.project.name} › ${n.card.board.name} › ${n.card.list.name}`;
         const href = `/taches/b/${n.card.boardId}?carte=${n.cardId}`;
         const d = (n.data ?? {}) as { toList?: string; fromList?: string };
         const t = taskNotificationText(n.type, who, n.card.name, d);
-        return mail(n.user, "task", t.subject, {
+        const content = {
           title: t.title,
           intro: `${where} :`,
           quote: n.comment ? plainText(n.comment.text) : n.card.name,
           cta: "Ouvrir la carte",
           href,
-        }, n.id);
+        };
+        return {
+          mail: wants(n.user, "task", policies) ? mail(n.user, "task", t.subject, content, n.id) : undefined,
+          push: push(n.user, { ...content, title: t.subject }, `carte-${n.cardId}`),
+        };
       });
   });
 }

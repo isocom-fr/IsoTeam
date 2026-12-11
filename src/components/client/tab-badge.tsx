@@ -40,13 +40,22 @@ async function drawFavicon(src: string, n: number): Promise<string | null> {
   return canvas.toDataURL("image/png");
 }
 
+/** Pastille de l'icône de l'application installée (iPhone, ordinateur ; Android affiche un point de lui-même). */
+function setAppBadge(n: number) {
+  const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+  if (!nav.setAppBadge || !nav.clearAppBadge) return;
+  (n > 0 ? nav.setAppBadge(n) : nav.clearAppBadge()).catch(() => {});
+}
+
 /**
- * Pastille de l'onglet : « (3) Titre » et icône chiffrée.
+ * Pastille de l'onglet : « (3) Titre » et icône chiffrée ; pastille de l'icône de l'application si ce canal est actif.
  * Le nombre est relu à l'affichage de l'onglet, à chaque changement de page et toutes les 30 s (60 s en arrière-plan).
  */
-export function TabBadge({ initialTotal, enabled }: { initialTotal: number; enabled: boolean }) {
-  const [total, setTotal] = useState(enabled ? initialTotal : 0);
+export function TabBadge({ initialTotal, enabled, iconEnabled }: { initialTotal: number; enabled: boolean; iconEnabled: boolean }) {
+  const [count, setCount] = useState(initialTotal);
   const [on, setOn] = useState(enabled);
+  const [icon, setIcon] = useState(iconEnabled);
+  const total = on ? count : 0;
   const pathname = usePathname();
   const originals = useRef<Map<HTMLLinkElement, { href: string; type: string }>>(new Map());
 
@@ -58,10 +67,11 @@ export function TabBadge({ initialTotal, enabled }: { initialTotal: number; enab
       try {
         const r = await fetch("/api/badge", { cache: "no-store" });
         if (r.ok) {
-          const d = (await r.json()) as { total: number; tab: boolean };
+          const d = (await r.json()) as { total: number; tab: boolean; icon: boolean };
           if (!stopped) {
             setOn(d.tab);
-            setTotal(d.tab ? d.total : 0);
+            setIcon(d.icon);
+            setCount(d.total);
           }
         }
       } catch {
@@ -84,6 +94,11 @@ export function TabBadge({ initialTotal, enabled }: { initialTotal: number; enab
       window.removeEventListener("focus", onVisible);
     };
   }, [pathname]);
+
+  // Icône de l'application installée.
+  useEffect(() => {
+    setAppBadge(icon ? count : 0);
+  }, [icon, count]);
 
   // Titre : « (n) » devant le titre de la page, conservé quand Next.js change le titre.
   useEffect(() => {

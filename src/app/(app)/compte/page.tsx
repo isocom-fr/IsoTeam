@@ -8,12 +8,14 @@ import { EMAIL_KINDS, effectivePrefs, getPolicies } from "@/lib/mail/policy";
 import { ActionForm, SubmitButton } from "@/components/client/forms";
 import { DevicePrefs } from "@/components/client/device-prefs";
 import { DEVICE_CHANNELS, getDevicePolicies, wantsDevice } from "@/lib/device-policy";
+import { pushConfigured, vapidPublicKey } from "@/lib/push";
+import { db } from "@/lib/db";
 import { Avatar, PageSkeleton } from "@/components/ui";
 
 async function Account() {
   const user = await requireUser();
   const [policies, device] = await Promise.all([getPolicies(), getDevicePolicies()]);
-  const channels = DEVICE_CHANNELS.filter((c) => device[c.channel].enabled).map((c) => ({
+  const channels = DEVICE_CHANNELS.filter((c) => device[c.channel].enabled && (c.channel !== "push" || pushConfigured())).map((c) => ({
     field: c.field,
     label: c.label,
     help: c.help,
@@ -32,7 +34,12 @@ async function Account() {
           <p className="mt-0.5 text-xs text-muted">Pour modifier votre nom ou votre adresse, contactez un administrateur.</p>
         </div>
       </div>
-      {channels.length > 0 && <DevicePrefs channels={channels} />}
+      {channels.length > 0 && (
+        <DevicePrefs
+          channels={channels}
+          push={pushConfigured() && wantsDevice(user, "push", device) ? { vapidKey: vapidPublicKey(), devices: await db.pushSubscription.count({ where: { userId: user.id } }) } : null}
+        />
+      )}
       <section id="notifications" className="scroll-mt-4">
         <NotificationPrefs
           email={user.email}

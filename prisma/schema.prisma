@@ -47,6 +47,10 @@ model User {
   quietWeekend        Boolean                @default(true)
   /// Nombre de non-lus dans l'onglet du navigateur (null : valeur par défaut de l'administrateur)
   notifTab            Boolean?
+  /// Notifications système (Web Push) et pastille sur l'icône de l'application installée
+  notifPush           Boolean?
+  notifIcon           Boolean?
+  pushSubscriptions   PushSubscription[]
   lastSeenAt          DateTime?
   /// Message de statut, effacé automatiquement à statusExpiresAt (si renseigné)
   statusMessage       String?
@@ -647,13 +651,28 @@ model EmailPolicy {
   locked    Boolean @default(false)
 }
 
-/// Notifications sur l'appareil, par canal : "tab" (pastille d'onglet). Lot 2 : "push", "icon".
+/// Notifications sur l'appareil, par canal : "tab" (pastille d'onglet), "push" (notifications système), "icon" (pastille de l'icône).
 /// enabled coupe le canal pour tout le monde ; defaultOn/locked comme EmailPolicy.
 model DevicePolicy {
   channel   String  @id
   enabled   Boolean @default(true)
   defaultOn Boolean @default(true)
   locked    Boolean @default(false)
+}
+
+/// Abonnement Web Push d'un navigateur ou d'un appareil (un par endpoint).
+model PushSubscription {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint      String    @unique
+  p256dh        String
+  auth          String
+  userAgent     String?
+  createdAt     DateTime  @default(now())
+  lastSuccessAt DateTime?
+
+  @@index([userId])
 }
 
 /// Champ personnalisé d'un tableau (texte libre), affiché sur la tuile si showOnCard.
