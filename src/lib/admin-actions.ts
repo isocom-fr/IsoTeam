@@ -250,6 +250,18 @@ export async function adminSaveDevicePolicies(_: FormState, formData: FormData):
   return { ok: resets.length ? `Réglages enregistrés. Choix personnels effacés pour : ${resets.join(", ")}.` : "Réglages enregistrés." };
 }
 
+/** Notification de test vers tous les appareils abonnés de la personne connectée (ignore tranquillité et présence). */
+export async function sendTestPush(): Promise<FormState> {
+  const user = await requireUser();
+  const { pushConfigured, sendPush } = await import("@/lib/push");
+  if (!pushConfigured()) return { error: "Les notifications système ne sont pas configurées sur le serveur (clés VAPID)." };
+  const policies = await getDevicePolicies();
+  const { wantsDevice } = await import("@/lib/device-policy");
+  if (!wantsDevice(user, "push", policies)) return { error: "Les notifications système sont désactivées pour votre compte." };
+  const sent = await sendPush([{ userId: user.id, title: "Test IsoTeams", body: "Les notifications fonctionnent sur cet appareil.", url: "/compte#notifications", tag: "test" }], { force: true });
+  return sent ? { ok: `Notification envoyée à ${sent} appareil${sent > 1 ? "s" : ""}.` } : { error: "Aucun appareil abonné." };
+}
+
 /* ---------- Raccourcis de la barre latérale ---------- */
 
 const httpUrl = z

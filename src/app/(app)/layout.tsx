@@ -14,6 +14,8 @@ import { StatusForm } from "@/components/client/status-form";
 import { db } from "@/lib/db";
 import { AppIcon } from "@/components/app-icons";
 import { TabBadge } from "@/components/client/tab-badge";
+import { PushBanner } from "@/components/client/push";
+import { pushConfigured, vapidPublicKey } from "@/lib/push";
 import { ServiceWorker } from "@/components/client/service-worker";
 import { getDevicePolicies, wantsDevice } from "@/lib/device-policy";
 
@@ -45,8 +47,14 @@ async function Mobile() {
 /** Pastille de l'onglet : valeur initiale calculée côté serveur, puis relue par le navigateur. */
 async function Badge() {
   const [{ user, unread, activity }, policies] = await Promise.all([navData(), getDevicePolicies()]);
-  const enabled = wantsDevice(user, "tab", policies);
-  return <TabBadge initialTotal={enabled ? unread + activity : 0} enabled={enabled} />;
+  return <TabBadge initialTotal={unread + activity} enabled={wantsDevice(user, "tab", policies)} iconEnabled={wantsDevice(user, "icon", policies)} />;
+}
+
+/** Proposition d'activer les notifications système sur cet appareil (si le canal est actif pour la personne). */
+async function PushPrompt() {
+  const [{ user }, policies] = await Promise.all([navData(), getDevicePolicies()]);
+  if (!pushConfigured() || !wantsDevice(user, "push", policies)) return null;
+  return <PushBanner vapidKey={vapidPublicKey()} />;
 }
 
 async function UserMenu() {
@@ -138,6 +146,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </Suspense>
         </div>
       </header>
+      <Suspense fallback={null}>
+        <PushPrompt />
+      </Suspense>
       <div className="flex min-h-0 flex-1">
         <aside className="hidden w-[68px] shrink-0 flex-col items-center border-r border-line bg-[#ebebeb] md:flex">
           <Suspense fallback={null}>

@@ -2,11 +2,12 @@
 
 import { saveDevicePrefs } from "@/lib/admin-actions";
 import { ActionForm, SubmitButton } from "@/components/client/forms";
+import { PushDeviceCard } from "@/components/client/push";
 
 export type DeviceChannelInfo = { field: string; label: string; help: string; locked: boolean; value: boolean };
 
 /** Canaux « sur l'appareil » laissés au choix de chacun ; ceux verrouillés par l'administrateur sont affichés à part. */
-export function DevicePrefs({ channels }: { channels: DeviceChannelInfo[] }) {
+export function DevicePrefs({ channels, push }: { channels: DeviceChannelInfo[]; push: { vapidKey: string; devices: number } | null }) {
   const free = channels.filter((c) => !c.locked);
   const locked = channels.filter((c) => c.locked);
   return (
@@ -24,6 +25,7 @@ export function DevicePrefs({ channels }: { channels: DeviceChannelInfo[] }) {
           </span>
         </label>
       ))}
+      {push && <PushDeviceCard vapidKey={push.vapidKey} devices={push.devices} />}
       {locked.length > 0 && (
         <div className="rounded-md bg-paper p-3 text-xs text-muted">
           <p className="mb-1 font-semibold uppercase tracking-wide">Fixé par l’administrateur</p>

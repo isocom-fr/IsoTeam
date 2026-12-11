@@ -13,6 +13,18 @@ export const DEVICE_CHANNELS = [
     label: "Pastille dans l’onglet du navigateur",
     help: "Le nombre de notifications et de conversations non lues s’affiche sur l’icône de l’onglet et dans son titre, par exemple « (3) IsoTeams ».",
   },
+  {
+    channel: "push",
+    field: "notifPush",
+    label: "Notifications système",
+    help: "Mentions, réponses, messages privés, ajout à une équipe et tâches s’affichent à l’écran (en bas à droite sous Windows, en haut à droite sur Mac, sur l’écran verrouillé du téléphone), même IsoTeams fermé. Pas de notification si IsoTeams est ouvert et utilisé, ni pendant la période de tranquillité.",
+  },
+  {
+    channel: "icon",
+    field: "notifIcon",
+    label: "Pastille sur l’icône de l’application",
+    help: "Le nombre de non-lus s’affiche sur l’icône d’IsoTeams installé (écran d’accueil de l’iPhone, barre des tâches ou Dock). Sur Android, le téléphone affiche un point à la place du nombre.",
+  },
 ] as const;
 
 export type DeviceChannel = (typeof DEVICE_CHANNELS)[number]["channel"];

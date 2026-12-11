@@ -1,7 +1,67 @@
 /* Service worker IsoTeams.
- * Lot 1 : rend l'application installable (écran d'accueil, application de bureau).
- * Lot 2 : réception des notifications push et pastille de l'icône.
+ * - Rend l'application installable (écran d'accueil, application de bureau).
+ * - Reçoit les notifications push et met à jour la pastille de l'icône de l'application installée.
  * Aucune mise en cache : IsoTeams reste une application en ligne.
  */
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+
+async function setBadge(n) {
+  if (!("setAppBadge" in self.navigator)) return;
+  try {
+    if (typeof n === "number" && n > 0) await self.navigator.setAppBadge(n);
+    else await self.navigator.clearAppBadge();
+  } catch {
+    /* pastille refusée par le système : sans conséquence */
+  }
+}
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { title: "IsoTeams", body: event.data ? event.data.text() : "" };
+  }
+  const title = data.title || "IsoTeams";
+  const options = {
+    body: data.body || "",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/badge-96.png",
+    tag: data.tag || undefined,
+    renotify: !!data.tag,
+    data: { url: data.url || "/activite" },
+    lang: "fr",
+  };
+  // Chaque push affiche une notification : iOS et Chrome l'exigent (userVisibleOnly).
+  event.waitUntil(Promise.all([self.registration.showNotification(title, options), setBadge(data.badge)]));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || "/activite", self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const same = wins.find((w) => new URL(w.url).origin === self.location.origin);
+      if (same) {
+        await same.focus();
+        if ("navigate" in same) return same.navigate(url).catch(() => self.clients.openWindow(url));
+        return;
+      }
+      return self.clients.openWindow(url);
+    })(),
+  );
+});
+
+/* Abonnement renouvelé par le navigateur : on le réenregistre côté serveur. */
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      const key = event.oldSubscription?.options?.applicationServerKey;
+      const sub = event.newSubscription || (key ? await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }) : null);
+      if (!sub) return;
+      await fetch("/api/push", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify(sub.toJSON()) });
+    })(),
+  );
+});

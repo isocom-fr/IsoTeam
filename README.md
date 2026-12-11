@@ -166,7 +166,11 @@ Fonctionnement : l'e-mail est d'abord enregistré dans la table `EmailOutbox`, p
 
 **Application installable** : manifeste (`src/app/manifest.ts`), icônes (`public/icons`, `src/app/apple-icon.png`) et service worker (`public/sw.js`, sans cache). Sur iPhone : Safari › Partager › « Sur l'écran d'accueil » ; sur Android et ordinateur : « Installer l'application » dans Chrome ou Edge.
 
-Administration › Notifications › « Sur l'appareil » : chaque canal peut être coupé pour tous (« Activé »), avoir une valeur par défaut, être verrouillé, et les choix personnels peuvent être effacés. Chacun règle les canaux libres dans Mon compte. Lot 2 à venir : notifications système (Web Push) et pastille sur l'icône de l'application installée.
+**Notifications système (Web Push)** : mentions, réponses, messages privés, ajout à une équipe et tâches, même IsoTeams fermé (en bas à droite sous Windows, en haut à droite sur Mac, écran verrouillé du téléphone). Mêmes événements que les e-mails, mais indépendants des choix d'e-mails ; pas de notification si IsoTeams est ouvert et utilisé (3 min), ni pendant la période de tranquillité de la personne. Chaque appareil s'active depuis le bandeau proposé dans IsoTeams ou Mon compte (bouton « Envoyer une notification de test »). Sur iPhone/iPad (iOS 16.4+), uniquement depuis l'application ajoutée à l'écran d'accueil. Clés VAPID : `VAPID_PUBLIC_KEY` (variable), `VAPID_PRIVATE_KEY` (secret `isoteams-vapid-private`), générées par `npx web-push generate-vapid-keys`. Les abonnements expirés (404/410) sont supprimés automatiquement.
+
+**Pastille sur l'icône de l'application installée** : nombre de non-lus via l'API Badging, mis à jour par l'application ouverte et par chaque notification push. iPhone/iPad : nécessite l'autorisation des notifications ; ordinateur : Chrome ou Edge, application installée ; Android : le système affiche un point, pas de nombre.
+
+Administration › Notifications › « Sur l'appareil » : chaque canal (onglet, notifications système, icône) peut être coupé pour tous (« Activé »), avoir une valeur par défaut, être verrouillé, et les choix personnels peuvent être effacés. Chacun règle les canaux libres dans Mon compte.
 
 ## Émojis et GIF
 

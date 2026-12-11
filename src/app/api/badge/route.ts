@@ -6,7 +6,7 @@ import { getDevicePolicies, wantsDevice } from "@/lib/device-policy";
 
 /**
  * Compteur de non-lus pour la pastille de l'onglet : GET /api/badge
- * → { total, tab } ; tab = false si l'administrateur a coupé le canal ou si la personne l'a désactivé.
+ * → { total, tab, icon } ; tab / icon = false si l'administrateur a coupé le canal ou si la personne l'a désactivé.
  */
 export async function GET() {
   const session = await auth();
@@ -15,6 +15,7 @@ export async function GET() {
   if (!user || !user.active) return NextResponse.json({ error: "Non connecté." }, { status: 401 });
   const policies = await getDevicePolicies();
   const tab = wantsDevice(user, "tab", policies);
-  const total = tab ? (await badgeCount(user)).total : 0;
-  return NextResponse.json({ total, tab }, { headers: { "Cache-Control": "no-store" } });
+  const icon = wantsDevice(user, "icon", policies);
+  const total = tab || icon ? (await badgeCount(user)).total : 0;
+  return NextResponse.json({ total, tab, icon }, { headers: { "Cache-Control": "no-store" } });
 }

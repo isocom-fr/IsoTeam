@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/session";
 import { adminSaveDevicePolicies, adminSaveEmailPolicies } from "@/lib/admin-actions";
 import { DEVICE_CHANNELS, getDevicePolicies } from "@/lib/device-policy";
+import { pushConfigured } from "@/lib/push";
 import { EMAIL_KINDS, getPolicies } from "@/lib/mail/policy";
 import { mailDriver } from "@/lib/mail/transport";
 import { ActionForm, SubmitButton } from "@/components/client/forms";
@@ -13,9 +14,10 @@ export const metadata = { title: "Notifications" };
 async function Policies() {
   await requireAdmin();
   const [policies, device] = await Promise.all([getPolicies(), getDevicePolicies()]);
-  const [counts, deviceCounts] = await Promise.all([
+  const [counts, deviceCounts, devices] = await Promise.all([
     Promise.all(EMAIL_KINDS.map((k) => db.user.count({ where: { active: true, NOT: { [k.field]: null } } }))),
     Promise.all(DEVICE_CHANNELS.map((c) => db.user.count({ where: { active: true, NOT: { [c.field]: null } } }))),
+    db.pushSubscription.groupBy({ by: ["userId"], _count: true }).then((r) => ({ people: r.length, total: r.reduce((n, x) => n + x._count, 0) })),
   ]);
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-4 sm:p-8">
@@ -23,6 +25,9 @@ async function Policies() {
       <p className="text-sm text-muted">
         « Activé » coupe ou ouvre le canal pour tout le monde. La valeur par défaut s’applique à chacun, qui peut la changer dans « Mon compte », sauf si elle est verrouillée.
       </p>
+      {!pushConfigured() && (
+        <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-800">Les notifications système ne sont pas configurées sur ce serveur (clés VAPID absentes) : ce canal reste inactif tant qu’elles ne sont pas définies.</p>
+      )}
       <ActionForm action={adminSaveDevicePolicies} className="card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -60,7 +65,8 @@ async function Policies() {
             </tbody>
           </table>
         </div>
-        <div className="flex items-center justify-end border-t border-line p-4">
+        <div className="flex items-center justify-between gap-3 border-t border-line p-4">
+          <p className="text-xs text-muted">Notifications système : {devices.total} appareil{devices.total > 1 ? "s" : ""} abonné{devices.total > 1 ? "s" : ""} pour {devices.people} personne{devices.people > 1 ? "s" : ""}. Chacun active les notifications sur chaque appareil depuis « Mon compte » ou le bandeau proposé dans IsoTeams.</p>
           <SubmitButton pendingText="Enregistrement…">Enregistrer</SubmitButton>
         </div>
       </ActionForm>
