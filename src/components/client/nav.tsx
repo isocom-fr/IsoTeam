@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { IconActivity, IconCalendar, IconChat, IconSettings, IconTasks, IconTeams } from "@/components/icons";
 import { AppIcon, type AppLinkData } from "@/components/app-icons";
+import { isGmailUrl, useMailUnread } from "@/components/client/mail-badge";
 
 const ITEMS = [
   { href: "/activite", match: ["/activite"], label: "Notifications", Icon: IconActivity },
@@ -28,8 +29,21 @@ function Badge({ n, label = "conversations non lues" }: { n: number; label?: str
   );
 }
 
-export function RailNav({ unread = 0, activity = 0, isAdmin = false, links = [] }: { unread?: number; activity?: number; isAdmin?: boolean; links?: AppLinkData[] }) {
+export function RailNav({
+  unread = 0,
+  activity = 0,
+  isAdmin = false,
+  links = [],
+  mailCounter = false,
+}: {
+  unread?: number;
+  activity?: number;
+  isAdmin?: boolean;
+  links?: AppLinkData[];
+  mailCounter?: boolean;
+}) {
   const path = usePathname();
+  const mail = useMailUnread(mailCounter && links.some((l) => isGmailUrl(l.url)));
   const items = isAdmin ? [...ITEMS, ADMIN] : ITEMS;
   return (
     <nav className="flex flex-col items-center gap-1 pt-2" aria-label="Navigation principale">
@@ -55,19 +69,25 @@ export function RailNav({ unread = 0, activity = 0, isAdmin = false, links = [] 
         );
       })}
       {links.length > 0 && <span className="my-1 h-px w-9 bg-black/10" aria-hidden="true" />}
-      {links.map((l) => (
-        <a
-          key={l.id}
-          href={l.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          title={`${l.label} (nouvel onglet)`}
-          className="flex w-[64px] flex-col items-center gap-0.5 rounded-md py-2 text-[10px] tracking-tight text-muted transition hover:bg-black/5 hover:text-navy"
-        >
-          <AppIcon icon={l.icon} iconUrl={l.iconUrl} />
-          <span className="max-w-full truncate px-0.5">{l.label}</span>
-        </a>
-      ))}
+      {links.map((l) => {
+        const count = isGmailUrl(l.url) ? mail : null;
+        return (
+          <a
+            key={l.id}
+            href={l.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={count ? `${l.label} : ${count} non lu${count > 1 ? "s" : ""} (nouvel onglet)` : `${l.label} (nouvel onglet)`}
+            className="flex w-[64px] flex-col items-center gap-0.5 rounded-md py-2 text-[10px] tracking-tight text-muted transition hover:bg-black/5 hover:text-navy"
+          >
+            <span className="relative">
+              <AppIcon icon={l.icon} iconUrl={l.iconUrl} />
+              {count !== null && <Badge n={count} label="mails non lus" />}
+            </span>
+            <span className="max-w-full truncate px-0.5">{l.label}</span>
+          </a>
+        );
+      })}
     </nav>
   );
 }
