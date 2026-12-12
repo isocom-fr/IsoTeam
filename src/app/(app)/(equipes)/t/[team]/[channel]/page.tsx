@@ -92,7 +92,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
           )}
         </div>
       </div>
-      <AutoRefresh ms={10000} />
+      <AutoRefresh ms={5000} />
     </div>
   );
 }
