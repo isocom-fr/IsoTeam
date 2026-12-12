@@ -84,7 +84,7 @@ Règles : pas de création automatique de compte. L'admin crée le compte avec l
 
 ## Mails non lus (Gmail)
 
-Sur ordinateur, le raccourci **Mail** de la barre latérale (lien vers `mail.google.com`) affiche le nombre de conversations non lues de la boîte de réception Gmail de la personne connectée. Le chiffre est relu toutes les 60 secondes et au retour sur l'onglet, avec un cache serveur de 2 minutes par personne. Il ne s'ajoute pas aux pastilles de l'onglet ni de l'icône de l'application, et n'apparaît pas sur téléphone.
+Sur ordinateur, le raccourci **Mail** de la barre latérale (lien vers `mail.google.com`) affiche le nombre de conversations non lues de la boîte de réception Gmail de la personne connectée. Le chiffre est relu toutes les 60 secondes et au retour sur l'onglet, avec un cache serveur de 2 minutes par personne. Sur téléphone, il apparaît sur l'icône Mail de la rubrique « Applications » du menu de l'avatar. Il ne s'ajoute pas aux pastilles de l'onglet ni de l'icône de l'application.
 
 Activation (une fois, par un administrateur) :
 1. SSO Google configuré, écran de consentement **Interne**.
