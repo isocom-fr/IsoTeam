@@ -20,7 +20,7 @@ function isActive(path: string, match: string[]) {
 
 const ADMIN = { href: "/admin", match: ["/admin"], label: "Admin", Icon: IconSettings };
 
-function Badge({ n, label = "conversations non lues" }: { n: number; label?: string }) {
+export function Badge({ n, label = "conversations non lues" }: { n: number; label?: string }) {
   if (n <= 0) return null;
   return (
     <span className="absolute -right-2 -top-1.5 min-w-[18px] rounded-full bg-coral px-1 text-center text-[10.5px] font-bold leading-[18px] text-white" aria-label={`${n} ${label}`}>
@@ -161,6 +161,27 @@ export function Tabs({ tabs }: { tabs: { href: string; label: string; match?: st
             {t.label}
             {active && <span className="absolute inset-x-2.5 bottom-0 h-[3px] rounded-t bg-coral" />}
           </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Grille « Applications » du menu de l'avatar (téléphone), avec la pastille de mails non lus sur Mail. */
+export function AppLinksGrid({ links, mailCounter = false }: { links: AppLinkData[]; mailCounter?: boolean }) {
+  const mail = useMailUnread(mailCounter && links.some((l) => isGmailUrl(l.url)));
+  return (
+    <div className="grid grid-cols-3 gap-1">
+      {links.map((l) => {
+        const count = isGmailUrl(l.url) ? mail : null;
+        return (
+          <a key={l.id} href={l.url} target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-1 rounded-md px-1 py-2 text-xs text-text hover:bg-paper">
+            <span className="relative text-navy">
+              <AppIcon icon={l.icon} iconUrl={l.iconUrl} />
+              {count !== null && <Badge n={count} label="mails non lus" />}
+            </span>
+            <span className="max-w-full truncate">{l.label}</span>
+          </a>
         );
       })}
     </div>

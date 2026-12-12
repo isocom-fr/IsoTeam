@@ -4,14 +4,13 @@ import { requireUser } from "@/lib/session";
 import { LogoMark } from "@/components/logo";
 import { Avatar } from "@/components/ui";
 import { IconSearch } from "@/components/icons";
-import { MobileNav, RailNav } from "@/components/client/nav";
+import { AppLinksGrid, MobileNav, RailNav } from "@/components/client/nav";
 import { Presence } from "@/components/client/misc";
 import { unreadByConversation } from "@/lib/chat";
 import { loadActivity } from "@/lib/activity";
 import { currentStatus, STATUS_DURATIONS, WORK_LOCATIONS } from "@/lib/status";
 import { StatusForm } from "@/components/client/status-form";
 import { db } from "@/lib/db";
-import { AppIcon } from "@/components/app-icons";
 import { TabBadge } from "@/components/client/tab-badge";
 import { PushBanner } from "@/components/client/push";
 import { LogoutForm } from "@/components/client/logout-form";
@@ -95,14 +94,7 @@ async function UserMenu() {
         {links.length > 0 && (
           <div className="mt-2 border-t border-line pt-2 md:hidden">
             <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-muted">Applications</p>
-            <div className="grid grid-cols-3 gap-1">
-              {links.map((l) => (
-                <a key={l.id} href={l.url} target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-1 rounded-md px-1 py-2 text-xs text-text hover:bg-paper">
-                  <span className="text-navy"><AppIcon icon={l.icon} iconUrl={l.iconUrl} /></span>
-                  <span className="max-w-full truncate">{l.label}</span>
-                </a>
-              ))}
-            </div>
+            <AppLinksGrid links={links.map((l) => ({ id: l.id, label: l.label, url: l.url, icon: l.icon, iconUrl: l.iconUrl }))} mailCounter={gmailEnabled()} />
           </div>
         )}
       </div>
