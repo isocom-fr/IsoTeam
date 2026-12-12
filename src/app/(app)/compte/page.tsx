@@ -11,6 +11,9 @@ import { DEVICE_CHANNELS, getDevicePolicies, wantsDevice } from "@/lib/device-po
 import { pushConfigured, vapidPublicKey } from "@/lib/push";
 import { db } from "@/lib/db";
 import { Avatar, PageSkeleton } from "@/components/ui";
+import { calendarEnabled, gmailEnabled } from "@/lib/google-calendar";
+import { hasGmailScope } from "@/lib/gmail";
+import { connectGmail, disconnectGmail } from "@/lib/calendar-actions";
 
 async function Account() {
   const user = await requireUser();
@@ -39,6 +42,32 @@ async function Account() {
           channels={channels}
           push={pushConfigured() && wantsDevice(user, "push", device) ? { vapidKey: vapidPublicKey(), devices: await db.pushSubscription.count({ where: { userId: user.id } }) } : null}
         />
+      )}
+      {gmailEnabled() && (
+        <section id="mail" className="card scroll-mt-4 space-y-3 p-5">
+          <h2 className="font-semibold">Mails non lus</h2>
+          {(await hasGmailScope(user.id)) ? (
+            <>
+              <p className="text-sm text-muted">
+                Activé. Le nombre de mails non lus de votre boîte de réception Gmail s’affiche sur le raccourci Mail de la barre latérale (sur ordinateur). IsoTeams ne lit que ce compteur, jamais le contenu de vos mails.
+              </p>
+              <form action={disconnectGmail}>
+                <button className="text-xs text-muted underline hover:text-text">
+                  {calendarEnabled() ? "Déconnecter mon compte Google (compteur de mails et agenda)" : "Déconnecter mon compte Google"}
+                </button>
+              </form>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-muted">
+                Affichez le nombre de mails non lus de votre boîte de réception Gmail sur le raccourci Mail de la barre latérale. Google vous demandera une seule fois l’autorisation. IsoTeams ne lit que ce compteur, jamais le contenu de vos mails.
+              </p>
+              <form action={connectGmail}>
+                <button className="btn btn-primary">Afficher mes mails non lus</button>
+              </form>
+            </>
+          )}
+        </section>
       )}
       <section id="notifications" className="scroll-mt-4">
         <NotificationPrefs

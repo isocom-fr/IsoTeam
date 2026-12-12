@@ -49,6 +49,7 @@ Pour développer avec des données d'exemple fictives (efface toute la base, ref
 | `MAX_UPLOAD_MB` | non | Limite par fichier, 25 par défaut |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | non | Active le bouton « Se connecter avec Google Workspace » (voir plus bas) |
 | `GOOGLE_WORKSPACE_DOMAIN` | non | Domaine autorisé pour le SSO, ex. `iso-com.fr` |
+| `GOOGLE_GMAIL` | non | `true` affiche le nombre de mails non lus (boîte de réception Gmail) sur le raccourci Mail de la barre latérale (droit `gmail.labels`, voir plus bas) |
 | `GOOGLE_CALENDAR` | non | `true` affiche l'agenda Google de chacun dans l'onglet Agenda (lecture seule, nécessite le SSO Google, voir plus bas) |
 | `STORAGE_DRIVER=gcs` + `GCS_BUCKET` | Firebase | Fichiers dans Cloud Storage for Firebase |
 | `MAIL_DRIVER` | non | `smtp` pour envoyer les notifications ; `console` (défaut en dev) écrit les e-mails dans `.data/mails` ; `off` (défaut en production) n'envoie rien |
@@ -80,6 +81,18 @@ Le stockage disque local ne survit pas sur un hébergement serverless : en produ
 3. Renseigner `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` et `GOOGLE_WORKSPACE_DOMAIN=iso-com.fr`, puis redémarrer.
 
 Règles : pas de création automatique de compte. L'admin crée le compte avec la même adresse (mot de passe facultatif quand le SSO est actif) ; un compte inconnu, désactivé ou hors domaine est refusé avec un message clair. Les libellés de la console Google changent souvent : vérifie-les au moment de la configuration.
+
+## Mails non lus (Gmail)
+
+Sur ordinateur, le raccourci **Mail** de la barre latérale (lien vers `mail.google.com`) affiche le nombre de conversations non lues de la boîte de réception Gmail de la personne connectée. Le chiffre est relu toutes les 60 secondes et au retour sur l'onglet, avec un cache serveur de 2 minutes par personne. Il ne s'ajoute pas aux pastilles de l'onglet ni de l'icône de l'application, et n'apparaît pas sur téléphone.
+
+Activation (une fois, par un administrateur) :
+1. SSO Google configuré, écran de consentement **Interne**.
+2. Google Cloud Console > API et services > Bibliothèque : activer **Gmail API**.
+3. Écran de consentement OAuth > Accès aux données : ajouter `https://www.googleapis.com/auth/gmail.labels` (droit non sensible : libellés et compteurs, aucun contenu de mail).
+4. Définir `GOOGLE_GMAIL=true` et redéployer.
+
+Chacun clique ensuite une fois sur « Afficher mes mails non lus » dans Mon compte. Le jeton Google est celui de l'agenda (même chiffrement) : le bouton de connexion de l'agenda demande aussi ce droit, et se déconnecter de l'un coupe l'autre. IsoTeams ne lit que le compteur du libellé « Boîte de réception » (`threadsUnread`).
 
 ## Agenda Google
 

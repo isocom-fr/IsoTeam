@@ -75,6 +75,10 @@ env:
   # le champ calendar.readonly à l'écran de consentement (voir README).
   - variable: GOOGLE_CALENDAR
     value: "true"
+  # Compteur de mails non lus (droit gmail.labels) : après avoir activé Gmail API et ajouté
+  # le champ gmail.labels à l'écran de consentement (voir README).
+  - variable: GOOGLE_GMAIL
+    value: "true"
   - variable: DATABASE_URL
     secret: isoteams-database-url
   - variable: AUTH_SECRET

@@ -18,6 +18,7 @@ import { LogoutForm } from "@/components/client/logout-form";
 import { pushConfigured, vapidPublicKey } from "@/lib/push";
 import { ServiceWorker } from "@/components/client/service-worker";
 import { getDevicePolicies, wantsDevice } from "@/lib/device-policy";
+import { gmailEnabled } from "@/lib/google-calendar";
 
 /** Raccourcis remplacés par un module intégré (Agenda, Tâches) : masqués pour éviter les doublons. */
 const NATIVE = new Set(["agenda", "taches"]);
@@ -36,7 +37,7 @@ const navData = cache(async () => {
 
 async function Rail() {
   const { unread, activity, isAdmin, links } = await navData();
-  return <RailNav unread={unread} activity={activity} isAdmin={isAdmin} links={links} />;
+  return <RailNav unread={unread} activity={activity} isAdmin={isAdmin} links={links} mailCounter={gmailEnabled()} />;
 }
 
 async function Mobile() {

@@ -8,6 +8,22 @@ export const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.readonly
 export const calendarEnabled = () =>
   process.env.GOOGLE_CALENDAR === "true" && Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
 
+/** Compteur de mails non lus (droit gmail.labels, non sensible : libellés et compteurs, aucun contenu de mail). */
+export const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.labels";
+export const gmailEnabled = () =>
+  process.env.GOOGLE_GMAIL === "true" && Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
+
+/** Droits Google supplémentaires demandés selon les modules actifs (agenda, compteur de mails). */
+export function extraScopes() {
+  return [calendarEnabled() ? CALENDAR_SCOPE : null, gmailEnabled() ? GMAIL_SCOPE : null].filter((s): s is string => Boolean(s));
+}
+
+/** Paramètres d'autorisation Google pour obtenir un accès hors ligne aux modules actifs. */
+export function offlineParams(): Record<string, string> {
+  const extra = extraScopes();
+  return extra.length ? { scope: ["openid", "email", "profile", ...extra].join(" "), access_type: "offline", include_granted_scopes: "true" } : {};
+}
+
 // Adresses surchargeables pour les tests (faux serveur Google).
 const API = () => process.env.GOOGLE_API_BASE?.replace(/\/$/, "") || "https://www.googleapis.com";
 const TOKEN_URL = () => process.env.GOOGLE_TOKEN_URL || "https://oauth2.googleapis.com/token";
@@ -41,7 +57,8 @@ type GoogleAccount = { refresh_token?: string; access_token?: string; expires_at
 /** Appelé à la connexion Google : garde le jeton si l'accès à l'agenda a été accordé. */
 export async function storeGoogleToken(userId: string, account: GoogleAccount) {
   const scope = account.scope ?? "";
-  if (!scope.split(" ").includes(CALENDAR_SCOPE)) return;
+  const granted = scope.split(" ");
+  if (!granted.includes(CALENDAR_SCOPE) && !granted.includes(GMAIL_SCOPE)) return;
   const expiresAt = account.expires_at ? new Date(account.expires_at * 1000) : null;
   const existing = await db.googleToken.findUnique({ where: { userId } });
   if (account.refresh_token) {
@@ -55,7 +72,7 @@ export async function storeGoogleToken(userId: string, account: GoogleAccount) {
 
 export class CalendarAuthError extends Error {}
 
-async function accessToken(userId: string): Promise<string | null> {
+export async function accessToken(userId: string): Promise<string | null> {
   const t = await db.googleToken.findUnique({ where: { userId } });
   if (!t) return null;
   if (t.accessToken && t.expiresAt && t.expiresAt.getTime() > Date.now() + 60_000) return t.accessToken;
