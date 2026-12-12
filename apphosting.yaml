@@ -60,9 +60,10 @@ env:
   #   value: https://URL-APP-HOSTING
   # - variable: CRON_SECRET
   #   secret: isoteams-cron-secret
-  # GIF dans les messages : décommenter après avoir créé le secret isoteams-klipy-key.
-  # - variable: KLIPY_API_KEY
-  #   secret: isoteams-klipy-key
+  # GIF dans les messages (KLIPY). Le secret isoteams-klipy-key doit exister et être lisible par
+  # firebase-app-hosting-compute@isoteams-c267c.iam.gserviceaccount.com, sinon le build échoue.
+  - variable: KLIPY_API_KEY
+    secret: isoteams-klipy-key
   # SSO Google Workspace (écran de consentement Interne, client OAuth « IsoTeams production »).
   # Les secrets isoteams-google-client-id et isoteams-google-client-secret doivent exister, sinon le build échoue.
   - variable: GOOGLE_WORKSPACE_DOMAIN
