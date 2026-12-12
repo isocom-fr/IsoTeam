@@ -174,7 +174,7 @@ export async function ConversationView({
         </div>
       </div>
       <MarkRead conversationId={conv.id} lastId={last?.id ?? null} />
-      <AutoRefresh ms={5000} />
+      <AutoRefresh ms={10000} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { z } from "zod";
 import { db } from "@/lib/db";
 import { parisMidnight } from "@/lib/status";
 
@@ -92,7 +93,8 @@ export async function accessToken(userId: string): Promise<string | null> {
     }),
     cache: "no-store",
   });
-  const body = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error?: string };
+  const parsed = TokenResponse.safeParse(await res.json().catch(() => ({})));
+  const body = parsed.success ? parsed.data : {};
   if (!res.ok || !body.access_token) {
     // invalid_grant : accès révoqué par la personne ou par l'administrateur Workspace.
     if (body.error === "invalid_grant") {
@@ -108,7 +110,10 @@ export async function accessToken(userId: string): Promise<string | null> {
   return body.access_token;
 }
 
-async function gget<T>(userId: string, token: string, path: string, params: Record<string, string>): Promise<T> {
+/** Réponse du serveur de jetons Google (champs utilisés seulement). */
+const TokenResponse = z.object({ access_token: z.string().optional(), expires_in: z.number().optional(), error: z.string().optional() });
+
+async function gget<S extends z.ZodType>(userId: string, token: string, path: string, params: Record<string, string>, schema: S): Promise<z.infer<S>> {
   const res = await fetch(`${API()}${path}?${new URLSearchParams(params)}`, {
     headers: { authorization: `Bearer ${token}` },
     cache: "no-store",
@@ -118,7 +123,9 @@ async function gget<T>(userId: string, token: string, path: string, params: Reco
     throw new CalendarAuthError("Accès à l'agenda refusé par Google.");
   }
   if (!res.ok) throw new Error("Google ne répond pas pour le moment.");
-  return (await res.json()) as T;
+  const parsed = schema.safeParse(await res.json().catch(() => null));
+  if (!parsed.success) throw new Error("Réponse inattendue de Google.");
+  return parsed.data;
 }
 
 export type CalendarInfo = { id: string; name: string; color: string; primary: boolean };
@@ -135,22 +142,43 @@ export type CalendarEvent = {
   color: string;
 };
 
-type GCalList = { items?: { id: string; summary?: string; summaryOverride?: string; backgroundColor?: string; primary?: boolean; selected?: boolean; hidden?: boolean }[] };
-type GEvents = {
-  items?: {
-    id: string;
-    status?: string;
-    summary?: string;
-    location?: string;
-    htmlLink?: string;
-    hangoutLink?: string;
-    visibility?: string;
-    start?: { date?: string; dateTime?: string };
-    end?: { date?: string; dateTime?: string };
-    conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] };
-    attendees?: { self?: boolean; responseStatus?: string }[];
-  }[];
-};
+// Réponses de l'API Google Agenda, vérifiées à la réception (champs utilisés seulement, les autres sont ignorés).
+const GCalList = z.object({
+  items: z
+    .array(
+      z.object({
+        id: z.string(),
+        summary: z.string().optional(),
+        summaryOverride: z.string().optional(),
+        backgroundColor: z.string().optional(),
+        primary: z.boolean().optional(),
+        selected: z.boolean().optional(),
+        hidden: z.boolean().optional(),
+      }),
+    )
+    .optional(),
+});
+const GDate = z.object({ date: z.string().optional(), dateTime: z.string().optional() });
+const GEvents = z.object({
+  items: z
+    .array(
+      z.object({
+        id: z.string(),
+        status: z.string().optional(),
+        summary: z.string().optional(),
+        location: z.string().optional(),
+        htmlLink: z.string().optional(),
+        hangoutLink: z.string().optional(),
+        visibility: z.string().optional(),
+        start: GDate.optional(),
+        end: GDate.optional(),
+        conferenceData: z.object({ entryPoints: z.array(z.object({ entryPointType: z.string().optional(), uri: z.string().optional() })).optional() }).optional(),
+        attendees: z.array(z.object({ self: z.boolean().optional(), responseStatus: z.string().optional() })).optional(),
+      }),
+    )
+    .optional(),
+});
+type GEvents = z.infer<typeof GEvents>;
 
 const MAX_CALENDARS = 10;
 
@@ -163,7 +191,7 @@ function allDayDate(s: string) {
 export async function loadCalendar(userId: string, from: Date, to: Date) {
   const token = await accessToken(userId);
   if (!token) return null;
-  const list = await gget<GCalList>(userId, token, "/calendar/v3/users/me/calendarList", { minAccessRole: "reader" });
+  const list = await gget(userId, token, "/calendar/v3/users/me/calendarList", { minAccessRole: "reader" }, GCalList);
   const calendars: CalendarInfo[] = (list.items ?? [])
     .filter((c) => c.primary || (c.selected && !c.hidden))
     .sort((a, b) => Number(Boolean(b.primary)) - Number(Boolean(a.primary)))
@@ -171,14 +199,14 @@ export async function loadCalendar(userId: string, from: Date, to: Date) {
     .map((c) => ({ id: c.id, name: c.summaryOverride || c.summary || c.id, color: c.backgroundColor || "#3d5a99", primary: Boolean(c.primary) }));
   const results = await Promise.all(
     calendars.map(async (cal) => {
-      const data = await gget<GEvents>(userId, token, `/calendar/v3/calendars/${encodeURIComponent(cal.id)}/events`, {
+      const data = await gget(userId, token, `/calendar/v3/calendars/${encodeURIComponent(cal.id)}/events`, {
         timeMin: from.toISOString(),
         timeMax: to.toISOString(),
         singleEvents: "true",
         orderBy: "startTime",
         maxResults: "250",
         timeZone: "Europe/Paris",
-      }).catch((e) => {
+      }, GEvents).catch((e) => {
         if (e instanceof CalendarAuthError) throw e;
         return { items: [] } as GEvents; // un agenda secondaire en erreur n'empêche pas l'affichage des autres
       });

@@ -1,9 +1,13 @@
 import "server-only";
+import { z } from "zod";
 import { db } from "@/lib/db";
 import { accessToken, GMAIL_SCOPE, gmailEnabled } from "@/lib/google-calendar";
 
 const API = () => process.env.GOOGLE_API_BASE?.replace(/\/$/, "") || "https://www.googleapis.com";
 const TTL_MS = 2 * 60_000;
+
+/** Réponse de labels.get (seul le compteur est utilisé). */
+const InboxLabel = z.object({ threadsUnread: z.number().int().nonnegative() });
 
 /** Cache mémoire par personne : on interroge Google au plus une fois toutes les 2 minutes. */
 const g = globalThis as unknown as { __mailUnread?: Map<string, { value: number | null; at: number }> };
@@ -29,8 +33,8 @@ async function fetchUnread(userId: string): Promise<number | null> {
   if (!token) return null;
   const res = await fetch(`${API()}/gmail/v1/users/me/labels/INBOX`, { headers: { authorization: `Bearer ${token}` }, cache: "no-store" });
   if (!res.ok) return null; // 401/403 : droit retiré ou API désactivée ; le jeton reste utilisable pour l'agenda.
-  const body = (await res.json().catch(() => ({}))) as { threadsUnread?: number };
-  return typeof body.threadsUnread === "number" && body.threadsUnread >= 0 ? body.threadsUnread : null;
+  const parsed = InboxLabel.safeParse(await res.json().catch(() => null));
+  return parsed.success ? parsed.data.threadsUnread : null;
 }
 
 export async function hasGmailScope(userId: string) {

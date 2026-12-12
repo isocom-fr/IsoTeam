@@ -1,10 +1,12 @@
 import "server-only";
+import { cache } from "react";
 import { io } from "next/cache";
 import { redirect, notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 
-export async function requireUser() {
+/** Une seule lecture de la session et de l'utilisateur par requête, quel que soit le nombre d'appels. */
+export const requireUser = cache(async () => {
   // Auth.js génère des valeurs aléatoires (crypto.getRandomValues) : io() les garde hors du prérendu statique.
   await io();
   const session = await auth();
@@ -13,6 +15,17 @@ export async function requireUser() {
   const user = await db.user.findUnique({ where: { id } });
   if (!user || !user.active) redirect("/login");
   return user;
+});
+
+/**
+ * Routes d'API : utilisateur connecté ET actif, sinon null (répondre 401).
+ * Les jetons de session restent valides après une désactivation : il faut revérifier le compte à chaque appel.
+ */
+export async function apiUser() {
+  const id = (await auth())?.user?.id;
+  if (!id) return null;
+  const user = await db.user.findUnique({ where: { id } });
+  return user?.active ? user : null;
 }
 
 /** Réservé aux administrateurs : 404 pour les autres (on ne révèle pas l'existence de la page). */

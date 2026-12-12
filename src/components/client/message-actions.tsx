@@ -15,7 +15,14 @@ import {
 } from "@/lib/actions";
 import { useRouter } from "next/navigation";
 import { createTaskFromMessage } from "@/lib/task-card-actions";
-import { messageHtml, RichEditor, FormatToggle, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
+import dynamic from "next/dynamic";
+import { messageHtml, FormatToggle, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor-bits";
+
+/** L'éditeur (TipTap) n'est téléchargé que lorsqu'on modifie un message. */
+const RichEditor = dynamic(() => import("@/components/client/rich-editor").then((m) => m.RichEditor), {
+  ssr: false,
+  loading: () => <div className="min-h-[38px] px-3 py-2 text-sm text-muted">Chargement de l’éditeur…</div>,
+});
 
 export type EditSource = { html: string; gifs: string[] } | null;
 

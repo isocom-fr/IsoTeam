@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { auth } from "@/auth";
+import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
 import { notifyChannelMessage } from "@/lib/notify";
 import { prepareContent } from "@/lib/rich";
@@ -12,9 +12,9 @@ import { slugify } from "@/lib/utils";
  * With `asMessage=1` the files are posted to the channel as a message.
  */
 export async function POST(req: Request) {
-  const session = await auth();
-  const userId = session?.user?.id;
-  if (!userId) return NextResponse.json({ error: "Connectez-vous d’abord." }, { status: 401 });
+  const user = await apiUser();
+  if (!user) return NextResponse.json({ error: "Connectez-vous d’abord." }, { status: 401 });
+  const userId = user.id;
 
   const form = await req.formData();
   const channelId = String(form.get("channelId") ?? "");

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
-import { auth } from "@/auth";
+import { z } from "zod";
+import { apiUser } from "@/lib/session";
 import { isGifUrl } from "@/lib/emojis";
 
 /**
@@ -9,10 +10,18 @@ import { isGifUrl } from "@/lib/emojis";
  * Filtre de contenu « high » (le plus strict) par défaut, modifiable avec KLIPY_CONTENT_FILTER (off, low, medium, high).
  * Doc : https://docs.klipy.com/gifs-api/gifs-search-api
  */
-type KlipyFormat = { url?: string; width?: number; height?: number };
-type KlipySize = Partial<Record<"gif" | "webp" | "jpg" | "mp4" | "webm", KlipyFormat>>;
-type KlipyItem = { id?: number | string; slug?: string; title?: string; type?: string; file?: Partial<Record<"hd" | "md" | "sm" | "xs", KlipySize>> };
-type KlipyResponse = { result?: boolean; data?: { data?: KlipyItem[]; current_page?: number; has_next?: boolean } };
+// Réponse KLIPY, vérifiée à la réception (champs utilisés seulement).
+const KlipyFormat = z.object({ url: z.string().optional(), width: z.union([z.number(), z.string()]).optional(), height: z.union([z.number(), z.string()]).optional() });
+const KlipySize = z.object({ gif: KlipyFormat.optional(), webp: KlipyFormat.optional() });
+type KlipySize = z.infer<typeof KlipySize>;
+const KlipyItem = z.object({
+  id: z.union([z.number(), z.string()]).optional(),
+  slug: z.string().optional(),
+  title: z.string().optional(),
+  type: z.string().optional(),
+  file: z.object({ md: KlipySize.optional(), sm: KlipySize.optional(), xs: KlipySize.optional() }).optional(),
+});
+const KlipyResponse = z.object({ data: z.object({ data: z.array(KlipyItem).optional(), has_next: z.boolean().optional() }).optional() });
 
 const FILTERS = ["off", "low", "medium", "high"];
 
@@ -25,9 +34,9 @@ function customerId(userId: string) {
 const pick = (s?: KlipySize) => (s?.webp?.url ? s.webp : s?.gif);
 
 export async function GET(req: Request) {
-  const session = await auth();
-  const userId = session?.user?.id;
-  if (!userId) return NextResponse.json({ error: "Connectez-vous d’abord." }, { status: 401 });
+  const user = await apiUser();
+  if (!user) return NextResponse.json({ error: "Connectez-vous d’abord." }, { status: 401 });
+  const userId = user.id;
   const key = process.env.KLIPY_API_KEY;
   const params = new URL(req.url).searchParams;
   if (params.has("status")) return NextResponse.json({ enabled: !!key });
@@ -52,7 +61,12 @@ export async function GET(req: Request) {
       console.error(`[gifs] KLIPY a répondu ${res.status}`);
       return NextResponse.json({ error: res.status === 429 ? "Trop de recherches de GIF, réessayez dans quelques minutes." : "Le service de GIF ne répond pas." }, { status: 502 });
     }
-    const json = (await res.json()) as KlipyResponse;
+    const parsed = KlipyResponse.safeParse(await res.json());
+    if (!parsed.success) {
+      console.error("[gifs] réponse KLIPY inattendue");
+      return NextResponse.json({ error: "Le service de GIF ne répond pas." }, { status: 502 });
+    }
+    const json = parsed.data;
     const gifs = (json.data?.data ?? [])
       // Les publicités éventuelles (type ≠ gif) sont écartées : seuls les GIF du CDN KLIPY sont gardés.
       .filter((g) => (g.type ?? "gif") === "gif")

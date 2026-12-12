@@ -1,12 +1,12 @@
-import { auth } from "@/auth";
+import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
 import { getStorage } from "@/lib/storage";
 
 export async function GET(req: Request, ctx: RouteContext<"/api/files/[id]">) {
   const { id } = await ctx.params;
-  const session = await auth();
-  const userId = session?.user?.id;
-  if (!userId) return new Response("Unauthorized", { status: 401 });
+  const user = await apiUser();
+  if (!user) return new Response("Unauthorized", { status: 401 });
+  const userId = user.id;
 
   const file = await db.file.findUnique({ where: { id }, include: { team: true } });
   if (!file) return new Response("Not found", { status: 404 });
