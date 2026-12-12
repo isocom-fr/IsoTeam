@@ -58,8 +58,7 @@ async function PushPrompt() {
 }
 
 async function UserMenu() {
-  const user = await requireUser();
-  const links = (await db.appLink.findMany({ where: { enabled: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] })).filter(notNative);
+  const { user, links } = await navData();
   const status = currentStatus(user);
   return (
     <details className="relative">
@@ -94,7 +93,7 @@ async function UserMenu() {
         {links.length > 0 && (
           <div className="mt-2 border-t border-line pt-2 md:hidden">
             <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-muted">Applications</p>
-            <AppLinksGrid links={links.map((l) => ({ id: l.id, label: l.label, url: l.url, icon: l.icon, iconUrl: l.iconUrl }))} mailCounter={gmailEnabled()} />
+            <AppLinksGrid links={links} mailCounter={gmailEnabled()} />
           </div>
         )}
       </div>

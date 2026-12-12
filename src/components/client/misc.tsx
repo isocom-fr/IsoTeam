@@ -37,14 +37,38 @@ export function Presence() {
   return null;
 }
 
-/** Re-fetches server data on an interval while the tab is visible (v1 stand-in for realtime). */
+const IDLE_AFTER_MS = 2 * 60_000; // sans clic, frappe, défilement ni toucher depuis 2 minutes
+const IDLE_EVERY_MS = 60_000; // rythme ralenti pendant l'inactivité
+
+/**
+ * Relit les données du serveur à intervalle régulier tant que l'onglet est visible (en attendant le temps réel).
+ * Ralentit à une fois par minute quand la personne n'interagit plus, et rattrape dès qu'elle revient.
+ */
 export function AutoRefresh({ ms = 10000 }: { ms?: number }) {
   const router = useRouter();
   useEffect(() => {
+    let lastInput = Date.now();
+    let lastRefresh = Date.now();
+    const refresh = () => {
+      lastRefresh = Date.now();
+      router.refresh();
+    };
+    const onInput = () => {
+      const wasIdle = Date.now() - lastInput > IDLE_AFTER_MS;
+      lastInput = Date.now();
+      if (wasIdle && Date.now() - lastRefresh > ms && document.visibilityState === "visible") refresh();
+    };
+    const events = ["pointerdown", "keydown", "scroll", "touchstart"] as const;
+    for (const e of events) window.addEventListener(e, onInput, { passive: true, capture: true });
     const t = setInterval(() => {
-      if (document.visibilityState === "visible") router.refresh();
+      if (document.visibilityState !== "visible") return;
+      const idle = Date.now() - lastInput > IDLE_AFTER_MS;
+      if (!idle || Date.now() - lastRefresh >= IDLE_EVERY_MS) refresh();
     }, ms);
-    return () => clearInterval(t);
+    return () => {
+      clearInterval(t);
+      for (const e of events) window.removeEventListener(e, onInput, { capture: true });
+    };
   }, [ms, router]);
   return null;
 }

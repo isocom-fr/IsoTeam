@@ -209,29 +209,33 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
   }));
 
   // Personnes affectables à une carte : membres du tableau et gestionnaires du projet.
-  const managers = await db.user.findMany({ where: { id: { in: project.managers.map((m) => m.userId) } }, select: { id: true, name: true, avatarColor: true } });
+  // Gestionnaires et carte ouverte : deux lectures indépendantes, lancées en même temps.
+  const [managers, c] = await Promise.all([
+    db.user.findMany({ where: { id: { in: project.managers.map((m) => m.userId) } }, select: { id: true, name: true, avatarColor: true } }),
+    cardId
+      ? db.taskCard.findFirst({
+        where: { id: cardId, boardId: board.id },
+        include: {
+          list: true,
+          creator: { select: { name: true } },
+          labels: { include: { label: true } },
+          members: { include: { user: { select: { id: true, name: true, avatarColor: true } } } },
+          checklists: { orderBy: { position: "asc" }, include: { items: { orderBy: { position: "asc" }, include: { assignee: { select: { id: true, name: true, avatarColor: true } } } } } },
+          attachments: { orderBy: { createdAt: "desc" }, include: { creator: { select: { name: true } } } },
+          comments: { orderBy: { createdAt: "desc" }, include: { user: { select: { id: true, name: true, avatarColor: true } } } },
+          actions: { orderBy: { createdAt: "desc" }, take: 200, include: { user: { select: { id: true, name: true, avatarColor: true } } } },
+          subscribers: { where: { userId: user.id } },
+          fieldValues: true,
+        },
+      })
+      : null,
+  ]);
   const assignable = new Map<string, ReturnType<typeof person>>();
   for (const m of board.members) assignable.set(m.userId, person(m.user));
   for (const m of managers) assignable.set(m.id, person(m));
 
   let detail: CardDetail | null = null;
-  if (cardId) {
-    const c = await db.taskCard.findFirst({
-      where: { id: cardId, boardId: board.id },
-      include: {
-        list: true,
-        creator: { select: { name: true } },
-        labels: { include: { label: true } },
-        members: { include: { user: { select: { id: true, name: true, avatarColor: true } } } },
-        checklists: { orderBy: { position: "asc" }, include: { items: { orderBy: { position: "asc" }, include: { assignee: { select: { id: true, name: true, avatarColor: true } } } } } },
-        attachments: { orderBy: { createdAt: "desc" }, include: { creator: { select: { name: true } } } },
-        comments: { orderBy: { createdAt: "desc" }, include: { user: { select: { id: true, name: true, avatarColor: true } } } },
-        actions: { orderBy: { createdAt: "desc" }, take: 200, include: { user: { select: { id: true, name: true, avatarColor: true } } } },
-        subscribers: { where: { userId: user.id } },
-        fieldValues: true,
-      },
-    });
-    if (c)
+  if (c) {
       detail = {
         id: c.id,
         name: c.name,
