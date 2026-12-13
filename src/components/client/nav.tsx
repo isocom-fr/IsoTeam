@@ -54,13 +54,13 @@ export function RailNav({
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`relative flex w-[64px] flex-col items-center gap-0.5 rounded-md py-2 text-[10px] tracking-tight transition ${
-              active ? "font-semibold text-navy" : "text-muted hover:bg-black/5 hover:text-navy"
+            className={`relative flex w-[64px] flex-col items-center gap-0.5 rounded-md py-1.5 text-[10.5px] tracking-tight transition ${
+              active ? "font-bold text-navy" : "text-text/75 hover:bg-black/5 hover:text-navy"
             }`}
           >
-            {active && <span className="absolute left-[-4px] top-2 bottom-2 w-[3px] rounded-full bg-coral" />}
-            <span className="relative">
-              <Icon width={22} height={22} strokeWidth={active ? 2.2 : 1.7} />
+            {active && <span className="absolute left-[-4px] top-1.5 bottom-1.5 w-1 rounded-full bg-navy" />}
+            <span className={`relative flex rounded-lg px-2.5 py-1 ${active ? "bg-navy-50" : ""}`}>
+              <Icon width={22} height={22} strokeWidth={active ? 2.4 : 2} />
               {href === "/conversations" && <Badge n={unread} />}
               {href === "/activite" && <Badge n={activity} label="notifications non lues" />}
             </span>
@@ -103,10 +103,10 @@ export function MobileNav({ unread = 0, activity = 0 }: { unread?: number; activ
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] ${active ? "font-semibold text-navy" : "text-muted"}`}
+            className={`flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] ${active ? "font-bold text-navy" : "text-text/75"}`}
           >
-            <span className="relative">
-              <Icon width={22} height={22} />
+            <span className={`relative flex rounded-full px-3 py-0.5 ${active ? "bg-navy-50" : ""}`}>
+              <Icon width={22} height={22} strokeWidth={active ? 2.4 : 2} />
               {href === "/conversations" && <Badge n={unread} />}
               {href === "/activite" && <Badge n={activity} label="notifications non lues" />}
             </span>

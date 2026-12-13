@@ -419,12 +419,22 @@ export async function startConversation(_: FormState, formData: FormData): Promi
   const { body, html } = content;
   const important = formData.get("important") === "1";
   const title = String(formData.get("title") ?? "").trim().slice(0, 80) || null;
-  if (ids.length === 0) return { error: "Ajoutez au moins une personne." };
+  const toSelf = ids.length === 0 && formData.getAll("userIds").map(String).includes(user.id);
+  if (ids.length === 0 && !toSelf) return { error: "Ajoutez au moins une personne." };
   const found = await db.user.count({ where: { id: { in: ids } } });
   if (found !== ids.length) return { error: "Une des personnes choisies n’existe plus." };
 
   let conversationId: string;
-  if (ids.length === 1 && !title) {
+  if (toSelf) {
+    // Conversation avec soi-même : une seule par personne, comme une conversation à deux.
+    const key = directKey(user.id, user.id);
+    const conv = await db.conversation.upsert({
+      where: { directKey: key },
+      update: {},
+      create: { directKey: key, members: { create: [{ userId: user.id }] } },
+    });
+    conversationId = conv.id;
+  } else if (ids.length === 1 && !title) {
     const key = directKey(user.id, ids[0]);
     const conv = await db.conversation.upsert({
       where: { directKey: key },

@@ -1,0 +1,32 @@
+import "server-only";
+import { Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
+
+export type ChannelStateLite = { favoriteAt: Date | null; hidden: boolean };
+
+/**
+ * Favoris, canaux masqués et nombre de messages non lus par canal, pour la liste des équipes.
+ * Non lu : message ou réponse publié par quelqu'un d'autre après la dernière lecture du canal
+ * (à défaut, après l'arrivée de la personne dans l'équipe).
+ */
+export async function channelSidebarState(userId: string, channelIds: string[]) {
+  if (channelIds.length === 0) return { states: new Map<string, ChannelStateLite>(), unread: new Map<string, number>() };
+  const [rows, counts] = await Promise.all([
+    db.channelState.findMany({ where: { userId, channelId: { in: channelIds } }, select: { channelId: true, favoriteAt: true, hidden: true } }),
+    db.$queryRaw<{ channelId: string; n: number }[]>`
+      SELECT m."channelId", COUNT(*)::int AS n
+      FROM "Message" m
+      JOIN "Channel" c ON c."id" = m."channelId"
+      JOIN "Membership" mb ON mb."teamId" = c."teamId" AND mb."userId" = ${userId}
+      LEFT JOIN "ChannelState" s ON s."channelId" = m."channelId" AND s."userId" = ${userId}
+      WHERE m."channelId" IN (${Prisma.join(channelIds)})
+        AND m."deletedAt" IS NULL
+        AND m."authorId" <> ${userId}
+        AND m."createdAt" > COALESCE(s."lastReadAt", mb."joinedAt")
+      GROUP BY m."channelId"`,
+  ]);
+  return {
+    states: new Map(rows.map((r) => [r.channelId, { favoriteAt: r.favoriteAt, hidden: r.hidden }])),
+    unread: new Map(counts.map((c) => [c.channelId, c.n])),
+  };
+}

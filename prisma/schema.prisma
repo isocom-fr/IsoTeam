@@ -73,6 +73,7 @@ model User {
   mentionGroups       MentionGroupMember[]
   googleToken         GoogleToken?
   channelFollows      ChannelFollow[]
+  channelStates       ChannelState[]
   taskProject         TaskProject?           @relation("TaskProjectOwner")
   taskManaged         TaskProjectManager[]
   taskFavorites       TaskProjectFavorite[]
@@ -129,6 +130,7 @@ model Channel {
   files       File[]
   aliases     ChannelAlias[]
   followers   ChannelFollow[]
+  states      ChannelState[]
 
   @@unique([teamId, slug])
 }
@@ -373,6 +375,21 @@ model ChannelFollow {
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   channel   Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@id([userId, channelId])
+  @@index([channelId])
+}
+
+/// État d'un canal pour une personne : favori, masqué, dernière lecture (canal en gras et nombre de non-lus).
+/// Pas de ligne = canal ni favori ni masqué, lu jusqu'à l'arrivée de la personne dans l'équipe.
+model ChannelState {
+  userId     String
+  channelId  String
+  favoriteAt DateTime?
+  hidden     Boolean   @default(false)
+  lastReadAt DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel    Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
 
   @@id([userId, channelId])
   @@index([channelId])

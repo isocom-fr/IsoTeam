@@ -194,7 +194,7 @@ export function PeoplePicker({ people, selected, setSelected, autoFocus }: { peo
   );
 }
 
-export function NewConversationForm({ people, initial }: { people: Person[]; initial: Person[] }) {
+export function NewConversationForm({ people, initial, selfId }: { people: Person[]; initial: Person[]; selfId?: string }) {
   const [selected, setSelected] = useState<Person[]>(initial);
   const [state, action, pending] = useActionState(startConversation, undefined);
   const editor = useRef<RichEditorHandle>(null);
@@ -210,12 +210,18 @@ export function NewConversationForm({ people, initial }: { people: Person[]; ini
     >
       <div className="space-y-2 border-b border-line bg-white px-4 py-3 sm:px-6">
         <PeoplePicker people={people} selected={selected} setSelected={setSelected} autoFocus={initial.length === 0} />
-        {selected.length > 1 && (
+        {selected.filter((p) => p.id !== selfId).length > 1 && (
           <input name="title" maxLength={80} placeholder="Nom du groupe (facultatif)" aria-label="Nom du groupe" className="input" />
         )}
       </div>
       <div className="flex flex-1 items-center justify-center bg-paper p-6 text-center text-sm text-muted">
-        {selected.length === 0 ? "Choisissez une ou plusieurs personnes pour démarrer une conversation." : selected.length === 1 ? `Nouveau message à ${selected[0].name}.` : `Nouveau groupe de ${selected.length + 1} personnes.`}
+        {(() => {
+          const others = selected.filter((p) => p.id !== selfId);
+          if (selected.length === 0) return "Choisissez une ou plusieurs personnes pour démarrer une conversation.";
+          if (others.length === 0) return "Conversation avec vous-même : notes, liens et fichiers que vous seul verrez.";
+          if (others.length === 1) return `Nouveau message à ${others[0].name}.`;
+          return `Nouveau groupe de ${others.length + 1} personnes.`;
+        })()}
       </div>
       <div className="border-t border-line bg-paper px-3 py-3 sm:px-6">
         {state?.error && <p className="mb-2 text-sm text-red-700">{state.error}</p>}

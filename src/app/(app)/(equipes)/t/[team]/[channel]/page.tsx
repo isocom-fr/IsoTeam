@@ -10,6 +10,7 @@ import { MessageItem, messageInclude, visibleTo } from "@/components/message";
 import { PinnedBar } from "@/components/pinned-bar";
 import { NewPostCard, ReplyBox } from "@/components/client/composer";
 import { AutoRefresh } from "@/components/client/misc";
+import { MarkChannelRead } from "@/components/client/channel-sidebar";
 
 const SHOWN_REPLIES = 2;
 
@@ -93,6 +94,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
         </div>
       </div>
       <AutoRefresh ms={5000} />
+      {isMember && <MarkChannelRead channelId={channel.id} stamp={String(threads[0]?.activity ?? 0)} />}
     </div>
   );
 }
