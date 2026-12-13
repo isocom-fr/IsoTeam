@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EMOJI_CATEGORIES, searchEmojis } from "@/lib/emojis";
 
 export type Gif = { id: string; title: string; preview: string; url: string; width: number; height: number };
@@ -33,8 +33,36 @@ function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLE
   }, [open, close, ref]);
 }
 
+const PANEL_HEIGHT = 380; // hauteur maximale d'un panneau (recherche, onglets, grille)
+
+/** Bord haut visible : celui du premier parent qui coupe son contenu (zone défilante), sinon le haut de la fenêtre. */
+function visibleTop(el: HTMLElement) {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if (o === "auto" || o === "scroll" || o === "hidden") return Math.max(0, p.getBoundingClientRect().top);
+  }
+  return 0;
+}
+
+/**
+ * Ouvre le panneau au-dessus du bouton s'il y a la place, sinon en dessous.
+ * Évite que le panneau soit coupé quand la zone de saisie est en haut de l'écran (canal vide, nouvelle publication).
+ */
+function useOpenUp(open: boolean, ref: React.RefObject<HTMLElement | null>) {
+  const [up, setUp] = useState(true);
+  useLayoutEffect(() => {
+    if (!open || !ref.current) return;
+    const r = ref.current.getBoundingClientRect();
+    const above = r.top - visibleTop(ref.current);
+    const below = window.innerHeight - r.bottom;
+    setUp(above >= PANEL_HEIGHT || above >= below);
+  }, [open, ref]);
+  return up;
+}
+
 const toolBtn = "rounded p-1.5 text-muted hover:bg-black/5 hover:text-text aria-expanded:bg-navy-50 aria-expanded:text-navy";
-const panel = "absolute bottom-full left-0 z-40 mb-2 w-[min(340px,calc(100vw-2rem))] overflow-hidden rounded-lg border border-line bg-white shadow-xl";
+const panelBase = "absolute left-0 z-40 w-[min(340px,calc(100vw-2rem))] overflow-hidden rounded-lg border border-line bg-white shadow-xl";
+const panel = (up: boolean) => `${panelBase} ${up ? "bottom-full mb-2" : "top-full mt-2"}`;
 
 export function EmojiButton({ onPick }: { onPick: (emoji: string) => void }) {
   const [open, setOpen] = useState(false);
@@ -43,6 +71,7 @@ export function EmojiButton({ onPick }: { onPick: (emoji: string) => void }) {
   const [recent, setRecent] = useState<string[]>([]);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), ref);
+  const up = useOpenUp(open, ref);
 
   const list = q ? searchEmojis(q) : cat === "recent" ? recent : (EMOJI_CATEGORIES.find((c) => c.id === cat)?.items.map((i) => i[0]) ?? []);
   const tabs = [{ id: "recent", label: "Récents", icon: "🕘" }, ...EMOJI_CATEGORIES];
@@ -68,7 +97,7 @@ export function EmojiButton({ onPick }: { onPick: (emoji: string) => void }) {
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0" /><path d="M9 9.5h.01M15 9.5h.01" strokeWidth="2.6" /></svg>
       </button>
       {open && (
-        <div className={panel} role="dialog" aria-label="Émojis">
+        <div className={panel(up)} role="dialog" aria-label="Émojis">
           <div className="border-b border-line p-2">
             <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher un émoji (merci, bravo, café…)" aria-label="Rechercher un émoji" className="input h-8 text-sm" />
           </div>
@@ -122,6 +151,7 @@ export function GifButton({ onPick }: { onPick: (gif: Gif) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
   useDismiss(open, () => setOpen(false), ref);
+  const up = useOpenUp(open, ref);
 
   useEffect(() => {
     let alive = true;
@@ -161,7 +191,7 @@ export function GifButton({ onPick }: { onPick: (gif: Gif) => void }) {
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" /><text x="12" y="15.2" textAnchor="middle" fontSize="7" fontWeight="700" fill="currentColor" stroke="none" fontFamily="system-ui, sans-serif">GIF</text></svg>
       </button>
       {open && (
-        <div className={panel} role="dialog" aria-label="GIF">
+        <div className={panel(up)} role="dialog" aria-label="GIF">
           <div className="border-b border-line p-2">
             <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher sur KLIPY" aria-label="Rechercher un GIF" className="input h-8 text-sm" />
           </div>
