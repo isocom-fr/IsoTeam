@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Applique les migrations Prisma en attente sur la base de production, depuis Cloud Shell.
+# L'adresse de la base est lue dans Secret Manager et n'est jamais affichée.
+# Ne lance que « prisma migrate deploy » (jamais de remise à zéro).
+set -euo pipefail
+PROJECT=isoteams-c267c
+INSTANCE="$PROJECT:europe-west4:isoteams-pg"
+PORT=5433
+cd "$(dirname "$0")/.."
+
+echo "› Dépendances"
+npm ci --no-audit --no-fund --loglevel=error >/dev/null
+
+echo "› Tunnel vers Cloud SQL ($INSTANCE)"
+cloud-sql-proxy --port "$PORT" "$INSTANCE" >/tmp/cloud-sql-proxy.log 2>&1 &
+PROXY=$!
+trap 'kill $PROXY 2>/dev/null || true' EXIT
+for _ in $(seq 1 30); do (echo >/dev/tcp/127.0.0.1/$PORT) 2>/dev/null && break; sleep 1; done
+
+# Adresse de production réécrite vers le tunnel local (127.0.0.1:$PORT), sans l'afficher.
+DATABASE_URL="$(gcloud secrets versions access latest --secret=isoteams-database-url --project "$PROJECT" | python3 -c '
+import sys, urllib.parse as u
+p = u.urlsplit(sys.stdin.read().strip())
+q = [(k, v) for k, v in u.parse_qsl(p.query) if k != "host"]
+auth = p.netloc.rsplit("@", 1)[0]
+print(u.urlunsplit((p.scheme, auth + "@127.0.0.1:'"$PORT"'", p.path, u.urlencode(q), "")))
+')"
+export DATABASE_URL
+
+echo "› Migrations en attente"
+npx prisma migrate status || true
+echo "› Application"
+npx prisma migrate deploy
+echo "✓ Terminé"
