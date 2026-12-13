@@ -91,3 +91,83 @@ body {
   content: attr(data-placeholder);
   @apply pointer-events-none float-left h-0 text-muted/80;
 }
+
+/* ---------- Thème sombre ----------
+ * La classe .dark est posée sur <html> avant l'affichage (script de layout.tsx) : préférence du compte,
+ * ou réglage de l'appareil en mode automatique. Les jetons de couleur changent de valeur ; les quelques
+ * couleurs écrites en dur dans les composants (blanc, voiles noirs, rouges et ambres) sont reprises ici.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+html.dark {
+  color-scheme: dark;
+  --color-navy: #b3c8ec; /* texte, bordures et anneaux en bleu clair ; les fonds bleus sont repris plus bas */
+  --color-navy-600: #c6d6f2;
+  --color-navy-700: #dbe5f7;
+  --color-navy-50: #2b3a57;
+  --color-coral-700: #f4a19d;
+  --color-coral-50: #3d2524;
+  --color-ink: #e6e6e9;
+  --color-brand: #b3c8ec;
+  --color-brand-600: #c6d6f2;
+  --color-brand-soft: #2b3a57;
+  --color-ember: #f4a19d;
+  --color-ember-soft: #3d2524;
+  --color-paper: #1b1b1e;
+  --color-panel: #202024;
+  --color-card: #26262b;
+  --color-line: #36363c;
+  --color-muted: #a1a1aa;
+  --color-text: #e6e6e9;
+  --navy-solid: #2f4a7a;
+  --navy-solid-hover: #3b5a91;
+  --veil: rgb(255 255 255 / 0.07);
+  --veil-strong: rgb(255 255 255 / 0.12);
+}
+
+/* Fonds bleu marine pleins (boutons, bandeau, éléments sélectionnés) : on garde un bleu foncé sous le texte blanc. */
+.dark .bg-navy,
+.dark .hover\:bg-navy:hover,
+.dark .aria-expanded\:bg-navy[aria-expanded="true"],
+.dark .aria-pressed\:bg-navy[aria-pressed="true"] {
+  background-color: var(--navy-solid);
+}
+.dark .btn-primary { background-color: var(--navy-solid); }
+.dark .btn-primary:hover { background-color: var(--navy-solid-hover); }
+.dark .bg-navy-600, .dark .hover\:bg-navy-600:hover { background-color: var(--navy-solid-hover); }
+
+/* Blanc écrit en dur : cartes, champs, menus. */
+.dark .bg-white,
+.dark .hover\:bg-white:hover { background-color: var(--color-card); }
+.dark .bg-white\/90 { background-color: color-mix(in srgb, var(--color-card) 90%, transparent); }
+.dark .bg-white\/60 { background-color: color-mix(in srgb, var(--color-card) 60%, transparent); }
+.dark .bg-\[\#ebebeb\] { background-color: #141416; }
+.dark .bg-\[\#f1f2f4\] { background-color: #2a2a30; }
+
+/* Voiles de survol noirs : invisibles sur fond sombre, remplacés par un voile clair. */
+.dark .bg-black\/5,
+.dark .hover\:bg-black\/5:hover,
+.dark .hover\:bg-black\/\[0\.04\]:hover,
+.dark .hover\:bg-black\/\[0\.05\]:hover,
+.dark .bg-black\/\[0\.04\],
+.dark .bg-black\/\[0\.06\] { background-color: var(--veil); }
+.dark .bg-black\/10,
+.dark .hover\:bg-black\/10:hover { background-color: var(--veil-strong); }
+
+/* Couleurs d'état écrites en dur. */
+.dark .text-red-700, .dark .text-red-800 { color: #fca5a5; }
+.dark .bg-red-50, .dark .hover\:bg-red-50:hover { background-color: rgb(239 68 68 / 0.14); }
+.dark .border-red-100, .dark .border-red-200, .dark .border-red-300 { border-color: rgb(239 68 68 / 0.4); }
+.dark .bg-amber-50 { background-color: rgb(245 158 11 / 0.14); }
+.dark .text-amber-800, .dark .text-amber-900 { color: #fcd34d; }
+.dark .bg-green-100 { background-color: rgb(34 197 94 / 0.16); }
+.dark .text-green-800 { color: #86efac; }
+
+/* Texte riche. */
+.dark .rich code, .dark .rich pre { background-color: var(--veil); }
+
+/* Ombres légères des cartes : presque invisibles en sombre, on souligne le bord à la place. */
+.dark .shadow-\[0_1px_3px_rgba\(0\,0\,0\,0\.1\)\],
+.dark .shadow-\[0_1px_2px_rgba\(0\,0\,0\,0\.08\)\] { box-shadow: 0 0 0 1px var(--color-line); }
+/* Bandeau du haut : bleu marine foncé de la charte. */
+.dark header.bg-navy { background-color: #16243d; }

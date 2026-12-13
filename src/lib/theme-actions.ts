@@ -1,0 +1,12 @@
+"use server";
+
+import { db } from "@/lib/db";
+import { requireUser } from "@/lib/session";
+import { normalizeTheme, type ThemeChoice } from "@/lib/theme";
+
+/** Enregistre l'apparence choisie dans le compte (elle suit la personne sur tous ses appareils). */
+export async function saveTheme(choice: ThemeChoice) {
+  const user = await requireUser();
+  const t = normalizeTheme(choice);
+  await db.user.update({ where: { id: user.id }, data: { theme: t === "auto" ? null : t } });
+}

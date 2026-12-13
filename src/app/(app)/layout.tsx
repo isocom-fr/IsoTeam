@@ -18,6 +18,7 @@ import { pushConfigured, vapidPublicKey } from "@/lib/push";
 import { ServiceWorker } from "@/components/client/service-worker";
 import { getDevicePolicies, wantsDevice } from "@/lib/device-policy";
 import { gmailEnabled } from "@/lib/google-calendar";
+import { ThemeSync } from "@/components/client/theme";
 
 /** Raccourcis remplacés par un module intégré (Agenda, Tâches) : masqués pour éviter les doublons. */
 const NATIVE = new Set(["agenda", "taches"]);
@@ -55,6 +56,12 @@ async function PushPrompt() {
   const [{ user }, policies] = await Promise.all([navData(), getDevicePolicies()]);
   if (!pushConfigured() || !wantsDevice(user, "push", policies)) return null;
   return <PushBanner vapidKey={vapidPublicKey()} />;
+}
+
+/** Apparence enregistrée dans le compte, recopiée sur l'appareil. */
+async function Theme() {
+  const { user } = await navData();
+  return <ThemeSync theme={user.theme} />;
 }
 
 async function UserMenu() {
@@ -108,6 +115,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <ServiceWorker />
       <Suspense fallback={null}>
         <Badge />
+      </Suspense>
+      <Suspense fallback={null}>
+        <Theme />
       </Suspense>
       <header className="flex h-12 shrink-0 items-center gap-3 bg-navy px-3 text-white">
         <Link href="/teams" className="flex shrink-0 items-center gap-2 md:w-[260px]" aria-label="IsoTeams, accueil">
