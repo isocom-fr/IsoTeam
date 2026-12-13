@@ -9,13 +9,19 @@ type MemberLite = { id: string; name: string; avatarColor: string; title?: strin
 export function conversationTitle(c: { title: string | null; isGroup: boolean; members: { user: MemberLite }[] }, viewerId: string) {
   if (c.title) return c.title;
   const others = c.members.map((m) => m.user).filter((u) => u.id !== viewerId);
-  if (others.length === 0) return "Vous seul";
+  if (others.length === 0) {
+    const me = c.members.find((m) => m.user.id === viewerId)?.user;
+    return me ? `${me.name} (vous)` : "Vous seul";
+  }
   if (!c.isGroup) return others[0].name;
   return others.map((u) => u.name.split(" ")[0]).join(", ");
 }
 
+/** Les autres membres ; pour une conversation avec soi-même, la personne elle-même (avatar, en-tête). */
 export function otherMembers(c: { members: { user: MemberLite }[] }, viewerId: string) {
-  return c.members.map((m) => m.user).filter((u) => u.id !== viewerId);
+  const all = c.members.map((m) => m.user);
+  const others = all.filter((u) => u.id !== viewerId);
+  return others.length > 0 ? others : all;
 }
 
 /** Nombre de messages non lus par conversation pour un utilisateur. */

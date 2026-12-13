@@ -6,6 +6,37 @@ import { Skeleton, TeamBadge } from "@/components/ui";
 import { IconAt, IconCompass, IconLock, IconMore, IconPlus, IconThread } from "@/components/icons";
 import { ChannelLink } from "@/components/client/nav";
 import { LocalTime } from "@/components/client/misc";
+import { ChannelRowMenu, HiddenChannels } from "@/components/client/channel-sidebar";
+import { channelSidebarState } from "@/lib/channel-state";
+
+type Row = { id: string; name: string; href: string; teamName: string; teamColor: string; at: Date | null | undefined; unread: number; favorite: boolean; hidden: boolean };
+
+/** Ligne d'un canal : nom (gras si non lu), nombre de non-lus, date de dernière activité, menu « … ». */
+function ChannelRow({ r, showTeam = false }: { r: Row; showTeam?: boolean }) {
+  const bold = r.unread > 0;
+  return (
+    <div className="group/ch flex items-center gap-0.5">
+      <ChannelLink href={r.href} className="min-w-0 flex-1">
+        {showTeam && <TeamBadge name={r.teamName} color={r.teamColor} size={22} />}
+        <span className="min-w-0 flex-1">
+          <span className={`block truncate ${bold ? "font-bold text-text" : ""}`}>{r.name}</span>
+          {showTeam && <span className="block truncate text-[11px] font-normal uppercase tracking-wide text-muted">{r.teamName}</span>}
+        </span>
+        {bold && (
+          <span className="shrink-0 rounded-full bg-coral px-1.5 text-[11px] font-bold leading-[18px] text-white" aria-label={`${r.unread} non lus`}>
+            {r.unread > 99 ? "99+" : r.unread}
+          </span>
+        )}
+        {r.at && (
+          <span className={`shrink-0 text-[11.5px] ${bold ? "font-bold text-text" : "font-normal text-muted"}`}>
+            <LocalTime iso={r.at.toISOString()} mode="list" />
+          </span>
+        )}
+      </ChannelLink>
+      <ChannelRowMenu channelId={r.id} href={r.href} favorite={r.favorite} hidden={r.hidden} unread={bold} />
+    </div>
+  );
+}
 
 async function TeamsPanel() {
   const user = await requireUser();
@@ -20,6 +51,26 @@ async function TeamsPanel() {
     _max: { createdAt: true },
   });
   const lastBy = new Map(last.map((l) => [l.channelId, l._max.createdAt]));
+  const { states, unread } = await channelSidebarState(user.id, teams.flatMap((t) => t.channels.map((c) => c.id)));
+  const rowsOf = (t: (typeof teams)[number]): Row[] =>
+    t.channels.map((c) => {
+      const st = states.get(c.id);
+      return {
+        id: c.id,
+        name: c.isDefault ? "Général" : c.name,
+        href: `/t/${t.slug}/${c.slug}`,
+        teamName: t.name,
+        teamColor: t.color,
+        at: lastBy.get(c.id),
+        unread: unread.get(c.id) ?? 0,
+        favorite: Boolean(st?.favoriteAt),
+        hidden: Boolean(st?.hidden),
+      };
+    });
+  const favorites = teams
+    .flatMap(rowsOf)
+    .filter((r) => r.favorite)
+    .sort((a, b) => (states.get(a.id)?.favoriteAt?.getTime() ?? 0) - (states.get(b.id)?.favoriteAt?.getTime() ?? 0));
 
   return (
     <div className="flex h-full flex-col">
@@ -44,6 +95,15 @@ async function TeamsPanel() {
           <ChannelLink href="/activite?filtre=mentions"><IconAt width={17} height={17} className="text-muted" /> Mentions</ChannelLink>
           <ChannelLink href="/activite?filtre=reponses"><IconThread width={17} height={17} className="text-muted" /> Réponses à mes messages</ChannelLink>
         </details>
+
+        {favorites.length > 0 && (
+          <details open className="group/sec mb-2">
+            <summary className="flex cursor-pointer list-none items-center gap-1 px-2 py-1.5 text-[13px] text-muted hover:text-text [&::-webkit-details-marker]:hidden">
+              <span className="inline-block transition group-open/sec:rotate-90">›</span> Favoris
+            </summary>
+            {favorites.map((r) => <ChannelRow key={r.id} r={r} showTeam />)}
+          </details>
+        )}
 
         <details open className="group/sec">
           <summary className="flex cursor-pointer list-none items-center gap-1 px-2 py-1.5 text-[13px] text-muted hover:text-text [&::-webkit-details-marker]:hidden">
@@ -71,15 +131,20 @@ async function TeamsPanel() {
                 </Link>
               </summary>
               <div className="ml-[26px] space-y-px">
-                {t.channels.map((c) => {
-                  const at = lastBy.get(c.id);
+                {(() => {
+                  const rows = rowsOf(t);
+                  const hidden = rows.filter((r) => r.hidden);
                   return (
-                    <ChannelLink key={c.id} href={`/t/${t.slug}/${c.slug}`}>
-                      <span className="min-w-0 flex-1 truncate">{c.isDefault ? "Général" : c.name}</span>
-                      {at && <span className="shrink-0 text-[11.5px] font-normal text-muted"><LocalTime iso={at.toISOString()} mode="list" /></span>}
-                    </ChannelLink>
+                    <>
+                      {rows.filter((r) => !r.hidden).map((r) => <ChannelRow key={r.id} r={r} />)}
+                      {hidden.length > 0 && (
+                        <HiddenChannels count={hidden.length}>
+                          {hidden.map((r) => <ChannelRow key={r.id} r={r} />)}
+                        </HiddenChannels>
+                      )}
+                    </>
                   );
-                })}
+                })()}
               </div>
             </details>
           ))}
