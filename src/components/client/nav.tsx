@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconActivity, IconCalendar, IconChat, IconSettings, IconTasks, IconTeams } from "@/components/icons";
+import { Bell as IconActivity, CalendarDays as IconCalendar, MessageCircle as IconChat, Settings as IconSettings, SquareKanban as IconTasks, Users as IconTeams } from "lucide-react";
 import { AppIcon, type AppLinkData } from "@/components/app-icons";
 import { isGmailUrl, useMailUnread } from "@/components/client/mail-badge";
 
@@ -60,7 +60,7 @@ export function RailNav({
           >
             {active && <span className="absolute left-[-4px] top-1.5 bottom-1.5 w-1 rounded-full bg-navy" />}
             <span className={`relative flex rounded-lg px-2.5 py-1 ${active ? "bg-navy-50" : ""}`}>
-              <Icon width={22} height={22} strokeWidth={active ? 2.4 : 2} />
+              <Icon size={24} strokeWidth={active ? 2.5 : 2} aria-hidden />
               {href === "/conversations" && <Badge n={unread} />}
               {href === "/activite" && <Badge n={activity} label="notifications non lues" />}
             </span>
@@ -106,7 +106,7 @@ export function MobileNav({ unread = 0, activity = 0 }: { unread?: number; activ
             className={`flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] ${active ? "font-bold text-navy" : "text-text/75"}`}
           >
             <span className={`relative flex rounded-full px-3 py-0.5 ${active ? "bg-navy-50" : ""}`}>
-              <Icon width={22} height={22} strokeWidth={active ? 2.4 : 2} />
+              <Icon size={24} strokeWidth={active ? 2.5 : 2} aria-hidden />
               {href === "/conversations" && <Badge n={unread} />}
               {href === "/activite" && <Badge n={activity} label="notifications non lues" />}
             </span>
