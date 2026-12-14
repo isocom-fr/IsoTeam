@@ -5,6 +5,9 @@ import { EditorContent, Extension, useEditor, useEditorState, type Editor } from
 import StarterKit from "@tiptap/starter-kit";
 import Mention from "@tiptap/extension-mention";
 import { Placeholder } from "@tiptap/extensions";
+import { BackgroundColor, Color, FontSize, TextStyle } from "@tiptap/extension-text-style";
+import { ALargeSmall, Baseline, Bold, Ellipsis, Highlighter, Italic, Link2, List, ListOrdered, Quote, RemoveFormatting, SquareCode, Strikethrough, Trash2, Type, Underline, type LucideIcon } from "lucide-react";
+import { FONT_COLORS, FONT_SIZES, HIGHLIGHTS } from "@/lib/rich-styles";
 import { initials } from "@/lib/utils";
 
 import type { MentionItem, RichEditorHandle } from "@/components/client/rich-editor-bits";
@@ -95,6 +98,10 @@ export function RichEditor({
         link: { openOnClick: false, autolink: true, defaultProtocol: "https", protocols: ["http", "https", "mailto"] },
       }),
       Placeholder.configure({ placeholder }),
+      TextStyle,
+      Color,
+      BackgroundColor,
+      FontSize,
       Mention.configure({
         suggestion: {
           char: "@",
@@ -145,7 +152,6 @@ export function RichEditor({
         "aria-multiline": "true",
         "aria-label": placeholder,
         class: "rich rich-input max-h-72 overflow-y-auto px-3 py-2.5 text-[14px] leading-relaxed outline-none",
-        style: `min-height:${minHeight}px`,
       },
     },
     onUpdate: ({ editor }) => emptyRef.current?.(editor.isEmpty),
@@ -155,6 +161,7 @@ export function RichEditor({
     if (!handleRef || !editor) return;
     handleRef.current = {
       insertText: (text) => editor.chain().focus().insertContent(text).run(),
+      insertQuote: (html) => editor.chain().focus("start").insertContentAt(0, html).focus("end").run(),
       clear: () => editor.commands.clearContent(true),
       focus: () => editor.commands.focus("end"),
       getHTML: () => (editor.isEmpty ? "" : editor.getHTML()),
@@ -166,7 +173,8 @@ export function RichEditor({
   return (
     <div className="relative">
       {toolbar && editor && <Toolbar editor={editor} />}
-      {editor ? <EditorContent editor={editor} /> : <div className="px-3 py-2.5 text-[14px] text-muted/80" style={{ minHeight }}>{placeholder}</div>}
+      {/* La zone s'agrandit quand la mise en forme est affichée, comme dans Teams. */}
+      {editor ? <EditorContent editor={editor} className="[&_.rich-input]:min-h-[var(--mh)]" style={{ "--mh": `${minHeight}px` } as React.CSSProperties} /> : <div className="px-3 py-2.5 text-[14px] text-muted/80" style={{ minHeight }}>{placeholder}</div>}
       {suggest && suggest.items.length > 0 && (
         <ul role="listbox" aria-label="Mentions" className="absolute bottom-full left-2 z-40 mb-1 w-72 overflow-hidden rounded-md border border-line bg-white py-1 shadow-lg">
           {suggest.items.map((m, i) => (
@@ -190,59 +198,133 @@ export function RichEditor({
   );
 }
 
-const FORMATS = [
-  { key: "bold", label: "Gras (Ctrl+B)", icon: <b>G</b>, run: (e: Editor) => e.chain().focus().toggleBold().run() },
-  { key: "italic", label: "Italique (Ctrl+I)", icon: <i className="font-serif">I</i>, run: (e: Editor) => e.chain().focus().toggleItalic().run() },
-  { key: "underline", label: "Souligné (Ctrl+U)", icon: <u>S</u>, run: (e: Editor) => e.chain().focus().toggleUnderline().run() },
-  { key: "strike", label: "Barré", icon: <s>ab</s>, run: (e: Editor) => e.chain().focus().toggleStrike().run() },
-  { key: "heading", label: "Titre", icon: <span className="font-bold">T</span>, run: (e: Editor) => e.chain().focus().toggleHeading({ level: 3 }).run() },
-  { key: "bulletList", label: "Liste à puces", icon: <span>•≡</span>, run: (e: Editor) => e.chain().focus().toggleBulletList().run() },
-  { key: "orderedList", label: "Liste numérotée", icon: <span>1.</span>, run: (e: Editor) => e.chain().focus().toggleOrderedList().run() },
-  { key: "blockquote", label: "Citation", icon: <span className="font-serif text-base leading-none">“</span>, run: (e: Editor) => e.chain().focus().toggleBlockquote().run() },
-  { key: "code", label: "Code", icon: <span className="font-mono text-[11px]">{"</>"}</span>, run: (e: Editor) => e.chain().focus().toggleCode().run() },
-] as const;
+type Fmt = { key: string; label: string; icon: LucideIcon; run: (e: Editor) => void };
+const GROUPS: Fmt[][] = [
+  [
+    { key: "bold", label: "Gras (Ctrl+B)", icon: Bold, run: (e) => e.chain().focus().toggleBold().run() },
+    { key: "italic", label: "Italique (Ctrl+I)", icon: Italic, run: (e) => e.chain().focus().toggleItalic().run() },
+    { key: "underline", label: "Souligné (Ctrl+U)", icon: Underline, run: (e) => e.chain().focus().toggleUnderline().run() },
+    { key: "strike", label: "Barré", icon: Strikethrough, run: (e) => e.chain().focus().toggleStrike().run() },
+  ],
+  [
+    { key: "bulletList", label: "Liste à puces", icon: List, run: (e) => e.chain().focus().toggleBulletList().run() },
+    { key: "orderedList", label: "Liste numérotée", icon: ListOrdered, run: (e) => e.chain().focus().toggleOrderedList().run() },
+  ],
+];
+const btn = "inline-flex h-8 min-w-8 items-center justify-center rounded text-text/80 hover:bg-black/5 aria-pressed:bg-navy-50 aria-pressed:text-navy aria-expanded:bg-black/5";
+const Sep = () => <span className="mx-1 h-5 w-px bg-line" aria-hidden />;
 
-function Toolbar({ editor }: { editor: Editor }) {
-  const active = useEditorState({
-    editor,
-    selector: ({ editor: e }) => ({
-      ...Object.fromEntries(FORMATS.map((f) => [f.key, f.key === "heading" ? e.isActive("heading", { level: 3 }) : e.isActive(f.key)])),
-      link: e.isActive("link"),
-    }) as Record<string, boolean>,
-  });
-  const btn = "inline-flex h-7 min-w-7 items-center justify-center rounded px-1.5 text-[13px] text-text/80 hover:bg-black/5 aria-pressed:bg-navy-50 aria-pressed:text-navy";
+/** Petit menu déroulant de la barre de mise en forme (surlignage, couleur, taille, autres). */
+function Drop({ label, icon: Icon, children }: { label: string; icon: LucideIcon; children: (close: () => void) => React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [open]);
   return (
-    <div role="toolbar" aria-label="Mise en forme" className="flex flex-wrap items-center gap-0.5 border-b border-line px-1.5 py-1">
-      {FORMATS.map((f) => (
-        <button key={f.key} type="button" title={f.label} aria-label={f.label} aria-pressed={!!active?.[f.key]} className={btn} onMouseDown={(e) => { e.preventDefault(); f.run(editor); }}>
-          {f.icon}
-        </button>
-      ))}
-      <button
-        type="button"
-        title="Lien"
-        aria-label="Lien"
-        aria-pressed={!!active?.link}
-        className={btn}
-        onMouseDown={(e) => {
-          e.preventDefault();
-          if (editor.isActive("link")) {
-            editor.chain().focus().extendMarkRange("link").unsetLink().run();
-            return;
-          }
-          const url = window.prompt("Adresse du lien (https://…)")?.trim();
-          if (!url) return;
-          const href = /^(https?:|mailto:)/i.test(url) ? url : `https://${url}`;
-          if (editor.state.selection.empty) editor.chain().focus().insertContent({ type: "text", text: url, marks: [{ type: "link", attrs: { href } }] }).run();
-          else editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
-        }}
-      >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" /></svg>
+    <div ref={ref} className="relative">
+      <button type="button" title={label} aria-label={label} aria-expanded={open} className={btn} onMouseDown={(e) => { e.preventDefault(); setOpen(!open); }}>
+        <Icon size={18} strokeWidth={1.75} aria-hidden />
       </button>
-      <button type="button" title="Effacer la mise en forme" aria-label="Effacer la mise en forme" className={btn} onMouseDown={(e) => { e.preventDefault(); editor.chain().focus().unsetAllMarks().clearNodes().run(); }}>
-        <span className="text-[12px]">Tx</span>
-      </button>
+      {open && <div className="absolute left-0 top-full z-40 mt-1 rounded-lg border border-line bg-white p-2 shadow-xl">{children(() => setOpen(false))}</div>}
     </div>
   );
 }
 
+function Swatches({ colors, onPick, onClear, clearLabel }: { colors: readonly { name: string; value: string }[]; onPick: (v: string) => void; onClear: () => void; clearLabel: string }) {
+  return (
+    <div className="w-44">
+      <div className="grid grid-cols-6 gap-1.5">
+        {colors.map((c) => (
+          <button key={c.value} type="button" title={c.name} aria-label={c.name} className="h-6 w-6 rounded border border-line hover:scale-110" style={{ background: c.value }} onMouseDown={(e) => { e.preventDefault(); onPick(c.value); }} />
+        ))}
+      </div>
+      <button type="button" className="mt-2 w-full rounded px-2 py-1 text-left text-xs hover:bg-paper" onMouseDown={(e) => { e.preventDefault(); onClear(); }}>{clearLabel}</button>
+    </div>
+  );
+}
+
+/** Barre de mise en forme, dans l'ordre de Teams. */
+function Toolbar({ editor }: { editor: Editor }) {
+  const active = useEditorState({
+    editor,
+    selector: ({ editor: e }) => ({
+      ...Object.fromEntries(GROUPS.flat().map((f) => [f.key, e.isActive(f.key)])),
+      blockquote: e.isActive("blockquote"),
+      link: e.isActive("link"),
+      code: e.isActive("code") || e.isActive("codeBlock"),
+    }) as Record<string, boolean>,
+  });
+  const press = (fn: () => void) => (e: React.MouseEvent) => { e.preventDefault(); fn(); };
+  const link = () => {
+    if (editor.isActive("link")) {
+      editor.chain().focus().extendMarkRange("link").unsetLink().run();
+      return;
+    }
+    const url = window.prompt("Adresse du lien (https://…)")?.trim();
+    if (!url) return;
+    const href = /^(https?:|mailto:)/i.test(url) ? url : `https://${url}`;
+    if (editor.state.selection.empty) editor.chain().focus().insertContent({ type: "text", text: url, marks: [{ type: "link", attrs: { href } }] }).run();
+    else editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
+  };
+  return (
+    <div role="toolbar" aria-label="Mise en forme" className="flex flex-wrap items-center gap-0.5 px-2 pt-2">
+      {GROUPS.map((g, i) => (
+        <span key={i} className="flex items-center gap-0.5">
+          {i > 0 && <Sep />}
+          {g.map((f) => (
+            <button key={f.key} type="button" title={f.label} aria-label={f.label} aria-pressed={!!active?.[f.key]} className={btn} onMouseDown={press(() => f.run(editor))}>
+              <f.icon size={18} strokeWidth={f.key === "bold" ? 2.6 : 1.75} aria-hidden />
+            </button>
+          ))}
+        </span>
+      ))}
+      <Sep />
+      <Drop label="Surligner" icon={Highlighter}>
+        {(close) => <Swatches colors={HIGHLIGHTS} clearLabel="Aucun surlignage" onPick={(v) => { editor.chain().focus().setBackgroundColor(v).run(); close(); }} onClear={() => { editor.chain().focus().unsetBackgroundColor().run(); close(); }} />}
+      </Drop>
+      <Drop label="Couleur de police" icon={Baseline}>
+        {(close) => <Swatches colors={FONT_COLORS} clearLabel="Couleur automatique" onPick={(v) => { editor.chain().focus().setColor(v).run(); close(); }} onClear={() => { editor.chain().focus().unsetColor().run(); close(); }} />}
+      </Drop>
+      <Drop label="Taille de police" icon={ALargeSmall}>
+        {(close) => (
+          <ul className="w-36">
+            {FONT_SIZES.map((f) => (
+              <li key={f.name}>
+                <button type="button" className="w-full rounded px-2 py-1 text-left hover:bg-paper" style={{ fontSize: f.value ?? undefined }} onMouseDown={press(() => { if (f.value) editor.chain().focus().setFontSize(f.value).run(); else editor.chain().focus().unsetFontSize().run(); close(); })}>
+                  {f.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Drop>
+      <Sep />
+      <button type="button" title="Citation" aria-label="Citation" aria-pressed={!!active?.blockquote} className={btn} onMouseDown={press(() => editor.chain().focus().toggleBlockquote().run())}>
+        <Quote size={18} strokeWidth={1.75} aria-hidden />
+      </button>
+      <button type="button" title="Insérer un lien" aria-label="Insérer un lien" aria-pressed={!!active?.link} className={btn} onMouseDown={press(link)}>
+        <Link2 size={18} strokeWidth={1.75} aria-hidden />
+      </button>
+      <button type="button" title="Code" aria-label="Code" aria-pressed={!!active?.code} className={btn} onMouseDown={press(() => (editor.state.selection.empty ? editor.chain().focus().toggleCodeBlock().run() : editor.chain().focus().toggleCode().run()))}>
+        <SquareCode size={18} strokeWidth={1.75} aria-hidden />
+      </button>
+      <Drop label="Plus d'options" icon={Ellipsis}>
+        {(close) => (
+          <ul className="w-56 text-sm">
+            <li><button type="button" className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-paper" onMouseDown={press(() => { editor.chain().focus().toggleHeading({ level: 3 }).run(); close(); })}><Type size={16} aria-hidden />Titre</button></li>
+            <li><button type="button" className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-paper" onMouseDown={press(() => { editor.chain().focus().unsetAllMarks().clearNodes().run(); close(); })}><RemoveFormatting size={16} aria-hidden />Effacer la mise en forme</button></li>
+          </ul>
+        )}
+      </Drop>
+      <button type="button" title="Ignorer le brouillon" aria-label="Ignorer le brouillon" className={`${btn} ml-auto`} onMouseDown={press(() => editor.chain().clearContent(true).focus().run())}>
+        <Trash2 size={18} strokeWidth={1.75} aria-hidden />
+      </button>
+    </div>
+  );
+}

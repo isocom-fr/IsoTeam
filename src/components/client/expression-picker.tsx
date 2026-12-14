@@ -1,25 +1,9 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { EMOJI_CATEGORIES, searchEmojis } from "@/lib/emojis";
+import { EmojiPanel } from "@/components/client/emoji-panel";
 
 export type Gif = { id: string; title: string; preview: string; url: string; width: number; height: number };
-
-const RECENT_KEY = "isoteams:emojis-recents";
-
-function readRecent(): string[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
-    return Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 24) : [];
-  } catch {
-    return [];
-  }
-}
-function pushRecent(e: string) {
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify([e, ...readRecent().filter((x) => x !== e)].slice(0, 24)));
-  } catch {}
-}
 
 /** Ferme un panneau au clic à l'extérieur ou sur Échap. */
 function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLElement | null>) {
@@ -61,72 +45,22 @@ function useOpenUp(open: boolean, ref: React.RefObject<HTMLElement | null>) {
 }
 
 const toolBtn = "rounded p-1.5 text-muted hover:bg-black/5 hover:text-text aria-expanded:bg-navy-50 aria-expanded:text-navy";
-const panelBase = "absolute left-0 z-40 w-[min(340px,calc(100vw-2rem))] overflow-hidden rounded-lg border border-line bg-white shadow-xl";
+const panelBase = "absolute right-0 z-40 w-[min(340px,calc(100vw-2rem))] overflow-hidden rounded-lg border border-line bg-white shadow-xl";
 const panel = (up: boolean) => `${panelBase} ${up ? "bottom-full mb-2" : "top-full mt-2"}`;
 
 export function EmojiButton({ onPick }: { onPick: (emoji: string) => void }) {
   const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
-  const [cat, setCat] = useState("recent");
-  const [recent, setRecent] = useState<string[]>([]);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), ref);
   const up = useOpenUp(open, ref);
-
-  const list = q ? searchEmojis(q) : cat === "recent" ? recent : (EMOJI_CATEGORIES.find((c) => c.id === cat)?.items.map((i) => i[0]) ?? []);
-  const tabs = [{ id: "recent", label: "Récents", icon: "🕘" }, ...EMOJI_CATEGORIES];
-
   return (
     <div ref={ref} className="relative">
-      <button
-        type="button"
-        aria-label="Insérer un émoji"
-        title="Émojis"
-        aria-expanded={open}
-        className={toolBtn}
-        onClick={() => {
-          if (!open) {
-            const r = readRecent();
-            setRecent(r);
-            setCat(r.length ? "recent" : EMOJI_CATEGORIES[0].id);
-            setQ("");
-          }
-          setOpen(!open);
-        }}
-      >
+      <button type="button" aria-label="Insérer un émoji" title="Émojis" aria-expanded={open} className={toolBtn} onClick={() => setOpen(!open)}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0" /><path d="M9 9.5h.01M15 9.5h.01" strokeWidth="2.6" /></svg>
       </button>
       {open && (
-        <div className={panel(up)} role="dialog" aria-label="Émojis">
-          <div className="border-b border-line p-2">
-            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher un émoji (merci, bravo, café…)" aria-label="Rechercher un émoji" className="input h-8 text-sm" />
-          </div>
-          {!q && (
-            <div className="flex border-b border-line px-1" role="tablist">
-              {tabs.map((t) => (
-                <button key={t.id} type="button" role="tab" aria-selected={cat === t.id} title={t.label} aria-label={t.label} onClick={() => setCat(t.id)}
-                  className={`flex-1 border-b-2 py-1.5 text-lg ${cat === t.id ? "border-coral" : "border-transparent opacity-60 hover:opacity-100"}`}>
-                  {t.icon}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="grid max-h-56 grid-cols-8 gap-0.5 overflow-y-auto p-2" role="listbox" aria-label="Émojis disponibles">
-            {list.length === 0 && <p className="col-span-8 py-6 text-center text-sm text-muted">{q ? "Aucun émoji trouvé." : "Aucun émoji récent."}</p>}
-            {list.map((e) => (
-              <button
-                key={e}
-                type="button"
-                role="option"
-                aria-selected={false}
-                aria-label={e}
-                onClick={() => { pushRecent(e); onPick(e); setOpen(false); }}
-                className="flex aspect-square items-center justify-center rounded text-[22px] hover:bg-navy-50"
-              >
-                {e}
-              </button>
-            ))}
-          </div>
+        <div className={panel(up)}>
+          <EmojiPanel onPick={(e) => { onPick(e); setOpen(false); }} />
         </div>
       )}
     </div>

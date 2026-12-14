@@ -1,0 +1,113 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { db } from "@/lib/db";
+import { requireMember, requireUser } from "@/lib/session";
+import { conversationTitle, requireConversationMember } from "@/lib/chat";
+import { notifyChannelMessage, notifyChatMessage } from "@/lib/notify";
+import { prepareContent } from "@/lib/rich";
+
+export type ForwardTarget = { type: "channel" | "conversation" | "user"; id: string; label: string; hint?: string };
+export type ForwardSource = { kind: "message" | "chat"; id: string };
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Destinations possibles : canaux des équipes de la personne, ses conversations, ses collègues. */
+export async function forwardTargets(): Promise<ForwardTarget[]> {
+  const user = await requireUser();
+  const [channels, convs, people] = await Promise.all([
+    db.channel.findMany({
+      where: { team: { memberships: { some: { userId: user.id } } } },
+      select: { id: true, name: true, isDefault: true, team: { select: { name: true } } },
+      orderBy: [{ team: { name: "asc" } }, { name: "asc" }],
+    }),
+    db.conversation.findMany({
+      where: { members: { some: { userId: user.id } } },
+      include: { members: { include: { user: { select: { id: true, name: true, avatarColor: true } } } } },
+      orderBy: { lastMessageAt: "desc" },
+      take: 30,
+    }),
+    db.user.findMany({ where: { active: true, id: { not: user.id } }, select: { id: true, name: true, title: true }, orderBy: { name: "asc" } }),
+  ]);
+  return [
+    ...convs.map((c) => ({ type: "conversation" as const, id: c.id, label: conversationTitle(c, user.id), hint: "Conversation" })),
+    ...channels.map((c) => ({ type: "channel" as const, id: c.id, label: c.isDefault ? "Général" : c.name, hint: c.team.name })),
+    ...people.map((p) => ({ type: "user" as const, id: p.id, label: p.name, hint: p.title ?? "Personne" })),
+  ];
+}
+
+/** Message d'origine, après vérification que la personne peut le lire. */
+async function source(userId: string, s: ForwardSource) {
+  if (s.kind === "message") {
+    const m = await db.message.findFirst({
+      where: { id: s.id, deletedAt: null },
+      include: { author: { select: { name: true } }, channel: { select: { name: true, isDefault: true, teamId: true, team: { select: { name: true } } } } },
+    });
+    if (!m) throw new Error("Ce message n’existe plus.");
+    await requireMember(m.channel.teamId, userId);
+    return { author: m.author.name, where: `${m.channel.team.name} › ${m.channel.isDefault ? "Général" : m.channel.name}`, subject: m.subject, html: m.html, body: m.body };
+  }
+  const m = await db.chatMessage.findFirst({ where: { id: s.id, deletedAt: null }, include: { author: { select: { name: true } } } });
+  if (!m) throw new Error("Ce message n’existe plus.");
+  await requireConversationMember(m.conversationId, userId);
+  return { author: m.author.name, where: "Conversation", subject: null, html: m.html, body: m.body };
+}
+
+/** Transfère un message (publication ou conversation) vers un canal, une conversation ou une personne. */
+export async function forwardMessage(src: ForwardSource, target: { type: ForwardTarget["type"]; id: string }, comment: string) {
+  const user = await requireUser();
+  const s = await source(user.id, src);
+  const original = s.html ?? s.body.split("\n").map((l) => `<p>${esc(l)}</p>`).join("");
+  const intro = comment.trim() ? comment.trim().split("\n").map((l) => `<p>${esc(l)}</p>`).join("") : "";
+  const content = prepareContent({
+    html: `${intro}<blockquote><p><strong>Transféré · ${esc(s.author)}</strong> (${esc(s.where)})</p>${s.subject ? `<p><strong>${esc(s.subject)}</strong></p>` : ""}${original}</blockquote>`,
+  });
+  if ("error" in content) throw new Error(content.error);
+  const now = new Date();
+
+  if (target.type === "channel") {
+    const channel = await db.channel.findUniqueOrThrow({ where: { id: target.id } });
+    await requireMember(channel.teamId, user.id);
+    const created = await db.message.create({
+      data: { channelId: channel.id, authorId: user.id, body: content.body, html: content.html, subject: s.subject ? `Transféré : ${s.subject}`.slice(0, 200) : null },
+    });
+    notifyChannelMessage(created.id);
+  } else {
+    let conversationId = target.id;
+    if (target.type === "user") {
+      const other = await db.user.findFirst({ where: { id: target.id, active: true } });
+      if (!other) throw new Error("Cette personne n’a plus accès à IsoTeams.");
+      const key = [user.id, other.id].sort().join(":");
+      const conv = await db.conversation.upsert({
+        where: { directKey: key },
+        update: {},
+        create: { directKey: key, members: { create: [{ userId: user.id }, { userId: other.id }] } },
+      });
+      conversationId = conv.id;
+    } else {
+      await requireConversationMember(conversationId, user.id);
+    }
+    await db.$transaction([
+      db.chatMessage.create({ data: { conversationId, authorId: user.id, body: content.body, html: content.html, createdAt: now } }),
+      db.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: now } }),
+      db.conversationMember.update({ where: { conversationId_userId: { conversationId, userId: user.id } }, data: { lastReadAt: now, seenAt: now, markedUnread: false } }),
+    ]);
+    notifyChatMessage(conversationId, user.id, content.body, false);
+  }
+  revalidatePath("/", "layout");
+}
+
+/** « Marquer comme non lu » sur une publication ou réponse de canal : le canal repasse en gras à partir de ce message. */
+export async function markChannelMessageUnread(messageId: string) {
+  const user = await requireUser();
+  const m = await db.message.findFirst({ where: { id: messageId }, select: { channelId: true, createdAt: true, channel: { select: { teamId: true } } } });
+  if (!m) throw new Error("Ce message n’existe plus.");
+  await requireMember(m.channel.teamId, user.id);
+  const lastReadAt = new Date(m.createdAt.getTime() - 1);
+  await db.channelState.upsert({
+    where: { userId_channelId: { userId: user.id, channelId: m.channelId } },
+    create: { userId: user.id, channelId: m.channelId, lastReadAt },
+    update: { lastReadAt },
+  });
+  revalidatePath("/", "layout");
+}

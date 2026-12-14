@@ -14,7 +14,8 @@ import { getStorage } from "@/lib/storage";
 import { prepareContent } from "@/lib/rich";
 import { purgeDeleted, undoDeadline } from "@/lib/deletion";
 import { parisDay, statusExpiry, WORK_LOCATIONS } from "@/lib/status";
-import { REACTIONS, slugify, TEAM_COLORS } from "@/lib/utils";
+import { slugify, TEAM_COLORS } from "@/lib/utils";
+import { isKnownEmoji } from "@/lib/emoji";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -382,7 +383,7 @@ export async function pinMessage(messageId: string, pin: boolean) {
 
 export async function toggleReaction(messageId: string, emoji: string) {
   const user = await requireUser();
-  if (!(REACTIONS as readonly string[]).includes(emoji)) throw new Error("Réaction inconnue.");
+  if (!isKnownEmoji(emoji)) throw new Error("Réaction inconnue.");
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId, deletedAt: null }, include: { channel: true } });
   await requireMember(msg.channel.teamId, user.id);
   const key = { messageId_userId_emoji: { messageId, userId: user.id, emoji } };
@@ -523,7 +524,7 @@ export async function pinChatMessage(messageId: string, pin: boolean) {
 
 export async function toggleChatReaction(messageId: string, emoji: string) {
   const user = await requireUser();
-  if (!(REACTIONS as readonly string[]).includes(emoji)) throw new Error("Réaction inconnue.");
+  if (!isKnownEmoji(emoji)) throw new Error("Réaction inconnue.");
   const msg = await db.chatMessage.findUniqueOrThrow({ where: { id: messageId, deletedAt: null } });
   await requireConversationMember(msg.conversationId, user.id);
   const key = { messageId_userId_emoji: { messageId, userId: user.id, emoji } };

@@ -61,7 +61,6 @@ export async function ConversationView({
   // Confirmations de lecture : qui a vu jusqu'où (seenAt ne recule jamais, même après « marquer comme non lu »).
   const readers = conv.members.filter((m) => m.userId !== user.id).map((m) => ({ name: m.user.name, seenAt: m.seenAt }));
   const seenBy = (at: Date) => readers.filter((r) => r.seenAt >= at);
-  const lastMine = [...messages].reverse().find((m) => m.authorId === user.id && !m.deletedAt);
   const pinned = messages.filter((m) => m.pinnedAt && !m.deletedAt).sort((a, b) => b.pinnedAt!.getTime() - a.pinnedAt!.getTime());
   const toPerson = (u: { id: string; name: string; avatarColor: string; title: string | null }) => ({ id: u.id, name: u.name, color: u.avatarColor, title: u.title });
   const members = conv.members.map((m) => toPerson(m.user));
@@ -129,7 +128,17 @@ export async function ConversationView({
                       </div>
                     ) : (
                       <>
-                        <ChatBubble id={m.id} conversationId={conv.id} source={mine ? editSource(m) : null} mine={mine} pinned={!!m.pinnedAt} saved={m.saved.length > 0}>
+                        <ChatBubble id={m.id} conversationId={conv.id} source={mine ? editSource(m) : null} mine={mine} pinned={!!m.pinnedAt} saved={m.saved.length > 0} text={plainText(m.body)} author={m.author.name} date={m.createdAt.toISOString()}
+                          readBy={mine && conv.isGroup ? { names: seen.map((r) => r.name), total: readers.length } : undefined}
+                          status={mine ? (
+                            <span className="mb-0.5 shrink-0 text-muted" title={seen.length ? `Vu par ${seen.map((r) => r.name).join(", ")}` : "Envoyé"} aria-label={allSeen ? "Vu" : seen.length ? `Vu par ${seen.length}` : "Envoyé"}>
+                              {allSeen ? (
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" /><circle cx="12" cy="12" r="2.8" /></svg>
+                              ) : (
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12.5 2.7 2.7L16.5 9.5" /></svg>
+                              )}
+                            </span>
+                          ) : undefined}>
                           <div className={`min-w-0 rounded-lg px-3 py-2 text-[14px] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ${mine ? "bg-navy-50" : "bg-white"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
                             {m.important && <p className="text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
                             <RichBody body={m.body} html={m.html} names={names} />
@@ -141,22 +150,8 @@ export async function ConversationView({
                               </p>
                             )}
                           </div>
-                          {mine && (
-                            <span className="self-end text-[11px] text-muted" title={seen.length ? `Vu par ${seen.map((r) => r.name).join(", ")}` : "Envoyé"} aria-label={allSeen ? "Vu" : seen.length ? `Vu par ${seen.length}` : "Envoyé"}>
-                              {allSeen ? (
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" /><circle cx="12" cy="12" r="2.8" /></svg>
-                              ) : (
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12.5 2.7 2.7L16.5 9.5" /></svg>
-                              )}
-                            </span>
-                          )}
                         </ChatBubble>
-                        <Reactions messageId={m.id} reactions={reactions} canReact kind="chat" align={mine ? "right" : "left"} />
-                        {lastMine?.id === m.id && (
-                          <p data-read-receipt className="mt-0.5 px-1 text-[11px] text-muted" title={seen.map((r) => r.name).join(", ")}>
-                            {conv.isGroup ? (seen.length ? `Lu par ${seen.length} sur ${readers.length}` : "Envoyé") : allSeen ? "Vu" : "Envoyé"}
-                          </p>
-                        )}
+                        <div className={mine ? "pr-[22px]" : ""}><Reactions messageId={m.id} reactions={reactions} canReact kind="chat" align={mine ? "right" : "left"} /></div>
                       </>
                     )}
                   </div>
@@ -170,7 +165,7 @@ export async function ConversationView({
 
       <div className="shrink-0 border-t border-line bg-paper px-3 py-3 sm:px-6">
         <div className="mx-auto max-w-[920px]">
-          <ChatComposer conversationId={conv.id} mentions={mentions} placeholder="Tapez un message" />
+          <ChatComposer conversationId={conv.id} mentions={mentions} placeholder="Taper un message" />
         </div>
       </div>
       <MarkRead conversationId={conv.id} lastId={last?.id ?? null} />

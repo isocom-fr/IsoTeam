@@ -25,8 +25,10 @@
   --color-muted: #616161;
   --color-text: #242424;
 
-  --font-sans: var(--font-body), "Segoe UI", ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-head), var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  /* Texte : police système (Segoe UI sous Windows, comme Teams ; San Francisco sur Mac et iPhone ; Roboto sur Android).
+     Ces polices sont optimisées pour l'écran de chaque système : texte plus net qu'une police web. */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-head), "Segoe UI", system-ui, sans-serif;
 }
 
 html,
@@ -74,13 +76,19 @@ body {
   scrollbar-width: thin;
 }
 
+/* Émojis Fluent insérés dans le texte des messages */
+.emoji-inline { display: inline-block; width: 1.35em; height: 1.35em; vertical-align: -0.3em; margin: 0 0.05em; }
+
 /* Messages en mise en forme riche (affichage et éditeur) */
 .rich > * + *, .rich li > * + * { margin-top: 0.35em; }
 .rich h2 { @apply font-display text-[17px] font-semibold; }
 .rich h3 { @apply font-display text-[15px] font-semibold; }
 .rich ul { @apply list-disc pl-5; }
 .rich ol { @apply list-decimal pl-5; }
-.rich blockquote { @apply border-l-[3px] border-line pl-3 text-text/80; }
+/* Citation façon Teams : petit cadre, auteur et date en tête. */
+.rich blockquote { @apply my-1 rounded-md border border-line border-l-[3px] border-l-muted/50 bg-black/[0.02] px-3 py-1.5 text-text/90; }
+.rich blockquote > p:first-child strong { @apply mr-2 font-normal text-muted; }
+.rich span[style*="background-color"] { color: #242424; }
 .rich code { @apply rounded bg-black/[0.06] px-1 py-px font-mono text-[12.5px]; }
 .rich pre { @apply overflow-x-auto rounded-md bg-black/[0.06] p-2 font-mono text-[12.5px]; }
 .rich pre code { @apply bg-transparent p-0; }
