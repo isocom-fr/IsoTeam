@@ -14,6 +14,7 @@ import { Avatar, PageSkeleton } from "@/components/ui";
 import { calendarEnabled, gmailEnabled } from "@/lib/google-calendar";
 import { hasGmailScope } from "@/lib/gmail";
 import { connectGmail, disconnectGmail } from "@/lib/calendar-actions";
+import { ThemePicker } from "@/components/client/theme";
 
 async function Account() {
   const user = await requireUser();
@@ -43,6 +44,10 @@ async function Account() {
           push={pushConfigured() && wantsDevice(user, "push", device) ? { vapidKey: vapidPublicKey(), devices: await db.pushSubscription.count({ where: { userId: user.id } }) } : null}
         />
       )}
+      <section id="apparence" className="card scroll-mt-4 space-y-3 p-5">
+        <h2 className="font-semibold">Apparence</h2>
+        <ThemePicker initial={user.theme} />
+      </section>
       {gmailEnabled() && (
         <section id="mail" className="card scroll-mt-4 space-y-3 p-5">
           <h2 className="font-semibold">Mails non lus</h2>

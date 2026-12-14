@@ -58,6 +58,8 @@ model User {
   /// Lieu de travail du jour : "bureau" ou "distance", valable pour workLocationDay (AAAA-MM-JJ, heure de Paris)
   workLocation        String?
   workLocationDay     String?
+  /// Apparence : "light", "dark" ou null = automatique (suit l'appareil)
+  theme               String?
   /// « Tout marquer comme lu » dans Activité : tout ce qui est antérieur est lu
   activityReadAt      DateTime               @default(now())
   createdAt           DateTime               @default(now())
