@@ -36,7 +36,7 @@ async function EditUser({ params, searchParams }: PageProps<"/admin/utilisateurs
       <ActionForm action={adminUpdateUser.bind(null, u.id)} className="card space-y-4 p-5">
         <h3 className="font-semibold">Profil</h3>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div><label className="label" htmlFor="name">Nom complet</label><input className="input" id="name" name="name" defaultValue={u.name} required /></div>
+          <div><label className="label" htmlFor="name">Prénom</label><input className="input" id="name" name="name" defaultValue={u.name} autoComplete="given-name" required /></div>
           <div><label className="label" htmlFor="email">Adresse e-mail</label><input className="input" id="email" name="email" type="email" defaultValue={u.email} required /></div>
           <div><label className="label" htmlFor="title">Fonction</label><input className="input" id="title" name="title" defaultValue={u.title ?? ""} /></div>
           <div>
