@@ -59,7 +59,7 @@ async function Preview({ params }: { params: Promise<{ id: string }> }) {
         <div className="min-w-0 flex-1">
           <h1 className="break-words font-display text-xl font-bold text-navy">{file.name}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
-            <Avatar name={file.uploader.name} color={file.uploader.avatarColor} size={20} />
+            <Avatar id={file.uploader.id} name={file.uploader.name} color={file.uploader.avatarColor} size={20} />
             {file.uploader.name} · <LocalTime iso={file.createdAt.toISOString()} mode="datetime" /> · {formatBytes(file.size)}
           </p>
         </div>

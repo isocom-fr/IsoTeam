@@ -136,7 +136,7 @@ export function ShareBoard({
           <ul className="max-h-60 space-y-1 overflow-y-auto">
             {members.map((m) => (
               <li key={m.id} className="flex items-center gap-2">
-                <Avatar name={m.name} color={m.color} size={26} />
+                <Avatar id={m.id} name={m.name} color={m.color} size={26} />
                 <span className="min-w-0 flex-1 truncate">{m.name}</span>
                 {canManage && !personal ? (
                   <>
@@ -183,7 +183,7 @@ export function ShareBoard({
                         onClick={() => run(async () => { await setBoardMember(boardId, p.id, "EDITOR"); setQ(""); })}
                         className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-paper"
                       >
-                        <Avatar name={p.name} color={p.color} size={22} /> {p.name}
+                        <Avatar id={p.id} name={p.name} color={p.color} size={22} /> {p.name}
                       </button>
                     </li>
                   ))}
@@ -266,7 +266,7 @@ export function ProjectManagers({ projectId, managers, people }: { projectId: st
       <ul className="space-y-1.5">
         {managers.map((m) => (
           <li key={m.id} className="flex items-center gap-2">
-            <Avatar name={m.name} color={m.color} size={26} />
+            <Avatar id={m.id} name={m.name} color={m.color} size={26} />
             <span className="min-w-0 flex-1 truncate text-sm">{m.name}</span>
             {managers.length > 1 && (
               <button type="button" disabled={pending} onClick={() => run(() => removeProjectManager(projectId, m.id))} className="rounded px-2 py-0.5 text-xs text-muted hover:bg-red-50 hover:text-red-700">

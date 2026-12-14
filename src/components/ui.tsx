@@ -2,26 +2,37 @@ import Link from "next/link";
 import { isGifUrl } from "@/lib/emojis";
 import { fileKind, formatBytes, initials, type FileKind } from "@/lib/utils";
 
-export function Avatar({ name, color, size = 32 }: { name: string; color: string; size?: number }) {
+/**
+ * Photo par-dessus les initiales : si la personne ou l'équipe n'a pas de photo, le serveur renvoie
+ * un pixel transparent et les initiales sur fond de couleur restent visibles.
+ */
+function Photo({ src }: { src: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full rounded-[inherit] object-cover" />;
+}
+
+export function Avatar({ name, color, size = 32, id }: { name: string; color: string; size?: number; id?: string | null }) {
   return (
     <span
-      className="inline-flex shrink-0 select-none items-center justify-center rounded-full font-semibold text-white"
+      className="relative inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-semibold text-white"
       style={{ background: color, width: size, height: size, fontSize: size * 0.38 }}
       title={name}
     >
       {initials(name)}
+      {id && <Photo src={`/api/photo/u/${id}`} />}
     </span>
   );
 }
 
-export function TeamBadge({ name, color, size = 36 }: { name: string; color: string; size?: number }) {
+export function TeamBadge({ name, color, size = 36, id }: { name: string; color: string; size?: number; id?: string | null }) {
   return (
     <span
-      className="inline-flex shrink-0 select-none items-center justify-center rounded-md font-display font-semibold text-white"
+      className="relative inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-md font-display font-semibold text-white"
       style={{ background: color, width: size, height: size, fontSize: size * 0.4 }}
       aria-hidden="true"
     >
       {initials(name)}
+      {id && <Photo src={`/api/photo/t/${id}`} />}
     </span>
   );
 }

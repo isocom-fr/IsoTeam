@@ -112,7 +112,7 @@ function ListView({ lists, cardPrefix, fields, sort, sortHref }: { lists: ListDa
                 <td className="max-w-[320px] px-3 py-2"><Link href={cardPrefix + c.id} scroll={false} className="font-medium text-navy hover:underline">{c.name}</Link></td>
                 <td className="whitespace-nowrap px-3 py-2">{list}</td>
                 <td className="px-3 py-2"><span className="flex flex-wrap gap-1">{c.labels.map((l) => <LabelChip key={l.id} name={l.name} color={l.color} />)}</span></td>
-                <td className="px-3 py-2"><span className="flex -space-x-1.5">{c.members.map((m) => <Avatar key={m.id} name={m.name} color={m.color} size={22} />)}</span></td>
+                <td className="px-3 py-2"><span className="flex -space-x-1.5">{c.members.map((m) => <Avatar key={m.id} id={m.id} name={m.name} color={m.color} size={22} />)}</span></td>
                 <td className="whitespace-nowrap px-3 py-2">{c.due ? <span title={c.dueAt ? fmtDue.format(new Date(c.dueAt)) : undefined}><DueBadge due={c.due} /></span> : <span className="text-muted">—</span>}</td>
                 <td className="whitespace-nowrap px-3 py-2">{c.checklist ? `${c.checklist.done}/${c.checklist.total}` : <span className="text-muted">—</span>}</td>
                 {fields.map((f) => <td key={f} className="max-w-[200px] truncate px-3 py-2">{c.allFields?.[f] ?? <span className="text-muted">—</span>}</td>)}
@@ -315,7 +315,7 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
         <div className="ml-auto flex items-center gap-2">
           {!project.ownerId && (
             <span className="hidden -space-x-1.5 md:flex" aria-label={`${board.members.length} membres`}>
-              {shownMembers.map((m) => <Avatar key={m.userId} name={m.user.name} color={m.user.avatarColor} size={28} />)}
+              {shownMembers.map((m) => <Avatar key={m.userId} id={m.user.id} name={m.user.name} color={m.user.avatarColor} size={28} />)}
               {board.members.length > shownMembers.length && <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/30 text-xs">+{board.members.length - shownMembers.length}</span>}
             </span>
           )}

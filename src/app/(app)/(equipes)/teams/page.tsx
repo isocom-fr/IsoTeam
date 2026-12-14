@@ -51,7 +51,7 @@ async function TeamsContent() {
               <li key={t.id}>
                 <Link href={`/t/${t.slug}`} className="card group flex h-full flex-col p-4 transition hover:border-navy/30 hover:shadow-md">
                   <div className="flex items-start gap-3">
-                    <TeamBadge name={t.name} color={t.color} size={44} />
+                    <TeamBadge id={t.id} name={t.name} color={t.color} size={44} />
                     <div className="min-w-0 flex-1">
                       <h2 className="flex items-center gap-1.5 truncate font-display text-[15px] font-semibold text-text group-hover:text-navy">
                         <span className="truncate">{t.name}</span>
@@ -87,7 +87,7 @@ async function TeamsContent() {
           <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
             {discover.map((t) => (
               <li key={t.id} className="flex items-center gap-3 p-3.5">
-                <TeamBadge name={t.name} color={t.color} size={36} />
+                <TeamBadge id={t.id} name={t.name} color={t.color} size={36} />
                 <Link href={`/t/${t.slug}`} className="min-w-0 flex-1">
                   <p className="truncate font-semibold hover:text-navy">{t.name}</p>
                   <p className="truncate text-[13px] text-muted">{t.description} · {t._count.memberships} {t._count.memberships > 1 ? "membres" : "membre"}</p>

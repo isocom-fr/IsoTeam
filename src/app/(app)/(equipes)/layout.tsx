@@ -9,7 +9,7 @@ import { LocalTime } from "@/components/client/misc";
 import { ChannelRowMenu, HiddenChannels } from "@/components/client/channel-sidebar";
 import { channelSidebarState } from "@/lib/channel-state";
 
-type Row = { id: string; name: string; href: string; teamName: string; teamColor: string; at: Date | null | undefined; unread: number; favorite: boolean; hidden: boolean };
+type Row = { id: string; name: string; href: string; teamId: string; teamName: string; teamColor: string; at: Date | null | undefined; unread: number; favorite: boolean; hidden: boolean };
 
 /** Ligne d'un canal : nom (gras si non lu), nombre de non-lus, date de dernière activité, menu « … ». */
 function ChannelRow({ r, showTeam = false }: { r: Row; showTeam?: boolean }) {
@@ -17,7 +17,7 @@ function ChannelRow({ r, showTeam = false }: { r: Row; showTeam?: boolean }) {
   return (
     <div className="group/ch flex items-center gap-0.5">
       <ChannelLink href={r.href} className="min-w-0 flex-1">
-        {showTeam && <TeamBadge name={r.teamName} color={r.teamColor} size={22} />}
+        {showTeam && <TeamBadge id={r.teamId} name={r.teamName} color={r.teamColor} size={22} />}
         <span className="min-w-0 flex-1">
           <span className={`block truncate ${bold ? "font-bold text-text" : ""}`}>{r.name}</span>
           {showTeam && <span className="block truncate text-[11px] font-normal uppercase tracking-wide text-muted">{r.teamName}</span>}
@@ -59,6 +59,7 @@ async function TeamsPanel() {
         id: c.id,
         name: c.isDefault ? "Général" : c.name,
         href: `/t/${t.slug}/${c.slug}`,
+        teamId: t.id,
         teamName: t.name,
         teamColor: t.color,
         at: lastBy.get(c.id),
@@ -118,7 +119,7 @@ async function TeamsPanel() {
             <details key={t.id} open className="group/team mb-1">
               <summary className="group/sum flex cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1.5 hover:bg-black/[0.04] [&::-webkit-details-marker]:hidden">
                 <span className="w-2 text-[11px] text-muted transition group-open/team:rotate-90">›</span>
-                <TeamBadge name={t.name} color={t.color} size={24} />
+                <TeamBadge id={t.id} name={t.name} color={t.color} size={24} />
                 <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold uppercase tracking-wide text-text/90">{t.name}</span>
                 {t.visibility === "PRIVATE" && <IconLock width={13} height={13} className="shrink-0 text-muted" />}
                 <Link

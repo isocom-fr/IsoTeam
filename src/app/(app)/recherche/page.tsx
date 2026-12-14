@@ -145,7 +145,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
                 {chats.map((m) => (
                   <li key={m.id}>
                     <Link href={`/conversations/${m.conversationId}`} className="flex gap-3 px-4 py-3 hover:bg-paper">
-                      <Avatar name={m.author.name} color={m.author.avatarColor} size={32} />
+                      <Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={32} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline justify-between gap-2">
                           <span className="truncate text-sm font-semibold">{m.author.name}</span>
@@ -167,7 +167,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
                 {messages.map((m) => (
                   <li key={m.id}>
                     <Link href={`/t/${m.channel.team.slug}/${m.channel.slug}/fil/${m.parentId ?? m.id}`} className="flex gap-3 px-4 py-3 hover:bg-paper">
-                      <Avatar name={m.author.name} color={m.author.avatarColor} size={32} />
+                      <Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={32} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline justify-between gap-2">
                           <span className="truncate text-sm font-semibold">{m.author.name}</span>

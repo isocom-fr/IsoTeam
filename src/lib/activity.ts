@@ -13,7 +13,7 @@ export type ActivityItem = {
   kind: ActivityKind;
   source: ActivitySource;
   at: Date;
-  who: { name: string; avatarColor: string };
+  who: { id?: string; name: string; avatarColor: string };
   text: string;
   /** Fil de canal, ou « c:<id> » pour une conversation */
   threadId: string;

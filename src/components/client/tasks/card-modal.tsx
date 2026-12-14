@@ -178,7 +178,7 @@ function MembersEditor({ cardId, selected, people }: { cardId: string; selected:
               <li key={p.id}>
                 <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 hover:bg-paper">
                   <input type="checkbox" className="h-4 w-4 accent-navy" checked={ids.has(p.id)} onChange={(e) => toggle(p.id, e.target.checked)} />
-                  <Avatar name={p.name} color={p.color} size={22} /> <span className="truncate">{p.name}</span>
+                  <Avatar id={p.id} name={p.name} color={p.color} size={22} /> <span className="truncate">{p.name}</span>
                 </label>
               </li>
             ))}
@@ -289,7 +289,7 @@ export function CardModal({
             <div>
               <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">Membres</p>
               <div className="flex items-center gap-1">
-                {card.members.map((m) => <Avatar key={m.id} name={m.name} color={m.color} size={28} />)}
+                {card.members.map((m) => <Avatar key={m.id} id={m.id} name={m.name} color={m.color} size={28} />)}
                 {canEdit && <MembersEditor cardId={card.id} selected={card.members} people={people} />}
                 {!canEdit && card.members.length === 0 && <span className="text-sm text-muted">Aucun</span>}
               </div>

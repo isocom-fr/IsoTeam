@@ -29,6 +29,9 @@ model User {
   passwordHash        String
   title               String?
   avatarColor         String                 @default("#0E5E5A")
+  /// Photo de profil (clé dans le stockage de fichiers) et date de mise à jour (version de l'image)
+  photoKey            String?
+  photoAt             DateTime?
   role                UserRole               @default(USER)
   active              Boolean                @default(true)
   /// Préférences de notification par e-mail : null = valeur par défaut fixée par l'administrateur (EmailPolicy)
@@ -97,6 +100,9 @@ model Team {
   slug        String         @unique
   description String?
   color       String         @default("#0E5E5A")
+  /// Image de l'équipe (clé dans le stockage de fichiers) et date de mise à jour
+  photoKey    String?
+  photoAt     DateTime?
   visibility  TeamVisibility @default(PUBLIC)
   createdAt   DateTime       @default(now())
   createdById String

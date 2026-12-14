@@ -40,7 +40,7 @@ export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { 
             <IconBack width={20} height={20} />
           </Link>
         )}
-        <TeamBadge name={team.name} color={team.color} size={32} />
+        <TeamBadge id={team.id} name={team.name} color={team.color} size={32} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{channelLabel(root.channel)} <span className="font-normal text-muted">· {team.name}</span></p>
           <p className="truncate text-xs text-muted">{root.subject || plainText(root.body).slice(0, 90)}</p>

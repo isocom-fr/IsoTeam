@@ -62,7 +62,7 @@ export default function LoginPage(props: PageProps<"/login">) {
   return (
     <>
       <h1 className="font-display text-2xl font-bold text-navy">Bon retour</h1>
-      <p className="mb-6 mt-1 text-sm text-muted">Connectez-vous pour retrouver les échanges de vos équipes.</p>
+      <p className="mb-6 mt-1 text-sm text-muted">Connectez-vous pour retrouver les échanges de votre équipe.</p>
       <Suspense fallback={<div className="h-48" />}>
         <LoginForm searchParams={props.searchParams} />
       </Suspense>
@@ -70,7 +70,7 @@ export default function LoginPage(props: PageProps<"/login">) {
         {signupOpen() ? (
           <>Pas encore de compte ? <Link className="font-semibold text-navy hover:underline" href="/signup">Créer un compte</Link></>
         ) : (
-          "Pas encore de compte ? Demandez-le à votre administrateur IsoTeams."
+          "Pas encore de compte ? Demandez-le à votre administrateur"
         )}
       </p>
     </>

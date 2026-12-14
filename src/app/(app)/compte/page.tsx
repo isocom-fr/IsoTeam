@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { PhotoUpload } from "@/components/client/photo-upload";
 import { requireUser } from "@/lib/session";
 import { changeOwnPassword } from "@/lib/admin-actions";
 import { toHHMM } from "@/lib/mail/quiet";
@@ -31,7 +32,7 @@ async function Account() {
     <div className="mx-auto w-full max-w-xl space-y-5 p-4 sm:p-8">
       <h1 className="font-display text-xl font-bold text-navy">Mon compte</h1>
       <div className="card flex items-center gap-3 p-5">
-        <Avatar name={user.name} color={user.avatarColor} size={48} />
+        <Avatar id={user.id} name={user.name} color={user.avatarColor} size={48} />
         <div className="min-w-0">
           <p className="truncate font-semibold">{user.name}</p>
           <p className="truncate text-sm text-muted">{user.email}{user.title ? ` · ${user.title}` : ""}</p>
@@ -44,6 +45,10 @@ async function Account() {
           push={pushConfigured() && wantsDevice(user, "push", device) ? { vapidKey: vapidPublicKey(), devices: await db.pushSubscription.count({ where: { userId: user.id } }) } : null}
         />
       )}
+      <section className="card space-y-3 p-5">
+        <h2 className="font-semibold">Photo de profil</h2>
+        <PhotoUpload kind="u" id={user.id} label="Changer la photo" preview={<Avatar id={user.id} name={user.name} color={user.avatarColor} size={64} />} />
+      </section>
       <section id="apparence" className="card scroll-mt-4 space-y-3 p-5">
         <h2 className="font-semibold">Apparence</h2>
         <ThemePicker initial={user.theme} />
