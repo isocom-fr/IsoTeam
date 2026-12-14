@@ -151,7 +151,7 @@ function QuickMessage({ person }: { person: Person }) {
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void send(); } }}
-          placeholder="Envoyer un message rapide"
+          placeholder={person.me ? "M’envoyer une note rapide" : "Envoyer un message rapide"}
           aria-label={`Message rapide à ${person.name}`}
           maxLength={4000}
           className="h-9 min-w-0 flex-1 rounded-md bg-paper px-3 text-sm outline-none focus:ring-1 focus:ring-navy"
@@ -186,18 +186,16 @@ function Card({ p }: { p: Person }) {
           </div>
         </div>
         <div className="mt-3 flex gap-1">
-          {!p.me && (
-            <Link href={`/conversations/new?avec=${p.id}`} className={iconBtn} aria-label="Conversation" title="Conversation">
-              <MessageCircle size={18} strokeWidth={1.75} aria-hidden />
-            </Link>
-          )}
+          <Link href={`/conversations/new?avec=${p.id}`} className={iconBtn} aria-label="Conversation" title="Conversation">
+            <MessageCircle size={18} strokeWidth={1.75} aria-hidden />
+          </Link>
           <a href={`mailto:${p.email}`} className={iconBtn} aria-label="Envoyer un e-mail" title="Envoyer un e-mail">
             <Mail size={18} strokeWidth={1.75} aria-hidden />
           </a>
         </div>
       </div>
       <div className="space-y-3 border-t border-line px-5 py-4">
-        {!p.me && <QuickMessage person={p} />}
+        <QuickMessage person={p} />
         <div className="flex items-center gap-2 rounded-md border border-line px-3 py-2.5 text-[13px] font-semibold">
           <PresenceIcon presence={p.presence} size={16} ring={false} />
           <span className="min-w-0 truncate">{status}</span>
@@ -273,13 +271,13 @@ export function ProfileCardTrigger({ id, children, inline = false }: { id: strin
   };
   const p = person?.id === id ? person : null;
   return (
-    <span ref={ref} className={`relative ${inline ? "inline" : "inline-flex shrink-0"}`} onMouseEnter={hoverIn} onMouseLeave={hoverOut}>
+    <span ref={ref} className={`relative ${inline ? "inline" : "inline-flex h-fit shrink-0 self-start"}`} onMouseEnter={hoverIn} onMouseLeave={hoverOut}>
       <button
         type="button"
         onClick={() => (open ? setOpen(false) : show())}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className={inline ? "font-semibold hover:text-navy hover:underline" : "inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-navy"}
+        className={inline ? "font-semibold hover:text-navy hover:underline" : "inline-flex items-start rounded-full outline-none focus-visible:ring-2 focus-visible:ring-navy"}
         aria-label={inline ? undefined : "Voir la carte de profil"}
       >
         {children}
