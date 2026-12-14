@@ -1,0 +1,36 @@
+import { timingSafeEqual } from "node:crypto";
+import { NextResponse } from "next/server";
+import { processOutbox, purgeOutbox } from "@/lib/mail/outbox";
+import { purgeDeleted } from "@/lib/deletion";
+import { runDueReminders, runReminders, runWeeklyDigest } from "@/lib/cron";
+
+/**
+ * Réveil programmé : Cloud Scheduler appelle chaque minute
+ *   POST /api/cron/tick  avec l'en-tête  Authorization: Bearer <CRON_SECRET>
+ * Rappels de messages, rappels d'échéance, résumé du lundi, file d'e-mails ; purges une fois par heure.
+ */
+export async function POST(req: Request) {
+  const secret = process.env.CRON_SECRET;
+  const given = req.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
+  const ok = !!secret && given.length === secret.length && timingSafeEqual(Buffer.from(given), Buffer.from(secret));
+  if (!ok) return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
+  const now = new Date();
+  const result: Record<string, unknown> = {};
+  const step = async (name: string, fn: () => Promise<unknown>) => {
+    try {
+      result[name] = await fn();
+    } catch (err) {
+      console.error(`[cron:${name}]`, err);
+      result[name] = "erreur";
+    }
+  };
+  await step("rappels", () => runReminders(now));
+  await step("echeances", () => runDueReminders(now));
+  await step("resume", () => runWeeklyDigest(now));
+  await step("emails", () => processOutbox(100));
+  if (now.getUTCMinutes() === 0) {
+    await step("purgeEmails", () => purgeOutbox());
+    await step("purgeMessages", () => purgeDeleted());
+  }
+  return NextResponse.json(result);
+}

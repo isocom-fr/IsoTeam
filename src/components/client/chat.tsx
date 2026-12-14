@@ -19,6 +19,7 @@ import { GifPreview, type Gif } from "@/components/client/expression-picker";
 import { messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
 import { MoreMenu, QUOTE_EVENT } from "@/components/client/message-actions";
 import { ComposerActions } from "@/components/client/composer-bar";
+import { useTypingPing } from "@/components/client/lotb";
 
 /** Sur mobile : liste OU conversation ouverte. Sur ordinateur : les deux côte à côte. */
 export function ConversationShell({ panel, children }: { panel: React.ReactNode; children: React.ReactNode }) {
@@ -93,6 +94,7 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
   const [pending, start] = useTransition();
   const editor = useRef<RichEditorHandle>(null);
   const canSend = (!empty || !!gif) && !pending;
+  const ping = useTypingPing(conversationId);
   // « Répondre avec une citation » depuis le menu d'un message.
   useEffect(() => {
     const on = (ev: Event) => editor.current?.insertQuote((ev as CustomEvent<{ html: string }>).detail.html);
@@ -124,7 +126,7 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
       {important && <p className="border-b border-red-100 bg-red-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
       <div className={format ? "" : "flex items-end"}>
         <div className={format ? "" : "min-w-0 flex-1"}>
-          <RichEditor id={`chat-${conversationId}`} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={setEmpty} autoFocus toolbar={format} minHeight={format ? 64 : 40} />
+          <RichEditor id={`chat-${conversationId}`} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={(e) => { setEmpty(e); if (!e) ping(); }} autoFocus toolbar={format} minHeight={format ? 64 : 40} />
         </div>
         <ComposerActions format={format} onFormat={() => setFormat(!format)} onEmoji={(e) => editor.current?.insertText(e)} onGif={setGif} important={important} onImportant={() => setImportant(!important)} onSend={send} canSend={canSend} />
       </div>

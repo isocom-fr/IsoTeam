@@ -3,6 +3,7 @@ import { TeamBadge } from "@/components/ui";
 import { IconSettings } from "@/components/icons";
 import { MobileBack, JoinBanner } from "@/components/team-bits";
 import { FollowChannelButton } from "@/components/client/follow-channel";
+import { MuteToggle } from "@/components/client/lotb";
 
 export function channelLabel(c: { name: string; isDefault?: boolean }) {
   return c.isDefault ? "Général" : c.name;
@@ -13,6 +14,7 @@ export function ChannelHeader({
   channel,
   isMember,
   following,
+  muted,
   actions,
 }: {
   team: { id: string; name: string; slug: string; color: string };
@@ -20,6 +22,8 @@ export function ChannelHeader({
   isMember: boolean;
   /** Canal suivi par la personne (bouton affiché pour les membres) */
   following?: boolean;
+  /** Sourdine du canal (bouton affiché pour les membres) */
+  muted?: boolean;
   actions?: React.ReactNode;
 }) {
   return (
@@ -39,6 +43,7 @@ export function ChannelHeader({
         <div className="ml-auto flex items-center gap-1">
           {actions}
           {isMember && following !== undefined && <FollowChannelButton channelId={channel.id} following={following} />}
+          {isMember && muted !== undefined && <MuteToggle kind="channel" id={channel.id} muted={muted} />}
           {isMember && (
             <Link
               href={`/t/${team.slug}/${channel.slug}/about`}

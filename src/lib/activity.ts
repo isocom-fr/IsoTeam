@@ -5,7 +5,7 @@ import { channelLabel } from "@/components/channel-header";
 import { findGroupMentions, taskNotificationText } from "@/lib/notify";
 import { readableBoardsWhere } from "@/lib/tasks";
 
-export type ActivityKind = "reponse" | "mention" | "reaction" | "publication" | "commentaire" | "affectation" | "deplacement";
+export type ActivityKind = "reponse" | "mention" | "reaction" | "publication" | "commentaire" | "affectation" | "deplacement" | "echeance" | "rappel";
 /** Origine de la notification : canal d'équipe, conversation (Messages) ou tâche (à venir avec les Tâches). */
 export type ActivitySource = "equipe" | "message" | "tache";
 export type ActivityItem = {
@@ -52,13 +52,13 @@ export async function loadActivity(user: { id: string; name: string; activityRea
   const inMyConversations = { conversation: { members: { some: { userId } } }, deletedAt: null };
   const conv = { conversation: { include: { members: { include: { user: { select: { id: true, name: true } } } } } } } as const;
   const follows = await db.channelFollow.findMany({ where: { userId, channel: { teamId: { in: teamIds } } }, select: { channelId: true, createdAt: true } });
-  const [replies, mentionCandidates, reactions, chatMentionCandidates, chatReactions, posts, taskNotifs] = await Promise.all([
+  const [replies, mentionCandidates, reactions, chatMentionCandidates, chatReactions, posts, taskNotifs, reminders] = await Promise.all([
     db.message.findMany({
       where: {
         ...inMyTeams,
         createdAt: { gte: since },
         authorId: { not: userId },
-        parent: { OR: [{ authorId: userId }, { replies: { some: { authorId: userId } } }] },
+        parent: { OR: [{ authorId: userId }, { replies: { some: { authorId: userId } } }], threadMutes: { none: { userId } } },
       },
       include: loc,
       orderBy: { createdAt: "desc" },
@@ -113,6 +113,16 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       },
       orderBy: { createdAt: "desc" },
       take: 80,
+    }),
+    // « Rappelez-le moi » : rappels arrivés à échéance.
+    db.reminder.findMany({
+      where: { userId, sentAt: { gte: since } },
+      include: {
+        message: { include: loc },
+        chatMessage: { include: { author: true, ...conv } },
+      },
+      orderBy: { sentAt: "desc" },
+      take: 40,
     }),
   ]);
   const convLabel = (c: { title: string | null; members: { user: { id: string; name: string } }[] }) =>
@@ -209,7 +219,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
     })),
     ...taskNotifs.map((n) => {
       const who = n.creator ?? { name: "Quelqu’un", avatarColor: "#6b7280" };
-      const kind = n.type === "mention" ? "mention" : n.type === "comment" ? "commentaire" : n.type === "addMember" ? "affectation" : "deplacement";
+      const kind = n.type === "mention" ? "mention" : n.type === "comment" ? "commentaire" : n.type === "addMember" ? "affectation" : n.type === "dueSoon" ? "echeance" : "deplacement";
       return {
         key: `t-${n.id}`,
         kind: kind as ActivityKind,
@@ -226,6 +236,37 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       };
     }),
   ];
+  for (const r of reminders) {
+    const at = r.sentAt ?? r.remindAt;
+    if (r.message && !r.message.deletedAt)
+      items.push({
+        key: `rp-${r.id}`,
+        kind: "rappel",
+        source: "equipe",
+        at,
+        who: r.message.author,
+        text: r.message.subject ? `${r.message.subject} · ${plainText(r.message.body)}` : plainText(r.message.body),
+        threadId: r.message.parentId ?? r.message.id,
+        team: r.message.channel.team.name,
+        channel: channelLabel(r.message.channel),
+        verb: "Rappel",
+      });
+    else if (r.chatMessage && !r.chatMessage.deletedAt && r.chatMessage.conversation.members.some((m) => m.user.id === userId))
+      items.push({
+        key: `rp-${r.id}`,
+        kind: "rappel",
+        source: "message",
+        at,
+        who: r.chatMessage.author,
+        text: plainText(r.chatMessage.body),
+        threadId: `c:${r.chatMessage.conversationId}`,
+        conversationId: r.chatMessage.conversationId,
+        messageId: r.chatMessage.id,
+        team: "Messages",
+        channel: convLabel(r.chatMessage.conversation),
+        verb: "Rappel",
+      });
+  }
   const sorted = items.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 80);
   const states = new Map(
     (await db.activityState.findMany({ where: { userId, key: { in: sorted.map((i) => i.key) } } })).map((s) => [s.key, s.read]),

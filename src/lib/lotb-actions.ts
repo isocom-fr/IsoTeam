@@ -1,0 +1,106 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { db } from "@/lib/db";
+import { requireMember, requireUser } from "@/lib/session";
+import { CHOOSABLE, type PresenceKey } from "@/lib/presence";
+import { parisMidnight } from "@/lib/status";
+
+/** Présence choisie dans le menu du compte (null = automatique). */
+export async function setPresence(value: string | null) {
+  const user = await requireUser();
+  const presence = value && CHOOSABLE.includes(value as PresenceKey) && value !== "available" ? value : null;
+  await db.user.update({ where: { id: user.id }, data: { presence, lastSeenAt: new Date() } });
+  revalidatePath("/", "layout");
+}
+
+/** « En train d'écrire » : appelé pendant la frappe, au plus toutes les 3 secondes. */
+export async function setTyping(conversationId: string) {
+  const user = await requireUser();
+  await db.conversationMember.updateMany({ where: { conversationId, userId: user.id }, data: { typingAt: new Date() } });
+}
+
+/** Sourdine d'une conversation. */
+export async function setConversationMuted(conversationId: string, muted: boolean) {
+  const user = await requireUser();
+  const r = await db.conversationMember.updateMany({ where: { conversationId, userId: user.id }, data: { mutedAt: muted ? new Date() : null } });
+  if (r.count === 0) throw new Error("Conversation introuvable.");
+  revalidatePath("/conversations", "layout");
+}
+
+/** Sourdine d'un canal : plus de notification de publication ni de réponse (les mentions restent). */
+export async function setChannelMuted(channelId: string, muted: boolean) {
+  const user = await requireUser();
+  const channel = await db.channel.findUnique({ where: { id: channelId }, select: { teamId: true } });
+  if (!channel) throw new Error("Ce canal n’existe plus.");
+  await requireMember(channel.teamId, user.id);
+  await db.channelState.upsert({
+    where: { userId_channelId: { userId: user.id, channelId } },
+    create: { userId: user.id, channelId, muted, lastReadAt: new Date() },
+    update: { muted },
+  });
+  revalidatePath("/", "layout");
+}
+
+/** « Ne plus suivre la conversation » (fil de canal) ou la suivre de nouveau. */
+export async function setThreadFollow(messageId: string, follow: boolean) {
+  const user = await requireUser();
+  const msg = await db.message.findUnique({ where: { id: messageId }, select: { id: true, parentId: true, channel: { select: { teamId: true } } } });
+  if (!msg) throw new Error("Ce message n’existe plus.");
+  await requireMember(msg.channel.teamId, user.id);
+  const rootId = msg.parentId ?? msg.id;
+  if (follow) await db.threadMute.deleteMany({ where: { userId: user.id, messageId: rootId } });
+  else await db.threadMute.upsert({ where: { userId_messageId: { userId: user.id, messageId: rootId } }, create: { userId: user.id, messageId: rootId }, update: {} });
+  revalidatePath("/", "layout");
+}
+
+const DELAYS = { "20m": 20 * 60_000, "1h": 3600_000, "3h": 3 * 3600_000 } as const;
+export type ReminderWhen = keyof typeof DELAYS | "tomorrow" | "monday";
+
+/** Heure de rappel : délai, demain 9 h ou lundi prochain 9 h (heure de Paris). */
+function remindTime(when: ReminderWhen, now = new Date()) {
+  if (when in DELAYS) return new Date(now.getTime() + DELAYS[when as keyof typeof DELAYS]);
+  const wd = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", weekday: "short" }).format(now);
+  const idx = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(wd);
+  const days = when === "tomorrow" ? 1 : 7 - Math.max(idx, 0);
+  return new Date(parisMidnight(now, days).getTime() + 9 * 3600_000);
+}
+
+/** « Rappelez-le moi » sur un message de canal ou de conversation. */
+export async function createReminder(kind: "message" | "chat", id: string, when: ReminderWhen) {
+  const user = await requireUser();
+  if (kind === "message") {
+    const m = await db.message.findUnique({ where: { id }, select: { channel: { select: { teamId: true } } } });
+    if (!m) throw new Error("Ce message n’existe plus.");
+    await requireMember(m.channel.teamId, user.id);
+  } else {
+    const m = await db.chatMessage.findFirst({ where: { id, conversation: { members: { some: { userId: user.id } } } }, select: { id: true } });
+    if (!m) throw new Error("Ce message n’existe plus.");
+  }
+  const pending = await db.reminder.count({ where: { userId: user.id, sentAt: null } });
+  if (pending >= 200) throw new Error("Trop de rappels en attente.");
+  const remindAt = remindTime(when);
+  await db.reminder.create({ data: { userId: user.id, remindAt, ...(kind === "message" ? { messageId: id } : { chatMessageId: id }) } });
+  return { remindAt: remindAt.toISOString() };
+}
+
+/** Prise en main terminée (ou passée). */
+export async function finishOnboarding() {
+  const user = await requireUser();
+  await db.user.update({ where: { id: user.id }, data: { onboardedAt: new Date() } });
+  revalidatePath("/", "layout");
+}
+
+/** Revoir la prise en main depuis Mon compte. */
+export async function restartOnboarding() {
+  const user = await requireUser();
+  await db.user.update({ where: { id: user.id }, data: { onboardedAt: null } });
+  revalidatePath("/", "layout");
+}
+
+/** Résumé hebdomadaire par e-mail : oui / non. */
+export async function setWeeklyDigest(on: boolean) {
+  const user = await requireUser();
+  await db.user.update({ where: { id: user.id }, data: { weeklyDigest: on } });
+  revalidatePath("/compte");
+}

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LogoMark } from "@/components/logo";
+import { PresenceDot, ProfileCardTrigger } from "@/components/client/presence";
 import { isGifUrl } from "@/lib/emojis";
 import { fileKind, formatBytes, initials, type FileKind } from "@/lib/utils";
 
@@ -12,8 +13,12 @@ function Photo({ src }: { src: string }) {
   return <img src={src} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full rounded-[inherit] object-cover" />;
 }
 
-export function Avatar({ name, color, size = 32, id }: { name: string; color: string; size?: number; id?: string | null }) {
-  return (
+/**
+ * Avatar : initiales sur fond de couleur, photo par-dessus. Avec `id` et une taille d'au moins 24 px,
+ * la pastille de présence s'affiche (désactivable avec presence={false}). `card` : clic = carte de profil.
+ */
+export function Avatar({ name, color, size = 32, id, presence = true, card = false }: { name: string; color: string; size?: number; id?: string | null; presence?: boolean; card?: boolean }) {
+  const circle = (
     <span
       className="relative inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-semibold text-white"
       style={{ background: color, width: size, height: size, fontSize: size * 0.38 }}
@@ -23,6 +28,13 @@ export function Avatar({ name, color, size = 32, id }: { name: string; color: st
       {id && <Photo src={`/api/photo/u/${id}`} />}
     </span>
   );
+  const dotted = id && presence && size >= 24 ? (
+    <span className="relative inline-flex shrink-0">
+      {circle}
+      <PresenceDot id={id} size={size} />
+    </span>
+  ) : circle;
+  return id && card ? <ProfileCardTrigger id={id}>{dotted}</ProfileCardTrigger> : dotted;
 }
 
 export function TeamBadge({ name, color, size = 36, id }: { name: string; color: string; size?: number; id?: string | null }) {

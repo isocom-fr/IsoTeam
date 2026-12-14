@@ -1,0 +1,29 @@
+import { NextResponse } from "next/server";
+import { apiUser } from "@/lib/session";
+import { db } from "@/lib/db";
+import { effectivePresence } from "@/lib/presence";
+import { currentStatus } from "@/lib/status";
+
+/** Carte de profil (clic sur un avatar) : nom, fonction, e-mail, présence, statut. */
+export async function GET(_req: Request, ctx: RouteContext<"/api/people/[id]">) {
+  const me = await apiUser();
+  if (!me) return NextResponse.json({ error: "Connectez-vous d’abord." }, { status: 401 });
+  const { id } = await ctx.params;
+  const u = await db.user.findUnique({ where: { id } });
+  if (!u || !u.active) return NextResponse.json({ error: "Personne introuvable." }, { status: 404 });
+  const status = currentStatus(u);
+  return NextResponse.json(
+    {
+      id: u.id,
+      name: u.name,
+      title: u.title,
+      email: u.email,
+      color: u.avatarColor,
+      presence: effectivePresence(u),
+      status: status.message,
+      location: status.locationLabel,
+      me: u.id === me.id,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}

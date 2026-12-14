@@ -1,0 +1,35 @@
+import { NextResponse } from "next/server";
+import { apiUser } from "@/lib/session";
+import { db } from "@/lib/db";
+import { conversationTitle } from "@/lib/chat";
+
+/** Données de la recherche rapide (Ctrl+K) : canaux de mes équipes, mes conversations, les personnes. */
+export async function GET() {
+  const me = await apiUser();
+  if (!me) return NextResponse.json({ error: "Connectez-vous d’abord." }, { status: 401 });
+  const [channels, convs, people] = await Promise.all([
+    db.channel.findMany({
+      where: { team: { memberships: { some: { userId: me.id } } } },
+      select: { name: true, slug: true, team: { select: { name: true, slug: true } } },
+      orderBy: [{ team: { name: "asc" } }, { name: "asc" }],
+      take: 500,
+    }),
+    db.conversation.findMany({
+      where: { members: { some: { userId: me.id } } },
+      include: { members: { include: { user: { select: { id: true, name: true, avatarColor: true } } } } },
+      orderBy: { lastMessageAt: "desc" },
+      take: 100,
+    }),
+    db.user.findMany({ where: { active: true, id: { not: me.id } }, select: { id: true, name: true, title: true }, orderBy: { name: "asc" }, take: 500 }),
+  ]);
+  return NextResponse.json(
+    {
+      items: [
+        ...convs.map((c) => ({ kind: "conversation", label: conversationTitle(c, me.id), hint: "Conversation", href: `/conversations/${c.id}` })),
+        ...channels.map((c) => ({ kind: "canal", label: c.name, hint: c.team.name, href: `/t/${c.team.slug}/${c.slug}` })),
+        ...people.map((p) => ({ kind: "personne", label: p.name, hint: p.title ?? "Envoyer un message", href: `/conversations/new?avec=${p.id}` })),
+      ],
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}

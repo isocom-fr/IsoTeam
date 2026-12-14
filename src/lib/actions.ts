@@ -472,7 +472,7 @@ export async function sendChatMessage(conversationId: string, html: string, impo
   await db.$transaction([
     db.chatMessage.create({ data: { conversationId, authorId: user.id, ...content, important: !!important, createdAt: now } }),
     db.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: now } }),
-    db.conversationMember.update({ where: { conversationId_userId: { conversationId, userId: user.id } }, data: { lastReadAt: now, seenAt: now, markedUnread: false } }),
+    db.conversationMember.update({ where: { conversationId_userId: { conversationId, userId: user.id } }, data: { lastReadAt: now, seenAt: now, markedUnread: false, typingAt: null } }),
   ]);
   notifyChatMessage(conversationId, user.id, content.body, !!important);
   refreshAll();

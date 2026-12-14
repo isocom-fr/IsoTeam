@@ -103,7 +103,7 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
                   <span className="relative shrink-0">
                     <Avatar id={i.who.id} name={i.who.name} color={i.who.avatarColor} size={36} />
                     <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[10px] shadow">
-                      {i.kind === "reaction" ? i.emoji : i.kind === "mention" ? <span className="font-bold text-coral-700">@</span> : i.kind === "publication" ? <span className="text-navy">≡</span> : i.kind === "commentaire" ? <span className="text-navy">💬</span> : i.kind === "affectation" ? <span className="text-navy">+</span> : i.kind === "deplacement" ? <span className="text-navy">→</span> : <span className="text-navy">↩</span>}
+                      {i.kind === "reaction" ? i.emoji : i.kind === "mention" ? <span className="font-bold text-coral-700">@</span> : i.kind === "publication" ? <span className="text-navy">≡</span> : i.kind === "commentaire" ? <span className="text-navy">💬</span> : i.kind === "affectation" ? <span className="text-navy">+</span> : i.kind === "deplacement" ? <span className="text-navy">→</span> : i.kind === "echeance" ? <span className="text-navy">⏰</span> : i.kind === "rappel" ? <span className="text-navy">🔔</span> : <span className="text-navy">↩</span>}
                     </span>
                   </span>
                   <span className="min-w-0 flex-1">

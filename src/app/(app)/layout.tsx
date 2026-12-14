@@ -19,6 +19,9 @@ import { ServiceWorker } from "@/components/client/service-worker";
 import { getDevicePolicies, wantsDevice } from "@/lib/device-policy";
 import { gmailEnabled } from "@/lib/google-calendar";
 import { ThemeSync } from "@/components/client/theme";
+import { PresencePicker } from "@/components/client/lotb";
+import { CommandPalette, Onboarding } from "@/components/client/lotb-shell";
+import { effectivePresence } from "@/lib/presence";
 
 /** Raccourcis remplacés par un module intégré (Agenda, Tâches) : masqués pour éviter les doublons. */
 const NATIVE = new Set(["agenda", "taches"]);
@@ -58,6 +61,12 @@ async function PushPrompt() {
   return <PushBanner vapidKey={vapidPublicKey()} />;
 }
 
+/** Prise en main à la première connexion. */
+async function FirstRun() {
+  const { user } = await navData();
+  return user.onboardedAt ? null : <Onboarding name={user.name.split(" ")[0]} />;
+}
+
 /** Apparence enregistrée dans le compte, recopiée sur l'appareil. */
 async function Theme() {
   const { user } = await navData();
@@ -85,6 +94,7 @@ async function UserMenu() {
             {user.title && <p className="truncate text-xs text-muted">{user.title}</p>}
           </div>
         </div>
+        <PresencePicker userId={user.id} chosen={user.presence} current={effectivePresence(user)} />
         <StatusForm
           message={status.message ?? ""}
           location={status.location ?? ""}
@@ -119,6 +129,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <Suspense fallback={null}>
         <Theme />
       </Suspense>
+      <Suspense fallback={null}>
+        <FirstRun />
+      </Suspense>
+      <CommandPalette />
       <header className="flex h-12 shrink-0 items-center gap-3 bg-navy px-3 text-white">
         <Link href="/teams" className="flex shrink-0 items-center gap-2 md:w-[260px]" aria-label="IsoTeams, accueil">
           <LogoMark size={28} onDark />
