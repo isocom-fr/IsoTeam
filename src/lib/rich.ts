@@ -1,5 +1,6 @@
 import sanitizeHtml from "sanitize-html";
 import { isGifUrl } from "@/lib/emojis";
+import { COLOR_RE, HIGHLIGHT_RE, SIZE_RE } from "@/lib/rich-styles";
 
 /** Limites : le texte brut garde la limite historique, le HTML laisse de la place au balisage. */
 export const MAX_TEXT = 4000;
@@ -16,10 +17,12 @@ const OPTIONS: sanitizeHtml.IOptions = {
   allowedTags: ["p", "br", "strong", "b", "em", "i", "u", "s", "strike", "code", "pre", "blockquote", "ul", "ol", "li", "a", "h2", "h3", "span", "img"],
   allowedAttributes: {
     a: ["href", "target", "rel"],
-    span: ["data-type", "data-id", "data-label"],
+    span: ["data-type", "data-id", "data-label", "style"],
     img: ["src", "alt"],
     ol: ["start"],
   },
+  // Mise en forme de l'éditeur : seulement les couleurs et tailles de la barre (voir rich-styles).
+  allowedStyles: { span: { color: [COLOR_RE], "background-color": [HIGHLIGHT_RE], "font-size": [SIZE_RE] } },
   allowedSchemes: ["http", "https", "mailto"],
   allowedSchemesAppliedToAttributes: ["href", "src"],
   allowProtocolRelative: false,
@@ -30,11 +33,14 @@ const OPTIONS: sanitizeHtml.IOptions = {
     strike: "s",
     a: (tagName, attribs) => ({ tagName, attribs: { href: attribs.href ?? "", target: "_blank", rel: "noopener noreferrer nofollow" } }),
     span: (tagName, attribs): sanitizeHtml.Tag => {
-      // Seules les mentions restent des <span> ; un <span> ordinaire est retiré (son texte est gardé).
+      // Mentions et mise en forme (couleur, surlignage, taille) gardent leurs attributs vérifiés.
       if (attribs["data-type"] === "mention" && MENTION_ID_RE.test(attribs["data-id"] ?? "")) {
         return { tagName, attribs: { "data-type": "mention", "data-id": attribs["data-id"], "data-label": (attribs["data-label"] ?? "").slice(0, 80) } };
       }
-      return { tagName: "x-retire", attribs: {} };
+      if (attribs.style) return { tagName, attribs: { style: attribs.style } };
+      // Un <span> ordinaire perd ses attributs. Le nom reste « span » : sanitize-html ferme chaque balise avec le
+      // dernier nom transformé, et un autre nom cassait la fermeture des mentions qui suivaient.
+      return { tagName, attribs: {} };
     },
     ol: (tagName, attribs): sanitizeHtml.Tag => {
       const start = Number(attribs.start);

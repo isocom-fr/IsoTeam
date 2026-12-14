@@ -15,9 +15,10 @@ import {
 } from "@/lib/actions";
 import { initials } from "@/lib/utils";
 import { IconSend, IconX } from "@/components/icons";
-import { EmojiButton, GifButton, GifPreview, type Gif } from "@/components/client/expression-picker";
-import { FormatToggle, ImportantToggle, messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
+import { GifPreview, type Gif } from "@/components/client/expression-picker";
+import { messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
 import { MoreMenu, QUOTE_EVENT } from "@/components/client/message-actions";
+import { ComposerActions } from "@/components/client/composer-bar";
 
 /** Sur mobile : liste OU conversation ouverte. Sur ordinateur : les deux côte à côte. */
 export function ConversationShell({ panel, children }: { panel: React.ReactNode; children: React.ReactNode }) {
@@ -121,18 +122,14 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
   return (
     <div className={`rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${important ? "border-red-300" : "border-line"}`}>
       {important && <p className="border-b border-red-100 bg-red-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
-      <RichEditor id={`chat-${conversationId}`} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={setEmpty} autoFocus toolbar={format} />
-      {gif && <GifPreview gif={gif} onRemove={() => setGif(null)} />}
-      <div className="flex items-center justify-between gap-2 px-1.5 pb-1.5">
-        <FormatToggle on={format} onToggle={() => setFormat(!format)} />
-        <EmojiButton onPick={(e) => editor.current?.insertText(e)} />
-        <GifButton onPick={setGif} />
-        <ImportantToggle on={important} onToggle={() => setImportant(!important)} />
-        {error ? <span className="truncate px-1.5 text-xs text-red-700">{error}</span> : <span className="hidden truncate px-1.5 text-xs text-muted lg:inline">Entrée pour envoyer · Maj+Entrée pour aller à la ligne</span>}
-        <button type="button" onClick={send} disabled={!canSend} className="ml-auto rounded p-1.5 text-navy hover:bg-navy-50 disabled:text-muted/50 disabled:hover:bg-transparent" aria-label="Envoyer" title="Envoyer">
-          <IconSend width={18} height={18} />
-        </button>
+      <div className={format ? "" : "flex items-end"}>
+        <div className={format ? "" : "min-w-0 flex-1"}>
+          <RichEditor id={`chat-${conversationId}`} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={setEmpty} autoFocus toolbar={format} minHeight={format ? 64 : 40} />
+        </div>
+        <ComposerActions format={format} onFormat={() => setFormat(!format)} onEmoji={(e) => editor.current?.insertText(e)} onGif={setGif} important={important} onImportant={() => setImportant(!important)} onSend={send} canSend={canSend} />
       </div>
+      {gif && <GifPreview gif={gif} onRemove={() => setGif(null)} />}
+      {error && <p className="px-3 pb-2 text-xs text-red-700">{error}</p>}
     </div>
   );
 }
@@ -236,7 +233,7 @@ export function NewConversationForm({ people, initial, selfId }: { people: Perso
             <RichEditor
               id="new-chat-body"
               handleRef={editor}
-              placeholder="Tapez un message"
+              placeholder="Taper un message"
               autoFocus={initial.length > 0}
               onSubmit={() => form.current?.requestSubmit()}
             />

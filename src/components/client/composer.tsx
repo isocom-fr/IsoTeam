@@ -4,9 +4,10 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { postMessage } from "@/lib/actions";
 import { formatBytes, initials } from "@/lib/utils";
-import { IconPaperclip, IconSend, IconX } from "@/components/icons";
-import { EmojiButton, GifButton, GifPreview, type Gif } from "@/components/client/expression-picker";
-import { FormatToggle, ImportantToggle, messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
+import { IconX } from "@/components/icons";
+import { GifPreview, type Gif } from "@/components/client/expression-picker";
+import { ComposerActions } from "@/components/client/composer-bar";
+import { messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
 
 export type Member = { id: string; name: string; color: string };
 
@@ -98,7 +99,23 @@ export function Composer({
           />
         </>
       )}
-      <RichEditor id={id} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={setEmpty} autoFocus={autoFocus} toolbar={format} minHeight={withSubject ? 72 : 40} />
+      <div className={format ? "" : "flex items-end"}>
+        <div className={format ? "" : "min-w-0 flex-1"}>
+          <RichEditor id={id} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={setEmpty} autoFocus={autoFocus} toolbar={format} minHeight={withSubject || format ? 72 : 40} />
+        </div>
+        <ComposerActions
+          format={format}
+          onFormat={() => setFormat(!format)}
+          onEmoji={(e) => editor.current?.insertText(e)}
+          onGif={setGif}
+          onAttach={() => fileInput.current?.click()}
+          important={important}
+          onImportant={parentId ? undefined : () => setImportant(!important)}
+          onSend={send}
+          canSend={canSend}
+          pending={pending}
+        />
+      </div>
       {gif && <GifPreview gif={gif} onRemove={() => setGif(null)} />}
       {files.length > 0 && (
         <ul className="flex flex-wrap gap-2 px-3 pb-2">
@@ -113,31 +130,17 @@ export function Composer({
           ))}
         </ul>
       )}
-      <div className="flex items-center justify-between gap-2 px-1.5 pb-1.5">
-        <div className="flex min-w-0 items-center gap-1">
-          <input
-            ref={fileInput}
-            type="file"
-            multiple
-            className="hidden"
-            onChange={(e) => {
-              setFiles([...files, ...Array.from(e.target.files ?? [])].slice(0, 10));
-              e.target.value = "";
-            }}
-          />
-          <button type="button" onClick={() => fileInput.current?.click()} className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text" aria-label="Joindre des fichiers" title="Joindre des fichiers">
-            <IconPaperclip width={18} height={18} />
-          </button>
-          <EmojiButton onPick={(e) => editor.current?.insertText(e)} />
-          <GifButton onPick={setGif} />
-          <FormatToggle on={format} onToggle={() => setFormat(!format)} />
-          {!parentId && <ImportantToggle on={important} onToggle={() => setImportant(!important)} />}
-          {error ? <span className="truncate text-xs text-red-700">{error}</span> : <span className="hidden truncate text-xs text-muted lg:inline">Entrée pour envoyer · Maj+Entrée pour aller à la ligne</span>}
-        </div>
-        <button type="button" onClick={send} disabled={!canSend} className="rounded p-1.5 text-navy hover:bg-navy-50 disabled:text-muted/50 disabled:hover:bg-transparent" aria-label="Envoyer" title="Envoyer">
-          {pending ? <span className="block h-[18px] w-[18px] animate-spin rounded-full border-2 border-navy border-t-transparent" /> : <IconSend width={18} height={18} />}
-        </button>
-      </div>
+      <input
+        ref={fileInput}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          setFiles([...files, ...Array.from(e.target.files ?? [])].slice(0, 10));
+          e.target.value = "";
+        }}
+      />
+      {error && <p className="px-3 pb-2 text-xs text-red-700">{error}</p>}
     </div>
   );
 }

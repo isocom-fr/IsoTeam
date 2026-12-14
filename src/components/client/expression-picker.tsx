@@ -45,7 +45,7 @@ function useOpenUp(open: boolean, ref: React.RefObject<HTMLElement | null>) {
 }
 
 const toolBtn = "rounded p-1.5 text-muted hover:bg-black/5 hover:text-text aria-expanded:bg-navy-50 aria-expanded:text-navy";
-const panelBase = "absolute left-0 z-40 w-[min(340px,calc(100vw-2rem))] overflow-hidden rounded-lg border border-line bg-white shadow-xl";
+const panelBase = "absolute right-0 z-40 w-[min(340px,calc(100vw-2rem))] overflow-hidden rounded-lg border border-line bg-white shadow-xl";
 const panel = (up: boolean) => `${panelBase} ${up ? "bottom-full mb-2" : "top-full mt-2"}`;
 
 export function EmojiButton({ onPick }: { onPick: (emoji: string) => void }) {

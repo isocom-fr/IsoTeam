@@ -128,7 +128,7 @@ export async function ConversationView({
                       </div>
                     ) : (
                       <>
-                        <ChatBubble id={m.id} conversationId={conv.id} source={mine ? editSource(m) : null} mine={mine} pinned={!!m.pinnedAt} saved={m.saved.length > 0} text={plainText(m.body)} author={m.author.name}
+                        <ChatBubble id={m.id} conversationId={conv.id} source={mine ? editSource(m) : null} mine={mine} pinned={!!m.pinnedAt} saved={m.saved.length > 0} text={plainText(m.body)} author={m.author.name} date={m.createdAt.toISOString()}
                           readBy={mine && conv.isGroup ? { names: seen.map((r) => r.name), total: readers.length } : undefined}
                           status={mine ? (
                             <span className="mb-0.5 shrink-0 text-muted" title={seen.length ? `Vu par ${seen.map((r) => r.name).join(", ")}` : "Envoyé"} aria-label={allSeen ? "Vu" : seen.length ? `Vu par ${seen.length}` : "Envoyé"}>
@@ -165,7 +165,7 @@ export async function ConversationView({
 
       <div className="shrink-0 border-t border-line bg-paper px-3 py-3 sm:px-6">
         <div className="mx-auto max-w-[920px]">
-          <ChatComposer conversationId={conv.id} mentions={mentions} placeholder="Tapez un message" />
+          <ChatComposer conversationId={conv.id} mentions={mentions} placeholder="Taper un message" />
         </div>
       </div>
       <MarkRead conversationId={conv.id} lastId={last?.id ?? null} />

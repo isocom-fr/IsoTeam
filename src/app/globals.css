@@ -85,7 +85,10 @@ body {
 .rich h3 { @apply font-display text-[15px] font-semibold; }
 .rich ul { @apply list-disc pl-5; }
 .rich ol { @apply list-decimal pl-5; }
-.rich blockquote { @apply border-l-[3px] border-line pl-3 text-text/80; }
+/* Citation façon Teams : petit cadre, auteur et date en tête. */
+.rich blockquote { @apply my-1 rounded-md border border-line border-l-[3px] border-l-muted/50 bg-black/[0.02] px-3 py-1.5 text-text/90; }
+.rich blockquote > p:first-child strong { @apply mr-2 font-normal text-muted; }
+.rich span[style*="background-color"] { color: #242424; }
 .rich code { @apply rounded bg-black/[0.06] px-1 py-px font-mono text-[12.5px]; }
 .rich pre { @apply overflow-x-auto rounded-md bg-black/[0.06] p-2 font-mono text-[12.5px]; }
 .rich pre code { @apply bg-transparent p-0; }

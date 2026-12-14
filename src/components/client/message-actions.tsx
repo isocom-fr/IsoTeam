@@ -53,9 +53,10 @@ export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; 
 /** « Répondre avec une citation » : la zone de saisie de la discussion écoute cet événement. */
 export const QUOTE_EVENT = "isoteams:quote";
 const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-function quoteMessage(author: string, text: string) {
+function quoteMessage(author: string, text: string, date?: string) {
+  const when = date ? new Date(date).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "";
   const body = text.trim().split(/\n+/).slice(0, 6).map((l) => `<p>${escapeHtml(l.slice(0, 300))}</p>`).join("");
-  window.dispatchEvent(new CustomEvent(QUOTE_EVENT, { detail: { html: `<blockquote><p><strong>${escapeHtml(author)}</strong></p>${body}</blockquote><p></p>` } }));
+  window.dispatchEvent(new CustomEvent(QUOTE_EVENT, { detail: { html: `<blockquote><p><strong>${escapeHtml(author)}</strong>${when ? `  ${when}` : ""}</p>${body}</blockquote><p></p>` } }));
 }
 
 /** Menu « Autres options » d'un message. */
@@ -341,6 +342,7 @@ export function ChatBubble({
   children,
   text = "",
   author = "",
+  date,
   status,
   readBy,
 }: {
@@ -353,6 +355,7 @@ export function ChatBubble({
   children: React.ReactNode;
   text?: string;
   author?: string;
+  date?: string;
   /** Pictogramme d'envoi / de lecture, affiché à droite de la bulle. */
   status?: React.ReactNode;
   /** Discussion de groupe : qui a lu ce message. */
@@ -390,7 +393,7 @@ export function ChatBubble({
             onEdit={() => setEditing(true)}
             align={mine ? "right" : "left"}
             items={[
-              { label: "Répondre avec une citation", icon: Quote, kbd: "Q", hidden: !text, onSelect: () => quoteMessage(mine ? "Vous" : author, text) },
+              { label: "Répondre avec une citation", icon: Quote, kbd: "Q", hidden: !text, onSelect: () => quoteMessage(author, text, date) },
               { label: "Transférer", icon: Forward, kbd: "F", onSelect: () => setForwarding(true) },
               { label: copied ? "Lien copié" : "Copier le lien", icon: Link2, onSelect: () => { void navigator.clipboard?.writeText(messageLink(id)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); } },
               { label: saved ? "Retirer des éléments enregistrés" : "Enregistrer ce message", icon: saved ? BookmarkMinus : Bookmark, kbd: "S", onSelect: () => run(() => toggleSaved("chat", id)) },
