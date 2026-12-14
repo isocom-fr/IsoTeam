@@ -135,8 +135,14 @@ export function notifyChannelMessage(messageId: string) {
 
     if (msg.parent) {
       const involved = new Set([msg.parent.authorId, ...msg.parent.replies.map((r) => r.authorId)]);
+      // Sourdine du canal ou « Ne plus suivre la conversation » : pas de notification de réponse (les mentions restent).
+      const [mutedChannel, mutedThread] = await Promise.all([
+        db.channelState.findMany({ where: { channelId: channel.id, muted: true }, select: { userId: true } }),
+        db.threadMute.findMany({ where: { messageId: msg.parent.id }, select: { userId: true } }),
+      ]);
+      const silent = new Set([...mutedChannel, ...mutedThread].map((r) => r.userId));
       for (const u of members) {
-        if (done.has(u.id) || !involved.has(u.id)) continue;
+        if (done.has(u.id) || !involved.has(u.id) || silent.has(u.id)) continue;
         const own = u.id === msg.parent.authorId;
         const content = {
           title: `Nouvelle réponse de ${author.name}`,
@@ -176,8 +182,8 @@ export function notifyChatMessage(conversationId: string, authorId: string, body
     );
     const out: Note[] = [];
     const policies = await getPolicies();
-    for (const { user: u } of conv.members) {
-      if (u.id === authorId || !u.active) continue;
+    for (const { user: u, mutedAt } of conv.members) {
+      if (u.id === authorId || !u.active || mutedAt) continue;
       const label = conv.isGroup ? (conv.title ?? "une conversation de groupe") : null;
       const content = {
         title: label ? `${author.name} a écrit dans ${label}` : `${author.name} vous a écrit`,
@@ -267,6 +273,8 @@ export function taskNotificationText(type: string, who: string, card: string, d:
       return { subject: `${who} a commenté « ${card} »`, title: `Nouveau commentaire de ${who}`, verb: `${who.split(" ")[0]} a commenté une carte` };
     case "addMember":
       return { subject: `${who} vous a affecté à « ${card} »`, title: `${who} vous a affecté à une carte`, verb: `${who.split(" ")[0]} vous a affecté à une carte` };
+    case "dueSoon":
+      return { subject: `Échéance proche : « ${card} »`, title: "Une carte arrive à échéance", verb: "Échéance proche" };
     case "moveCard":
       return { subject: `${who} a déplacé « ${card} » vers ${d.toList ?? "une autre liste"}`, title: `Carte déplacée vers ${d.toList ?? "une autre liste"}`, verb: `${who.split(" ")[0]} a déplacé une carte vers ${d.toList ?? "une autre liste"}` };
     default:

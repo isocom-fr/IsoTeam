@@ -16,6 +16,7 @@ import { calendarEnabled, gmailEnabled } from "@/lib/google-calendar";
 import { hasGmailScope } from "@/lib/gmail";
 import { connectGmail, disconnectGmail } from "@/lib/calendar-actions";
 import { ThemePicker } from "@/components/client/theme";
+import { MoreSettings } from "@/components/client/lotb";
 
 async function Account() {
   const user = await requireUser();
@@ -52,6 +53,10 @@ async function Account() {
       <section id="apparence" className="card scroll-mt-4 space-y-3 p-5">
         <h2 className="font-semibold">Apparence</h2>
         <ThemePicker initial={user.theme} />
+      </section>
+      <section id="preferences" className="card scroll-mt-4 space-y-3 p-5">
+        <h2 className="font-semibold">Son, résumé et prise en main</h2>
+        <MoreSettings weekly={user.weeklyDigest} mailOn={mailDriver() !== "off"} />
       </section>
       {gmailEnabled() && (
         <section id="mail" className="card scroll-mt-4 space-y-3 p-5">

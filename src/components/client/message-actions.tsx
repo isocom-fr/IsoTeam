@@ -14,13 +14,15 @@ import {
   undoDeleteMessage,
 } from "@/lib/actions";
 import { useRouter } from "next/navigation";
-import { Bookmark, BookmarkMinus, Eye, EyeOff, Forward, Quote, Languages, Link2, ListTodo, Mail, Pencil, Pin, PinOff, SmilePlus, Trash2, type LucideIcon } from "lucide-react";
+import { AlarmClock, Bell, BellOff, Bookmark, BookmarkMinus, Eye, EyeOff, Forward, Quote, Languages, Link2, ListTodo, Mail, Pencil, Pin, PinOff, SmilePlus, Trash2, type LucideIcon } from "lucide-react";
 import { markChannelMessageUnread } from "@/lib/forward-actions";
 import { QUICK_REACTIONS } from "@/lib/emoji";
 import { Emoji } from "@/components/emoji";
 import { EmojiPanel, pushRecentEmoji } from "@/components/client/emoji-panel";
 import { REACT_EVENT, type ReactEventDetail } from "@/components/client/reactions";
 import { ForwardDialog } from "@/components/client/forward-dialog";
+import { ReminderPicker } from "@/components/client/lotb";
+import { setThreadFollow } from "@/lib/lotb-actions";
 import { createTaskFromMessage } from "@/lib/task-card-actions";
 import dynamic from "next/dynamic";
 import { messageHtml, FormatToggle, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor-bits";
@@ -265,6 +267,8 @@ export function EditableMessage({
   canReact = false,
   text = "",
   mine = false,
+  followable = false,
+  following = true,
 }: {
   id: string;
   source: EditSource;
@@ -280,9 +284,12 @@ export function EditableMessage({
   canReact?: boolean;
   text?: string;
   mine?: boolean;
+  followable?: boolean;
+  following?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [forwarding, setForwarding] = useState(false);
+  const [reminding, setReminding] = useState(false);
   const [copied, setCopied] = useState(false);
   const [subj, setSubj] = useState(subject ?? "");
   const router = useRouter();
@@ -307,8 +314,10 @@ export function EditableMessage({
               { label: "Transférer", icon: Forward, kbd: "F", onSelect: () => setForwarding(true) },
               { label: copied ? "Lien copié" : "Copier le lien", icon: Link2, onSelect: () => { void navigator.clipboard?.writeText(messageLink(id)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); } },
               { label: saved ? "Retirer des éléments enregistrés" : "Enregistrer ce message", icon: saved ? BookmarkMinus : Bookmark, kbd: "S", onSelect: () => run(() => toggleSaved("message", id)) },
+              { label: "Rappelez-le moi", icon: AlarmClock, hidden: !canReact, onSelect: () => setReminding(true) },
               { label: "Supprimer", icon: Trash2, danger: true, kbd: "Suppr", hidden: !canDelete, onSelect: () => run(() => deleteMessage(id)) },
               { label: pinned ? "Désépingler" : "Épingler pour tout le monde", icon: pinned ? PinOff : Pin, kbd: "P", onSelect: () => run(() => pinMessage(id, !pinned)), hidden: !canPin },
+              { label: following ? "Ne plus suivre la conversation" : "Suivre la conversation", icon: following ? BellOff : Bell, hidden: !followable, onSelect: () => run(() => setThreadFollow(id, !following)) },
               { label: "Marquer comme non lu", icon: EyeOff, kbd: "U", sep: true, hidden: mine || !canReact, onSelect: () => run(() => markChannelMessageUnread(id)) },
               { label: "Partager par e-mail", icon: Mail, sep: mine || !canReact, onSelect: () => shareByMail([subject, text].filter(Boolean).join("\n\n"), id) },
               { label: "Traduire", icon: Languages, hidden: !text, onSelect: () => translate(text) },
@@ -320,6 +329,7 @@ export function EditableMessage({
       </div>
       {error && <p className="text-xs text-red-700">{error}</p>}
       {forwarding && <ForwardDialog source={{ kind: "message", id }} onClose={() => setForwarding(false)} />}
+      {reminding && <div className="relative"><ReminderPicker kind="message" id={id} onClose={() => setReminding(false)} /></div>}
       {editing && source ? (
         <EditBox id={id} source={source} mentions={mentions} onCancel={() => setEditing(false)} onSave={(html) => editMessage(id, html, isRoot ? subj : undefined)}>
           {isRoot && <input className="input font-semibold" value={subj} onChange={(e) => setSubj(e.target.value)} placeholder="Objet (facultatif)" aria-label="Objet" />}
@@ -364,6 +374,7 @@ export function ChatBubble({
   const [editing, setEditing] = useState(false);
   const [forwarding, setForwarding] = useState(false);
   const [readers, setReaders] = useState(false);
+  const [reminding, setReminding] = useState(false);
   const [copied, setCopied] = useState(false);
   const router = useRouter();
   const [, start] = useTransition();
@@ -397,6 +408,7 @@ export function ChatBubble({
               { label: "Transférer", icon: Forward, kbd: "F", onSelect: () => setForwarding(true) },
               { label: copied ? "Lien copié" : "Copier le lien", icon: Link2, onSelect: () => { void navigator.clipboard?.writeText(messageLink(id)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); } },
               { label: saved ? "Retirer des éléments enregistrés" : "Enregistrer ce message", icon: saved ? BookmarkMinus : Bookmark, kbd: "S", onSelect: () => run(() => toggleSaved("chat", id)) },
+              { label: "Rappelez-le moi", icon: AlarmClock, onSelect: () => setReminding(true) },
               { label: "Supprimer", icon: Trash2, danger: true, kbd: "Suppr", hidden: !mine, onSelect: () => run(() => deleteChatMessage(id)) },
               { label: pinned ? "Désépingler" : "Épingler pour tout le monde", icon: pinned ? PinOff : Pin, kbd: "P", onSelect: () => run(() => pinChatMessage(id, !pinned)) },
               { label: `Lu par ${n} membre${n > 1 ? "s" : ""} sur ${readBy?.total ?? 0}`, icon: Eye, hidden: !readBy, onSelect: () => setReaders(true) },
@@ -408,6 +420,7 @@ export function ChatBubble({
             ]}
           />
         </div>
+        {reminding && <ReminderPicker kind="chat" id={id} align={mine ? "right" : "left"} onClose={() => setReminding(false)} />}
         {readers && readBy && (
           <div ref={readersRef} className={`absolute top-full z-40 mt-1 w-60 rounded-lg border border-line bg-white p-3 text-sm shadow-xl ${mine ? "right-0" : "left-0"}`}>
             <p className="mb-1.5 font-semibold">Lu par {n} sur {readBy.total}</p>

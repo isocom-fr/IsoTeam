@@ -250,7 +250,7 @@ async function cardForEdit(cardId: string) {
 
 export async function updateCard(cardId: string, data: { name?: string; description?: string; dueDate?: string | null; dueCompleted?: boolean }) {
   const { card, user } = await cardForEdit(cardId);
-  const patch: { name?: string; description?: string | null; dueDate?: Date | null; dueCompleted?: boolean } = {};
+  const patch: { name?: string; description?: string | null; dueDate?: Date | null; dueCompleted?: boolean; dueRemindedAt?: Date | null } = {};
   if (data.name !== undefined) {
     const n = clean(data.name, 500);
     if (!n) throw new Error("Donnez un titre à la carte.");
@@ -268,6 +268,8 @@ export async function updateCard(cardId: string, data: { name?: string; descript
     }
   }
   if (data.dueCompleted !== undefined) patch.dueCompleted = Boolean(data.dueCompleted);
+  // Nouvelle échéance : le rappel repartira.
+  if (patch.dueDate !== undefined && patch.dueDate?.getTime() !== card.dueDate?.getTime()) patch.dueRemindedAt = null;
   await db.taskCard.update({ where: { id: card.id }, data: patch });
   if (patch.name && patch.name !== card.name) await recordAction(card.id, user.id, "rename", { from: card.name, to: patch.name });
   if (patch.dueDate !== undefined && patch.dueDate?.getTime() !== card.dueDate?.getTime())

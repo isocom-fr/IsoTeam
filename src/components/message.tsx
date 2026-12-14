@@ -4,6 +4,7 @@ import { DeletedNotice, EditableMessage } from "@/components/client/message-acti
 import { LocalTime } from "@/components/client/misc";
 import { Reactions, type ReactionSummary } from "@/components/client/reactions";
 import { editSource } from "@/lib/rich";
+import { ProfileCardTrigger } from "@/components/client/presence";
 
 export type MessageData = {
   id: string;
@@ -22,6 +23,8 @@ export type MessageData = {
   files: { id: string; name: string; mimeType: string; size: number }[];
   reactions: { emoji: string; userId: string; user: { name: string } }[];
   saved: { id: string }[];
+  /** « Ne plus suivre la conversation » (publication racine, pour la personne qui regarde) */
+  threadMutes?: { userId: string }[];
 };
 
 /** Prisma include commun pour afficher un message (avec « enregistré » pour la personne qui regarde). */
@@ -31,6 +34,7 @@ export function messageInclude(viewerId: string) {
     files: true,
     reactions: { include: { user: { select: { name: true } } }, orderBy: { createdAt: "asc" as const } },
     saved: { where: { userId: viewerId }, select: { id: true } },
+    threadMutes: { where: { userId: viewerId }, select: { userId: true } },
   };
 }
 
@@ -76,7 +80,7 @@ export function MessageItem({
   const src = m.authorId === viewerId ? editSource(m) : null;
   return (
     <div id={`msg-${m.id}`} className={`group/msg relative flex scroll-mt-24 gap-3 ${root ? "px-4 pb-3 pt-4 sm:px-5" : "px-4 py-2.5 sm:px-5"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
-      <Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={root ? 32 : 28} />
+      <Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={root ? 32 : 28} card />
       <EditableMessage
         id={m.id}
         source={src}
@@ -90,9 +94,11 @@ export function MessageItem({
         canReact={isMember}
         text={m.body}
         mine={m.authorId === viewerId}
+        followable={root && isMember}
+        following={!m.threadMutes?.length}
         meta={
           <p className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
-            <span className="font-semibold">{m.author.name}</span>
+            {m.author.id ? <ProfileCardTrigger id={m.author.id} inline>{m.author.name}</ProfileCardTrigger> : <span className="font-semibold">{m.author.name}</span>}
             <span className="text-xs text-muted"><LocalTime iso={m.createdAt.toISOString()} /></span>
             {m.editedAt && <span className="text-xs text-muted">Modifié</span>}
             {m.pinnedAt && <span className="text-xs text-muted" title="Épinglé en haut du canal">📌 Épinglé</span>}

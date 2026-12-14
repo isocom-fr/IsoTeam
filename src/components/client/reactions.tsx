@@ -29,9 +29,15 @@ export function Reactions({
   const [, start] = useTransition();
   const [optimistic, apply] = useOptimistic(reactions, (state: ReactionSummary[], emoji: string) => {
     const found = state.find((r) => r.emoji === emoji);
-    if (!found) return [...state, { emoji, count: 1, mine: true, names: ["Vous"] }];
-    const count = found.mine ? found.count - 1 : found.count + 1;
-    return state.map((r) => (r.emoji === emoji ? { ...r, count, mine: !r.mine } : r)).filter((r) => r.count > 0);
+    if (found?.mine)
+      return state.map((r) => (r.emoji === emoji ? { ...r, count: r.count - 1, mine: false, names: r.names.filter((n) => n !== "Vous") } : r)).filter((r) => r.count > 0);
+    // Une seule réaction par personne : l'ancienne est retirée.
+    const without = state
+      .map((r) => (r.mine ? { ...r, count: r.count - 1, mine: false, names: r.names.filter((n) => n !== "Vous") } : r))
+      .filter((r) => r.count > 0);
+    return found
+      ? without.map((r) => (r.emoji === emoji ? { ...r, count: r.count + 1, mine: true, names: [...r.names, "Vous"] } : r))
+      : [...without, { emoji, count: 1, mine: true, names: ["Vous"] }];
   });
 
   function toggle(emoji: string) {

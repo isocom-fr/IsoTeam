@@ -1,0 +1,296 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { PRESENCES, type PresenceKey } from "@/lib/presence";
+import { initials } from "@/lib/utils";
+import { sendQuickMessage } from "@/lib/actions";
+import { Briefcase, ChevronRight, Mail, MessageCircle, SendHorizontal } from "lucide-react";
+
+/* ---------- Présence : une seule requête groupée pour tous les avatars de la page, relue chaque minute ---------- */
+
+const values = new Map<string, PresenceKey>();
+const listeners = new Map<string, Set<() => void>>();
+let pending = new Set<string>();
+let timer: ReturnType<typeof setTimeout> | null = null;
+let poll: ReturnType<typeof setInterval> | null = null;
+
+async function load(ids: string[]) {
+  for (let i = 0; i < ids.length; i += 200) {
+    try {
+      const r = await fetch(`/api/presence?ids=${ids.slice(i, i + 200).join(",")}`, { cache: "no-store" });
+      if (!r.ok) continue;
+      const data = (await r.json()) as Record<string, PresenceKey>;
+      for (const [id, p] of Object.entries(data)) {
+        if (values.get(id) === p) continue;
+        values.set(id, p);
+        listeners.get(id)?.forEach((fn) => fn());
+      }
+    } catch {
+      /* hors ligne : on garde les dernières valeurs */
+    }
+  }
+}
+
+function request(id: string) {
+  pending.add(id);
+  timer ??= setTimeout(() => {
+    const ids = [...pending];
+    pending = new Set();
+    timer = null;
+    void load(ids);
+  }, 40);
+  poll ??= setInterval(() => {
+    if (document.visibilityState === "visible" && listeners.size) void load([...listeners.keys()]);
+  }, 60_000);
+}
+
+function subscribe(id: string, fn: () => void) {
+  const set = listeners.get(id) ?? new Set();
+  set.add(fn);
+  listeners.set(id, set);
+  if (!values.has(id)) request(id);
+  return () => {
+    set.delete(fn);
+    if (set.size === 0) listeners.delete(id);
+  };
+}
+
+/** Rafraîchit tout de suite (après un changement de sa propre présence). */
+export function refreshPresence(id?: string) {
+  if (id) values.delete(id);
+  void load(id ? [id] : [...listeners.keys()]);
+}
+
+export function usePresence(id: string) {
+  return useSyncExternalStore(
+    (fn) => subscribe(id, fn),
+    () => values.get(id) ?? null,
+    () => null,
+  );
+}
+
+/** Pastille de présence, comme dans Teams (vert, rouge, jaune, gris). */
+export function PresenceIcon({ presence, size = 12, ring = true }: { presence: PresenceKey; size?: number; ring?: boolean }) {
+  const c = PRESENCES[presence].color;
+  const s = size;
+  return (
+    <svg width={s} height={s} viewBox="0 0 16 16" aria-hidden className={ring ? "rounded-full bg-white ring-2 ring-white" : ""}>
+      {presence === "offline" ? (
+        <>
+          <circle cx="8" cy="8" r="6.5" fill="none" stroke={c} strokeWidth="2" />
+          <path d="m5.5 5.5 5 5m0-5-5 5" stroke={c} strokeWidth="1.6" strokeLinecap="round" />
+        </>
+      ) : (
+        <>
+          <circle cx="8" cy="8" r="7.5" fill={c} />
+          {presence === "available" && <path d="m4.8 8.2 2.2 2.2 4.2-4.6" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />}
+          {presence === "dnd" && <path d="M4.5 8h7" stroke="#fff" strokeWidth="2" strokeLinecap="round" />}
+          {(presence === "away" || presence === "brb") && <path d="M8 4.5V8l2.3 1.6" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />}
+        </>
+      )}
+    </svg>
+  );
+}
+
+/** Pastille posée en bas à droite d'un avatar. */
+export function PresenceDot({ id, size }: { id: string; size: number }) {
+  const p = usePresence(id);
+  if (!p) return null;
+  const s = Math.max(10, Math.round(size * 0.34));
+  return (
+    <span className="pointer-events-none absolute -bottom-px -right-px leading-none" title={PRESENCES[p].label}>
+      <PresenceIcon presence={p} size={s} />
+    </span>
+  );
+}
+
+/* ---------- Carte de profil au survol (nom ou avatar), comme dans Teams ---------- */
+
+type Person = { id: string; name: string; title: string | null; email: string; color: string; presence: PresenceKey; status: string | null; location: string | null; lastSeen: string | null; me: boolean };
+
+const people = new Map<string, Person>();
+
+function ago(iso: string | null) {
+  if (!iso) return null;
+  const min = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
+  if (min < 60) return `Il y a ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `Il y a ${h} h`;
+  const d = Math.round(h / 24);
+  return `Il y a ${d} jour${d > 1 ? "s" : ""}`;
+}
+
+function QuickMessage({ person }: { person: Person }) {
+  const [text, setText] = useState("");
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [convId, setConvId] = useState<string | null>(null);
+  const send = async () => {
+    if (!text.trim() || state === "sending") return;
+    setState("sending");
+    try {
+      const r = await sendQuickMessage(person.id, text);
+      if (r && "error" in r && r.error) throw new Error(r.error);
+      setConvId(r?.conversationId ?? null);
+      setText("");
+      setState("sent");
+    } catch {
+      setState("error");
+    }
+  };
+  if (state === "sent")
+    return (
+      <p className="text-xs text-navy">
+        Message envoyé. {convId && <Link href={`/conversations/${convId}`} className="underline">Ouvrir la conversation</Link>}
+      </p>
+    );
+  return (
+    <div>
+      <div className="flex items-center gap-2">
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void send(); } }}
+          placeholder="Envoyer un message rapide"
+          aria-label={`Message rapide à ${person.name}`}
+          maxLength={4000}
+          className="h-9 min-w-0 flex-1 rounded-md bg-paper px-3 text-sm outline-none focus:ring-1 focus:ring-navy"
+        />
+        <button type="button" onClick={() => void send()} disabled={!text.trim() || state === "sending"} className="rounded p-1.5 text-muted hover:text-navy disabled:opacity-50" aria-label="Envoyer">
+          <SendHorizontal size={18} strokeWidth={1.75} aria-hidden />
+        </button>
+      </div>
+      {state === "error" && <p className="mt-1 text-xs text-red-700">Envoi impossible.</p>}
+    </div>
+  );
+}
+
+function Card({ p }: { p: Person }) {
+  const status = p.presence === "available" ? "Disponible" : p.presence === "offline" || p.presence === "away" ? (ago(p.lastSeen) ? `Dernière connexion ${ago(p.lastSeen)!.toLowerCase()}` : PRESENCES[p.presence].label) : PRESENCES[p.presence].label;
+  const iconBtn = "inline-flex h-9 w-9 items-center justify-center rounded-md text-text/80 hover:bg-paper hover:text-navy";
+  return (
+    <>
+      <div className="px-5 pb-3 pt-5">
+        <div className="flex items-center gap-4">
+          <span className="relative inline-flex shrink-0">
+            <span className="relative inline-flex h-[72px] w-[72px] items-center justify-center overflow-hidden rounded-full text-2xl font-semibold text-white" style={{ background: p.color }}>
+              {initials(p.name)}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/api/photo/u/${p.id}`} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            </span>
+            <span className="absolute -bottom-0.5 -right-0.5"><PresenceIcon presence={p.presence} size={22} /></span>
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-[15px] font-semibold">{p.name}</p>
+            {p.title && <p className="truncate text-xs text-muted">{p.title}</p>}
+          </div>
+        </div>
+        <div className="mt-3 flex gap-1">
+          {!p.me && (
+            <Link href={`/conversations/new?avec=${p.id}`} className={iconBtn} aria-label="Conversation" title="Conversation">
+              <MessageCircle size={18} strokeWidth={1.75} aria-hidden />
+            </Link>
+          )}
+          <a href={`mailto:${p.email}`} className={iconBtn} aria-label="Envoyer un e-mail" title="Envoyer un e-mail">
+            <Mail size={18} strokeWidth={1.75} aria-hidden />
+          </a>
+        </div>
+      </div>
+      <div className="space-y-3 border-t border-line px-5 py-4">
+        {!p.me && <QuickMessage person={p} />}
+        <div className="flex items-center gap-2 rounded-md border border-line px-3 py-2.5 text-[13px] font-semibold">
+          <PresenceIcon presence={p.presence} size={16} ring={false} />
+          <span className="min-w-0 truncate">{status}</span>
+        </div>
+        {(p.status || p.location) && <p className="text-xs text-text/80">{[p.location, p.status ? `« ${p.status} »` : null].filter(Boolean).join(" · ")}</p>}
+      </div>
+      <div className="space-y-3 border-t border-line px-5 py-4 text-[13px]">
+        <p className="flex items-center gap-1 font-semibold">Profil <ChevronRight size={14} aria-hidden /></p>
+        <a href={`mailto:${p.email}`} className="flex items-center gap-3 text-navy hover:underline">
+          <Mail size={18} strokeWidth={1.5} className="shrink-0 text-text/70" aria-hidden />
+          <span className="truncate">{p.email}</span>
+        </a>
+        {p.title && (
+          <p className="flex items-center gap-3">
+            <Briefcase size={18} strokeWidth={1.5} className="shrink-0 text-text/70" aria-hidden />
+            <span className="truncate">{p.title}</span>
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
+/**
+ * Carte de profil au survol (ou au clic) d'un avatar ou d'un nom, comme dans Teams.
+ * `inline` : le déclencheur est un nom dans une ligne de texte.
+ */
+export function ProfileCardTrigger({ id, children, inline = false }: { id: string; children: React.ReactNode; inline?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [person, setPerson] = useState<Person | null>(people.get(id) ?? null);
+  const [error, setError] = useState(false);
+  const [up, setUp] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clear = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  useEffect(() => () => clear(), []);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  const show = () => {
+    clear();
+    if (open) return;
+    const r = ref.current?.getBoundingClientRect();
+    setUp(!!r && window.innerHeight - r.bottom < 440 && r.top > 440);
+    setOpen(true);
+    setError(false);
+    fetch(`/api/people/${id}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+      .then((p: Person) => {
+        people.set(id, p);
+        setPerson(p);
+      })
+      .catch(() => setError(true));
+  };
+  const hoverIn = () => {
+    clear();
+    if (!open) timer.current = setTimeout(show, 400);
+  };
+  const hoverOut = () => {
+    clear();
+    // Le champ « message rapide » en cours de saisie garde la carte ouverte.
+    timer.current = setTimeout(() => {
+      if (!ref.current?.contains(document.activeElement) || document.activeElement?.tagName !== "INPUT") setOpen(false);
+    }, 300);
+  };
+  const p = person?.id === id ? person : null;
+  return (
+    <span ref={ref} className={`relative ${inline ? "inline" : "inline-flex shrink-0"}`} onMouseEnter={hoverIn} onMouseLeave={hoverOut}>
+      <button
+        type="button"
+        onClick={() => (open ? setOpen(false) : show())}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        className={inline ? "font-semibold hover:text-navy hover:underline" : "inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-navy"}
+        aria-label={inline ? undefined : "Voir la carte de profil"}
+      >
+        {children}
+      </button>
+      {open && (
+        <div role="dialog" aria-label="Carte de profil" className={`absolute left-0 z-50 w-[340px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-line bg-white text-left text-sm font-normal text-text shadow-2xl ${up ? "bottom-full mb-1" : "top-full mt-1"}`}>
+          {error && <p className="p-5 text-muted">Profil indisponible.</p>}
+          {!error && !p && <p className="p-5 text-muted">Chargement…</p>}
+          {p && <Card p={p} />}
+        </div>
+      )}
+    </span>
+  );
+}

@@ -63,6 +63,13 @@ model User {
   workLocationDay     String?
   /// Apparence : "light", "dark" ou null = automatique (suit l'appareil)
   theme               String?
+  /// Présence choisie : "busy", "dnd", "brb", "away", "offline" ; null = automatique (Disponible, Absent, Hors ligne selon l'activité)
+  presence            String?
+  /// Prise en main affichée (null = à montrer à la prochaine connexion)
+  onboardedAt         DateTime?
+  /// Résumé hebdomadaire par e-mail le lundi matin, et date du dernier envoi
+  weeklyDigest        Boolean                @default(true)
+  weeklyDigestAt      DateTime?
   /// « Tout marquer comme lu » dans Activité : tout ce qui est antérieur est lu
   activityReadAt      DateTime               @default(now())
   createdAt           DateTime               @default(now())
@@ -75,6 +82,8 @@ model User {
   chatMessages        ChatMessage[]
   chatReactions       ChatReaction[]
   saved               SavedItem[]
+  reminders           Reminder[]
+  threadMutes         ThreadMute[]
   mentionGroups       MentionGroupMember[]
   googleToken         GoogleToken?
   channelFollows      ChannelFollow[]
@@ -169,6 +178,8 @@ model Message {
   files       File[]
   reactions   Reaction[]
   saved       SavedItem[]
+  reminders   Reminder[]
+  threadMutes ThreadMute[]
 
   @@index([channelId, createdAt])
   @@index([parentId])
@@ -228,6 +239,10 @@ model ConversationMember {
   /// Dernier message réellement vu (confirmations de lecture) : ne recule jamais, même après « marquer comme non lu »
   seenAt         DateTime     @default(now())
   markedUnread   Boolean      @default(false)
+  /// Sourdine : plus de notification système ni d'e-mail pour cette conversation
+  mutedAt        DateTime?
+  /// En train d'écrire (mis à jour pendant la frappe)
+  typingAt       DateTime?
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -252,6 +267,7 @@ model ChatMessage {
   author         User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
   reactions      ChatReaction[]
   saved          SavedItem[]
+  reminders      Reminder[]
 
   @@index([conversationId, createdAt])
 }
@@ -395,6 +411,8 @@ model ChannelState {
   channelId  String
   favoriteAt DateTime?
   hidden     Boolean   @default(false)
+  /// Sourdine : plus de notification pour les publications et réponses (les mentions restent)
+  muted      Boolean   @default(false)
   lastReadAt DateTime?
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   channel    Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
@@ -497,6 +515,8 @@ model TaskCard {
   position           Float
   dueDate            DateTime?
   dueCompleted       Boolean                @default(false)
+  /// Rappel d'échéance envoyé (remis à zéro quand l'échéance change)
+  dueRemindedAt      DateTime?
   creatorId          String?
   createdAt          DateTime               @default(now())
   updatedAt          DateTime               @updatedAt
@@ -731,4 +751,33 @@ model ImportMap {
   createdAt DateTime @default(now())
 
   @@id([source, sourceId])
+}
+
+/// « Rappelez-le moi » : rappel personnel sur un message de canal ou de conversation.
+model Reminder {
+  id            String       @id @default(cuid())
+  userId        String
+  messageId     String?
+  chatMessageId String?
+  remindAt      DateTime
+  sentAt        DateTime?
+  createdAt     DateTime     @default(now())
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message       Message?     @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  chatMessage   ChatMessage? @relation(fields: [chatMessageId], references: [id], onDelete: Cascade)
+
+  @@index([sentAt, remindAt])
+  @@index([userId, sentAt])
+}
+
+/// « Ne plus suivre la conversation » : plus de notification de réponse pour ce fil (publication racine).
+model ThreadMute {
+  userId    String
+  messageId String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@id([userId, messageId])
+  @@index([messageId])
 }

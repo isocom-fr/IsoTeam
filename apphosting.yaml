@@ -58,8 +58,10 @@ env:
   #   value: "IsoTeams <notifications@iso-com.fr>"
   # - variable: APP_URL
   #   value: https://URL-APP-HOSTING
-  # - variable: CRON_SECRET
-  #   secret: isoteams-cron-secret
+  # Réveil programmé (Cloud Scheduler appelle POST /api/cron/tick chaque minute avec ce secret).
+  # Le secret doit exister et être lisible par le compte App Hosting, sinon le build échoue.
+  - variable: CRON_SECRET
+    secret: isoteams-cron-secret
   # GIF dans les messages (KLIPY). Le secret isoteams-klipy-key doit exister et être lisible par
   # firebase-app-hosting-compute@isoteams-c267c.iam.gserviceaccount.com, sinon le build échoue.
   - variable: KLIPY_API_KEY

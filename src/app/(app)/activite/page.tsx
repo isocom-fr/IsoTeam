@@ -98,17 +98,17 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
               <li key={i.key} data-unread={!i.read || undefined} className="group/item relative">
                 <Link
                   href={href(filtre, i.threadId, i.messageId)}
-                  className={`mb-1 flex gap-3 rounded-md border px-3 py-2.5 pr-8 transition ${active ? "border-navy bg-white shadow-sm" : "border-transparent hover:bg-white"}`}
+                  className={`mb-1 flex gap-3 rounded-md px-3 py-2.5 pr-8 transition ${active ? "bg-white" : "hover:bg-white"}`}
                 >
                   <span className="relative shrink-0">
                     <Avatar id={i.who.id} name={i.who.name} color={i.who.avatarColor} size={36} />
                     <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[10px] shadow">
-                      {i.kind === "reaction" ? i.emoji : i.kind === "mention" ? <span className="font-bold text-coral-700">@</span> : i.kind === "publication" ? <span className="text-navy">≡</span> : i.kind === "commentaire" ? <span className="text-navy">💬</span> : i.kind === "affectation" ? <span className="text-navy">+</span> : i.kind === "deplacement" ? <span className="text-navy">→</span> : <span className="text-navy">↩</span>}
+                      {i.kind === "reaction" ? i.emoji : i.kind === "mention" ? <span className="text-coral-700">@</span> : i.kind === "publication" ? <span className="text-navy">≡</span> : i.kind === "commentaire" ? <span className="text-navy">💬</span> : i.kind === "affectation" ? <span className="text-navy">+</span> : i.kind === "deplacement" ? <span className="text-navy">→</span> : i.kind === "echeance" ? <span className="text-navy">⏰</span> : i.kind === "rappel" ? <span className="text-navy">🔔</span> : <span className="text-navy">↩</span>}
                     </span>
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
-                      <span className={`truncate text-[13px] ${i.read ? "font-normal" : "font-bold"}`}>
+                      <span className="truncate text-[13px] font-normal">
                         {!i.read && <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-coral align-middle" aria-label="Non lu" />}
                         {verb(i)}
                       </span>

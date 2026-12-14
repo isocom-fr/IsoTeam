@@ -9,6 +9,9 @@ import { PinnedBar } from "@/components/pinned-bar";
 import { editSource } from "@/lib/rich";
 import { plainText } from "@/lib/emojis";
 import { currentStatus } from "@/lib/status";
+import { effectivePresence, PRESENCES, typingNames } from "@/lib/presence";
+import { MuteToggle } from "@/components/client/lotb";
+import { ProfileCardTrigger } from "@/components/client/presence";
 import { IconBack } from "@/components/icons";
 import { ConvAvatar } from "@/components/conv-avatar";
 import { ChatComposer, MarkRead, ParticipantsMenu } from "@/components/client/chat";
@@ -54,10 +57,13 @@ export async function ConversationView({
   messages.reverse();
   const others = otherMembers(conv, user.id);
   const title = conversationTitle(conv, user.id);
-  const otherStatus = !conv.isGroup && others[0] ? currentStatus(conv.members.find((m) => m.userId === others[0].id)!.user) : null;
+  const otherUser = !conv.isGroup && others[0] ? conv.members.find((m) => m.userId === others[0].id)!.user : null;
+  const otherStatus = otherUser ? currentStatus(otherUser) : null;
   const subtitle = conv.isGroup
     ? `${conv.members.length} participants`
-    : [otherStatus?.locationLabel, otherStatus?.message ? `« ${otherStatus.message} »` : null, others[0]?.title].filter(Boolean).join(" · ");
+    : [otherUser && otherUser.id !== user.id ? PRESENCES[effectivePresence(otherUser)].label : null, otherStatus?.locationLabel, otherStatus?.message ? `« ${otherStatus.message} »` : null, others[0]?.title].filter(Boolean).join(" · ");
+  const me = conv.members.find((m) => m.userId === user.id);
+  const typing = typingNames(conv.members, user.id);
   // Confirmations de lecture : qui a vu jusqu'où (seenAt ne recule jamais, même après « marquer comme non lu »).
   const readers = conv.members.filter((m) => m.userId !== user.id).map((m) => ({ name: m.user.name, seenAt: m.seenAt }));
   const seenBy = (at: Date) => readers.filter((r) => r.seenAt >= at);
@@ -73,7 +79,7 @@ export async function ConversationView({
     <div data-conv-detail className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-white px-3 sm:px-5">
         <Link href={backHref} className="rounded p-1 text-muted hover:bg-black/5 md:hidden" aria-label={backLabel}><IconBack width={20} height={20} /></Link>
-        <ConvAvatar isGroup={conv.isGroup} others={others} size={32} />
+        <ConvAvatar isGroup={conv.isGroup} others={others} size={32} card />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-[15px] font-semibold">{title}</h2>
           {subtitle && <p className="truncate text-xs text-muted">{subtitle}</p>}
@@ -83,6 +89,7 @@ export async function ConversationView({
             Ouvrir dans Messages
           </Link>
         )}
+        <MuteToggle kind="conversation" id={conv.id} muted={!!me?.mutedAt} />
         <ParticipantsMenu conversationId={conv.id} isGroup={conv.isGroup} title={conv.title} members={members} people={users.filter((u) => u.id !== user.id).map(toPerson)} />
       </div>
 
@@ -114,11 +121,11 @@ export async function ConversationView({
                   </div>
                 )}
                 <div className={`flex gap-2 ${mine ? "justify-end" : ""}`}>
-                  {!mine && <div className="w-8 shrink-0">{!grouped && <Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={32} />}</div>}
+                  {!mine && <div className="w-8 shrink-0">{!grouped && <Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={32} card />}</div>}
                   <div className={`flex min-w-0 max-w-[85%] flex-col sm:max-w-[75%] ${mine ? "items-end" : "items-start"}`}>
                     {!grouped && (
                       <p className="mb-0.5 px-1 text-xs text-muted">
-                        {!mine && <span className="mr-2 font-semibold text-text">{m.author.name}</span>}
+                        {!mine && <span className="mr-2 text-text"><ProfileCardTrigger id={m.author.id} inline>{m.author.name}</ProfileCardTrigger></span>}
                         <LocalTime iso={m.createdAt.toISOString()} />
                       </p>
                     )}
@@ -163,8 +170,11 @@ export async function ConversationView({
         </div>
       </div>
 
-      <div className="shrink-0 border-t border-line bg-paper px-3 py-3 sm:px-6">
+      <div className="shrink-0 border-t border-line bg-paper px-3 pb-3 pt-1 sm:px-6">
         <div className="mx-auto max-w-[920px]">
+          <p className="h-5 px-1 text-xs italic text-muted" aria-live="polite">
+            {typing.length > 0 && `${typing.join(", ")} ${typing.length > 1 ? "sont" : "est"} en train d’écrire…`}
+          </p>
           <ChatComposer conversationId={conv.id} mentions={mentions} placeholder="Taper un message" />
         </div>
       </div>

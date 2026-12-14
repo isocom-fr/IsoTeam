@@ -389,7 +389,12 @@ export async function toggleReaction(messageId: string, emoji: string) {
   const key = { messageId_userId_emoji: { messageId, userId: user.id, emoji } };
   const existing = await db.reaction.findUnique({ where: key });
   if (existing) await db.reaction.delete({ where: { id: existing.id } });
-  else await db.reaction.create({ data: { messageId, userId: user.id, emoji } });
+  else
+    // Une seule réaction par personne et par message, comme dans Teams : la nouvelle remplace l'ancienne.
+    await db.$transaction([
+      db.reaction.deleteMany({ where: { messageId, userId: user.id } }),
+      db.reaction.create({ data: { messageId, userId: user.id, emoji } }),
+    ]);
   refreshAll();
 }
 
@@ -462,6 +467,24 @@ export async function startConversation(_: FormState, formData: FormData): Promi
   redirect(`/conversations/${conversationId}`);
 }
 
+/** « Envoyer un message rapide » depuis la carte de profil : conversation à deux (créée au besoin). */
+export async function sendQuickMessage(toUserId: string, text: string): Promise<FormState & { conversationId?: string }> {
+  const user = await requireUser();
+  const body = text.trim().slice(0, 4000);
+  if (!body) return { error: "Écrivez d’abord un message." };
+  const to = await db.user.findFirst({ where: { id: toUserId, active: true }, select: { id: true } });
+  if (!to) return { error: "Cette personne n’est plus disponible." };
+  const key = directKey(user.id, to.id);
+  const conv = await db.conversation.upsert({
+    where: { directKey: key },
+    update: {},
+    create: { directKey: key, members: { create: to.id === user.id ? [{ userId: user.id }] : [{ userId: user.id }, { userId: to.id }] } },
+  });
+  const esc = body.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const res = await sendChatMessage(conv.id, `<p>${esc}</p>`);
+  return { ...res, conversationId: conv.id };
+}
+
 export async function sendChatMessage(conversationId: string, html: string, important = false): Promise<FormState> {
   const user = await requireUser();
   await requireConversationMember(conversationId, user.id);
@@ -472,7 +495,7 @@ export async function sendChatMessage(conversationId: string, html: string, impo
   await db.$transaction([
     db.chatMessage.create({ data: { conversationId, authorId: user.id, ...content, important: !!important, createdAt: now } }),
     db.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: now } }),
-    db.conversationMember.update({ where: { conversationId_userId: { conversationId, userId: user.id } }, data: { lastReadAt: now, seenAt: now, markedUnread: false } }),
+    db.conversationMember.update({ where: { conversationId_userId: { conversationId, userId: user.id } }, data: { lastReadAt: now, seenAt: now, markedUnread: false, typingAt: null } }),
   ]);
   notifyChatMessage(conversationId, user.id, content.body, !!important);
   refreshAll();
@@ -530,7 +553,12 @@ export async function toggleChatReaction(messageId: string, emoji: string) {
   const key = { messageId_userId_emoji: { messageId, userId: user.id, emoji } };
   const existing = await db.chatReaction.findUnique({ where: key });
   if (existing) await db.chatReaction.delete({ where: { id: existing.id } });
-  else await db.chatReaction.create({ data: { messageId, userId: user.id, emoji } });
+  else
+    // Une seule réaction par personne et par message, comme dans Teams : la nouvelle remplace l'ancienne.
+    await db.$transaction([
+      db.chatReaction.deleteMany({ where: { messageId, userId: user.id } }),
+      db.chatReaction.create({ data: { messageId, userId: user.id, emoji } }),
+    ]);
   refreshAll();
 }
 
