@@ -20,7 +20,7 @@ export default function SignupPage() {
       <p className="mb-6 mt-1 text-sm text-muted">Ensuite, créez une équipe ou rejoignez celle de votre pôle.</p>
       <ActionForm action={signup} className="space-y-4">
         <div>
-          <label className="label" htmlFor="name">Nom complet</label>
+          <label className="label" htmlFor="name">Prénom</label>
           <input className="input" id="name" name="name" autoComplete="name" required />
         </div>
         <div>

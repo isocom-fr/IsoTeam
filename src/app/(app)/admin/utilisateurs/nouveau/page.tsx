@@ -19,7 +19,7 @@ async function NewUser() {
       <ActionForm action={adminCreateUser} className="space-y-5">
         <section className="card space-y-4 p-5">
           <div className="grid gap-4 sm:grid-cols-2">
-            <div><label className="label" htmlFor="name">Nom complet</label><input className="input" id="name" name="name" required /></div>
+            <div><label className="label" htmlFor="name">Prénom</label><input className="input" id="name" name="name" placeholder="ex. Alexandre" autoComplete="given-name" required /></div>
             <div><label className="label" htmlFor="email">Adresse e-mail</label><input className="input" id="email" name="email" type="email" required /></div>
             <div><label className="label" htmlFor="title">Fonction</label><input className="input" id="title" name="title" placeholder="ex. Opérateur PAO" /></div>
             <div>
