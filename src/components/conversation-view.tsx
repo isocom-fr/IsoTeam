@@ -115,7 +115,7 @@ export async function ConversationView({
                   </div>
                 )}
                 <div className={`flex gap-2 ${mine ? "justify-end" : ""}`}>
-                  {!mine && <div className="w-8 shrink-0">{!grouped && <Avatar name={m.author.name} color={m.author.avatarColor} size={32} />}</div>}
+                  {!mine && <div className="w-8 shrink-0">{!grouped && <Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={32} />}</div>}
                   <div className={`flex min-w-0 max-w-[85%] flex-col sm:max-w-[75%] ${mine ? "items-end" : "items-start"}`}>
                     {!grouped && (
                       <p className="mb-0.5 px-1 text-xs text-muted">

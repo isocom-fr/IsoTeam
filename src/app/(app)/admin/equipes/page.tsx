@@ -21,7 +21,7 @@ async function Teams() {
         {teams.map((t) => (
           <li key={t.id}>
             <Link href={`/admin/equipes/${t.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-paper">
-              <TeamBadge name={t.name} color={t.color} size={36} />
+              <TeamBadge id={t.id} name={t.name} color={t.color} size={36} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 font-semibold text-navy">
                   <span className="truncate">{t.name}</span>

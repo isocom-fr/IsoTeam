@@ -98,7 +98,7 @@ export function CardTile({ card, href }: { card: CardData; href: string }) {
           {card.comments > 0 && <span className="text-xs text-muted" aria-label={`${card.comments} commentaires`} title="Commentaires">💬 {card.comments}</span>}
           {card.attachments > 0 && <span className="text-xs text-muted" aria-label={`${card.attachments} pièces jointes`} title="Pièces jointes">📎 {card.attachments}</span>}
           <span className="ml-auto flex -space-x-1.5">
-            {card.members.slice(0, 4).map((m) => <Avatar key={m.id} name={m.name} color={m.color} size={24} />)}
+            {card.members.slice(0, 4).map((m) => <Avatar key={m.id} id={m.id} name={m.name} color={m.color} size={24} />)}
           </span>
         </span>
       )}

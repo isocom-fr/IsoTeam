@@ -89,7 +89,7 @@ export function BoardToolbar({ people, labels, meId, archived, trashed }: { peop
                 const on = membres.split(",").includes(p.id);
                 return (
                   <Link key={p.id} href={href({ membres: toggleIn(membres, p.id) })} className={chip(on)} aria-pressed={on}>
-                    <Avatar name={p.name} color={p.color} size={20} /> {p.name}
+                    <Avatar id={p.id} name={p.name} color={p.color} size={20} /> {p.name}
                   </Link>
                 );
               })}

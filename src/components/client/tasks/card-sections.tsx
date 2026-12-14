@@ -131,7 +131,7 @@ function ChecklistItemRow({
           {item.name}
         </span>
       )}
-      {item.assignee && <Avatar name={item.assignee.name} color={item.assignee.color} size={22} />}
+      {item.assignee && <Avatar id={item.assignee.id} name={item.assignee.name} color={item.assignee.color} size={22} />}
       {canEdit && !editing && (
         <div className="opacity-100 sm:opacity-0 sm:group-hover/item:opacity-100 sm:focus-within:opacity-100 [&:has([aria-expanded=true])]:opacity-100">
           <MoreMenu
@@ -448,7 +448,7 @@ function MentionTextarea({
           {matches.map((p, i) => (
             <li key={p.id} role="option" aria-selected={i === active}>
               <button type="button" onMouseDown={(e) => { e.preventDefault(); pick(p); }} className={`flex w-full items-center gap-2 px-3 py-1.5 text-left ${i === active ? "bg-paper" : ""}`}>
-                <Avatar name={p.name} color={p.color} size={20} /> {p.name}
+                <Avatar id={p.id} name={p.name} color={p.color} size={20} /> {p.name}
               </button>
             </li>
           ))}
@@ -472,7 +472,7 @@ function CommentItem({ e, people, canModerate }: { e: Extract<TimelineEntry, { k
   const [text, setText] = useState(e.text);
   return (
     <li className="flex gap-2" data-comment>
-      {e.who ? <Avatar name={e.who.name} color={e.who.color} size={30} /> : <span className="h-[30px] w-[30px] rounded-full bg-black/10" />}
+      {e.who ? <Avatar id={e.who.id} name={e.who.name} color={e.who.color} size={30} /> : <span className="h-[30px] w-[30px] rounded-full bg-black/10" />}
       <div className="min-w-0 flex-1">
         <p className="text-xs text-muted"><span className="font-semibold text-text">{e.who?.name ?? "Ancien utilisateur"}</span> · {fmt(e.at)}{e.edited ? " · modifié" : ""}</p>
         {editing ? (
@@ -530,7 +530,7 @@ export function ActivityFeed({
         Commentaires
       </SectionTitle>
       <div className="flex gap-2">
-        <Avatar name={me.name} color={me.color} size={30} />
+        <Avatar id={me.id} name={me.name} color={me.color} size={30} />
         <div className="min-w-0 flex-1 space-y-2">
           <label className="sr-only" htmlFor="new-comment">Écrire un commentaire</label>
           <MentionTextarea id="new-comment" value={text} onChange={setText} people={people} onSubmit={send} placeholder="Écrire un commentaire… (@ pour mentionner)" />
@@ -549,7 +549,7 @@ export function ActivityFeed({
             <CommentItem key={e.id} e={e} people={people} canModerate={canModerate} />
           ) : (
             <li key={e.id} className="flex gap-2 text-sm" data-action>
-              {e.who ? <Avatar name={e.who.name} color={e.who.color} size={30} /> : <span className="h-[30px] w-[30px] shrink-0 rounded-full bg-black/10" />}
+              {e.who ? <Avatar id={e.who.id} name={e.who.name} color={e.who.color} size={30} /> : <span className="h-[30px] w-[30px] shrink-0 rounded-full bg-black/10" />}
               <p className="min-w-0 flex-1 pt-1">
                 <span className="font-semibold">{e.who?.name ?? "Quelqu’un"}</span> {e.text}
                 <span className="block text-xs text-muted">{fmt(e.at)}</span>

@@ -28,7 +28,7 @@ export function ChannelHeader({
       <div className="flex flex-wrap items-center gap-x-4 px-3 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5 py-2">
           <MobileBack href={`/t/${team.slug}`} label={team.name} />
-          <TeamBadge name={team.name} color={team.color} size={32} />
+          <TeamBadge id={team.id} name={team.name} color={team.color} size={32} />
           <div className="min-w-0">
             <h1 className="truncate font-display text-[17px] font-semibold leading-tight text-text" title={channel.description ?? undefined}>
               {channelLabel(channel)}

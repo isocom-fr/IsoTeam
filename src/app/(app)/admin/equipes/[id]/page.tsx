@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PhotoUpload } from "@/components/client/photo-upload";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
@@ -25,13 +26,18 @@ async function TeamAdmin({ params }: { params: PageProps<"/admin/equipes/[id]">[
     <div className="mx-auto max-w-3xl space-y-5 p-4 sm:p-8">
       <Link href="/admin/equipes" className="text-sm text-navy hover:underline">‹ Équipes</Link>
       <div className="flex flex-wrap items-center gap-3">
-        <TeamBadge name={team.name} color={team.color} size={44} />
+        <TeamBadge id={team.id} name={team.name} color={team.color} size={44} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-display text-lg font-bold">{team.name}</h2>
           <p className="text-sm text-muted">{priv ? "Privée : visible uniquement par ses membres" : "Publique : tout utilisateur peut la voir et la rejoindre"}</p>
         </div>
         <Link href={`/t/${team.slug}`} className="btn btn-ghost text-navy">Ouvrir l’équipe</Link>
       </div>
+
+      <section className="card p-5">
+        <h3 className="mb-3 font-semibold">Image de l’équipe</h3>
+        <PhotoUpload kind="t" id={team.id} label="Changer l’image" preview={<TeamBadge id={team.id} name={team.name} color={team.color} size={64} />} />
+      </section>
 
       <section className="card flex flex-wrap items-center justify-between gap-3 p-5">
         <div>
@@ -53,7 +59,7 @@ async function TeamAdmin({ params }: { params: PageProps<"/admin/equipes/[id]">[
         <ul className="mt-2 divide-y divide-line">
           {team.memberships.map((m) => (
             <li key={m.id} className="flex flex-wrap items-center gap-3 py-2.5">
-              <Avatar name={m.user.name} color={m.user.avatarColor} size={32} />
+              <Avatar id={m.user.id} name={m.user.name} color={m.user.avatarColor} size={32} />
               <div className="min-w-0 flex-1">
                 <Link href={`/admin/utilisateurs/${m.userId}`} className="block truncate text-sm font-semibold hover:underline">{m.user.name}{!m.user.active && <span className="font-normal text-muted"> (désactivé)</span>}</Link>
                 <p className="truncate text-xs text-muted">{m.user.email}</p>

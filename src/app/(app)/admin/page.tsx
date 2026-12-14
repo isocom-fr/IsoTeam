@@ -50,7 +50,7 @@ async function Users({ searchParams }: { searchParams: PageProps<"/admin">["sear
               <tr key={u.id} className={`hover:bg-paper ${u.active ? "" : "opacity-60"}`}>
                 <td className="px-4 py-2.5">
                   <Link href={`/admin/utilisateurs/${u.id}`} className="flex items-center gap-3">
-                    <Avatar name={u.name} color={u.avatarColor} size={32} />
+                    <Avatar id={u.id} name={u.name} color={u.avatarColor} size={32} />
                     <span className="min-w-0">
                       <span className="block truncate font-semibold text-navy hover:underline">{u.name}</span>
                       <span className="block truncate text-xs text-muted">{u.email}</span>

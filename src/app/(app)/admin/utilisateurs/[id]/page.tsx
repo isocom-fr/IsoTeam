@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PhotoUpload } from "@/components/client/photo-upload";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
@@ -26,12 +27,16 @@ async function EditUser({ params, searchParams }: PageProps<"/admin/utilisateurs
       <Link href="/admin" className="text-sm text-navy hover:underline">‹ Utilisateurs</Link>
       {sp.cree && <p role="status" className="rounded-md bg-brand-soft px-3 py-2 text-sm text-brand">Compte créé. Pensez à transmettre le mot de passe provisoire.</p>}
       <div className="flex items-center gap-3">
-        <Avatar name={u.name} color={u.avatarColor} size={48} />
+        <Avatar id={u.id} name={u.name} color={u.avatarColor} size={48} />
         <div className="min-w-0">
           <h2 className="truncate font-display text-lg font-bold">{u.name}</h2>
           <p className="truncate text-sm text-muted">{u.email}{!u.active && " · désactivé"}</p>
         </div>
       </div>
+      <section className="card p-5">
+        <h3 className="mb-3 font-semibold">Photo de profil</h3>
+        <PhotoUpload kind="u" id={u.id} label="Changer la photo" preview={<Avatar id={u.id} name={u.name} color={u.avatarColor} size={64} />} />
+      </section>
 
       <ActionForm action={adminUpdateUser.bind(null, u.id)} className="card space-y-4 p-5">
         <h3 className="font-semibold">Profil</h3>

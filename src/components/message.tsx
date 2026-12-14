@@ -18,7 +18,7 @@ export type MessageData = {
   movedFrom?: string | null;
   authorId: string;
   parentId: string | null;
-  author: { name: string; avatarColor: string };
+  author: { id?: string; name: string; avatarColor: string };
   files: { id: string; name: string; mimeType: string; size: number }[];
   reactions: { emoji: string; userId: string; user: { name: string } }[];
   saved: { id: string }[];
@@ -76,7 +76,7 @@ export function MessageItem({
   const src = m.authorId === viewerId ? editSource(m) : null;
   return (
     <div id={`msg-${m.id}`} className={`group/msg flex scroll-mt-24 gap-3 ${root ? "px-4 pb-3 pt-4 sm:px-5" : "px-4 py-2.5 sm:px-5"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
-      <Avatar name={m.author.name} color={m.author.avatarColor} size={root ? 32 : 28} />
+      <Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={root ? 32 : 28} />
       <EditableMessage
         id={m.id}
         source={src}

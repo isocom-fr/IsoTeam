@@ -31,7 +31,7 @@ async function Overview({ params }: { params: Promise<{ team: string }> }) {
       <div className="mx-auto w-full max-w-5xl p-4 sm:p-8">
         <Link href="/teams" className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-text md:hidden"><IconBack width={16} height={16} /> Équipes</Link>
         <div className="flex flex-wrap items-start gap-4">
-          <TeamBadge name={team.name} color={team.color} size={56} />
+          <TeamBadge id={team.id} name={team.name} color={team.color} size={56} />
           <div className="min-w-0 flex-1">
             <h1 className="flex items-center gap-2 font-display text-xl font-bold text-navy sm:text-2xl">
               {team.name} {team.visibility === "PRIVATE" && <IconLock width={16} height={16} className="text-muted" />}
@@ -80,7 +80,7 @@ async function Overview({ params }: { params: Promise<{ team: string }> }) {
               <ul className="card divide-y divide-line">
                 {members.slice(0, 8).map((m) => (
                   <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
-                    <Avatar name={m.user.name} color={m.user.avatarColor} size={32} />
+                    <Avatar id={m.user.id} name={m.user.name} color={m.user.avatarColor} size={32} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{m.user.name}{m.userId === user.id && <span className="text-muted"> (vous)</span>}</p>
                       <p className="truncate text-xs text-muted">{m.user.title}</p>

@@ -29,7 +29,7 @@ async function Saved() {
     },
   });
   // On n'affiche que ce que la personne peut encore voir : message non supprimé, équipe ou conversation toujours accessible.
-  type Row = { key: string; kind: "message" | "chat"; id: string; author: { name: string; avatarColor: string }; at: Date; text: string; where: string; href: string };
+  type Row = { key: string; kind: "message" | "chat"; id: string; author: { id?: string; name: string; avatarColor: string }; at: Date; text: string; where: string; href: string };
   const rows = saved.flatMap((s): Row[] => {
     const m = s.message;
     if (m && !m.deletedAt && !m.parent?.deletedAt && (teamIds.has(m.channel.teamId) || m.channel.team.visibility === "PUBLIC")) {
@@ -62,7 +62,7 @@ async function Saved() {
         <ul className="space-y-2">
           {rows.map((r) => (
             <li key={r.key} className="flex gap-3 rounded-lg bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.1)]">
-              <Avatar name={r.author.name} color={r.author.avatarColor} size={32} />
+              <Avatar id={r.author.id} name={r.author.name} color={r.author.avatarColor} size={32} />
               <Link href={r.href} className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="truncate text-[13px] font-semibold">{r.author.name}</span>

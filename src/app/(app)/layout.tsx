@@ -70,7 +70,7 @@ async function UserMenu() {
   return (
     <details className="relative">
       <summary className="flex cursor-pointer list-none items-center rounded-full outline-none ring-white/60 focus-visible:ring-2 [&::-webkit-details-marker]:hidden" aria-label="Mon compte">
-        <span className="rounded-full ring-2 ring-white/70"><Avatar name={user.name} color={user.avatarColor} size={30} /></span>
+        <span className="rounded-full ring-2 ring-white/70"><Avatar id={user.id} name={user.name} color={user.avatarColor} size={30} /></span>
       </summary>
       <div className="absolute right-0 top-11 z-50 w-72 rounded-lg border border-line bg-white p-3 text-text shadow-xl">
         <div className="mb-2 flex items-center justify-between">
@@ -78,7 +78,7 @@ async function UserMenu() {
           <LogoutForm />
         </div>
         <div className="flex items-center gap-3">
-          <Avatar name={user.name} color={user.avatarColor} size={48} />
+          <Avatar id={user.id} name={user.name} color={user.avatarColor} size={48} />
           <div className="min-w-0">
             <p className="truncate font-semibold">{user.name}</p>
             <p className="truncate text-xs text-muted">{user.email}</p>

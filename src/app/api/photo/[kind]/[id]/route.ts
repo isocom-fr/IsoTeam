@@ -1,0 +1,97 @@
+import { NextResponse } from "next/server";
+import { auth } from "@/auth";
+import { db } from "@/lib/db";
+import { getStorage } from "@/lib/storage";
+import { apiUser } from "@/lib/session";
+
+/**
+ * Photos de profil (kind = "u") et images d'équipe (kind = "t").
+ * GET  : l'image, ou un pixel transparent s'il n'y en a pas (les initiales restent visibles dessous).
+ * POST : remplace l'image (JPEG, PNG ou WebP, 600 Ko au plus ; recadrée en carré par le navigateur).
+ * DELETE : revient aux initiales.
+ * Droits : sa propre photo ou administrateur ; pour une équipe, propriétaire de l'équipe ou administrateur.
+ */
+
+const MAX_BYTES = 600 * 1024;
+const EMPTY_GIF = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+type Ctx = { params: Promise<{ kind: string; id: string }> };
+
+async function record(kind: string, id: string) {
+  if (kind === "u") return db.user.findUnique({ where: { id }, select: { photoKey: true, photoAt: true } });
+  if (kind === "t") return db.team.findUnique({ where: { id }, select: { photoKey: true, photoAt: true } });
+  return null;
+}
+
+export async function GET(req: Request, { params }: Ctx) {
+  const { kind, id } = await params;
+  // Lecture : session valide suffit (pas de requête en base pour l'utilisateur, l'image peut être demandée souvent).
+  if (!(await auth())?.user?.id) return new Response("Unauthorized", { status: 401 });
+  const r = await record(kind, id);
+  const etag = `"${r?.photoAt?.getTime() ?? "none"}"`;
+  const headers = { ETag: etag, "Cache-Control": "private, no-cache" };
+  if (req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers });
+  if (!r?.photoKey) return new Response(new Uint8Array(EMPTY_GIF), { headers: { ...headers, "Content-Type": "image/gif" } });
+  const data = await getStorage().get(r.photoKey).catch(() => null);
+  if (!data) return new Response(new Uint8Array(EMPTY_GIF), { headers: { ...headers, "Content-Type": "image/gif" } });
+  const type = data[0] === 0x89 ? "image/png" : data[0] === 0x52 ? "image/webp" : "image/jpeg";
+  return new Response(new Uint8Array(data), { headers: { ...headers, "Content-Type": type, "X-Content-Type-Options": "nosniff" } });
+}
+
+async function allowed(kind: string, id: string) {
+  const user = await apiUser();
+  if (!user) return null;
+  if (user.role === "ADMIN") return user;
+  if (kind === "u") return user.id === id ? user : null;
+  if (kind === "t") {
+    const m = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: id } }, select: { role: true } });
+    return m?.role === "OWNER" ? user : null;
+  }
+  return null;
+}
+
+function imageType(b: Buffer) {
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpg";
+  if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "png";
+  if (b.length > 12 && b.subarray(0, 4).toString() === "RIFF" && b.subarray(8, 12).toString() === "WEBP") return "webp";
+  return null;
+}
+
+async function save(kind: string, id: string, photoKey: string | null) {
+  const data = { photoKey, photoAt: photoKey ? new Date() : null };
+  const prev = kind === "u"
+    ? await db.user.findUnique({ where: { id }, select: { photoKey: true } })
+    : await db.team.findUnique({ where: { id }, select: { photoKey: true } });
+  if (!prev) return false;
+  if (kind === "u") await db.user.update({ where: { id }, data });
+  else await db.team.update({ where: { id }, data });
+  if (prev.photoKey && prev.photoKey !== photoKey) await getStorage().delete(prev.photoKey).catch(() => {});
+  return true;
+}
+
+export async function POST(req: Request, { params }: Ctx) {
+  const { kind, id } = await params;
+  if (kind !== "u" && kind !== "t") return NextResponse.json({ error: "Type inconnu." }, { status: 404 });
+  if (!(await allowed(kind, id))) return NextResponse.json({ error: "Vous ne pouvez pas modifier cette image." }, { status: 403 });
+  const form = await req.formData().catch(() => null);
+  const file = form?.get("file");
+  if (!(file instanceof Blob)) return NextResponse.json({ error: "Choisissez une image." }, { status: 400 });
+  if (file.size > MAX_BYTES) return NextResponse.json({ error: "Image trop lourde (600 Ko au plus)." }, { status: 413 });
+  const buf = Buffer.from(await file.arrayBuffer());
+  const ext = imageType(buf);
+  if (!ext) return NextResponse.json({ error: "Format non pris en charge (JPEG, PNG ou WebP)." }, { status: 415 });
+  const key = `photos/${kind}/${id}-${Date.now()}.${ext}`;
+  await getStorage().put(key, buf, ext === "jpg" ? "image/jpeg" : `image/${ext}`);
+  if (!(await save(kind, id, key))) {
+    await getStorage().delete(key).catch(() => {});
+    return NextResponse.json({ error: "Introuvable." }, { status: 404 });
+  }
+  return NextResponse.json({ ok: true });
+}
+
+export async function DELETE(_req: Request, { params }: Ctx) {
+  const { kind, id } = await params;
+  if (kind !== "u" && kind !== "t") return NextResponse.json({ error: "Type inconnu." }, { status: 404 });
+  if (!(await allowed(kind, id))) return NextResponse.json({ error: "Vous ne pouvez pas modifier cette image." }, { status: 403 });
+  await save(kind, id, null);
+  return NextResponse.json({ ok: true });
+}

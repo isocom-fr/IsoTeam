@@ -1,9 +1,10 @@
 import { Suspense } from "react";
+import { PhotoUpload } from "@/components/client/photo-upload";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { addMember, deleteTeam, leaveTeam, removeMember, setMemberRole, updateTeam } from "@/lib/actions";
 import { getTeamForUser, requireUser } from "@/lib/session";
-import { Avatar, PageSkeleton } from "@/components/ui";
+import { Avatar, PageSkeleton, TeamBadge } from "@/components/ui";
 import { ActionForm, ConfirmAction, SubmitButton } from "@/components/client/forms";
 import { TeamFields } from "@/components/team-fields";
 import { MobileBack } from "@/components/team-bits";
@@ -30,6 +31,10 @@ async function Settings({ params }: { params: Promise<{ team: string }> }) {
       {isOwner && (
         <ActionForm action={updateTeam.bind(null, team.id)} className="card space-y-5 p-5 sm:p-6">
           <h2 className="font-display text-lg font-bold text-ink">Informations de l’équipe</h2>
+          <div>
+            <p className="label">Image de l’équipe</p>
+            <PhotoUpload kind="t" id={team.id} label="Changer l’image" preview={<TeamBadge id={team.id} name={team.name} color={team.color} size={64} />} />
+          </div>
           <TeamFields defaults={team} />
           <div className="flex justify-end"><SubmitButton pendingText="Enregistrement…">Enregistrer</SubmitButton></div>
         </ActionForm>
@@ -49,7 +54,7 @@ async function Settings({ params }: { params: Promise<{ team: string }> }) {
         <ul className="mt-4 divide-y divide-line">
           {members.map((m) => (
             <li key={m.id} className="flex flex-wrap items-center gap-3 py-3">
-              <Avatar name={m.user.name} color={m.user.avatarColor} size={36} />
+              <Avatar id={m.user.id} name={m.user.name} color={m.user.avatarColor} size={36} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">{m.user.name}{m.userId === user.id && <span className="font-normal text-muted"> (vous)</span>}</p>
                 <p className="truncate text-xs text-muted">{m.user.title ? `${m.user.title} · ` : ""}{m.user.email}</p>
