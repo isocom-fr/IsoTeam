@@ -2,7 +2,8 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { processOutbox, purgeOutbox } from "@/lib/mail/outbox";
 import { purgeDeleted } from "@/lib/deletion";
-import { runDueReminders, runReminders, runWeeklyDigest } from "@/lib/cron";
+import { revalidatePath } from "next/cache";
+import { runDueReminders, runReminders, runScheduled, runWeeklyDigest } from "@/lib/cron";
 
 /**
  * Réveil programmé : Cloud Scheduler appelle chaque minute
@@ -24,6 +25,7 @@ export async function POST(req: Request) {
       result[name] = "erreur";
     }
   };
+  await step("planifies", () => runScheduled(now));
   await step("rappels", () => runReminders(now));
   await step("echeances", () => runDueReminders(now));
   await step("resume", () => runWeeklyDigest(now));
@@ -32,5 +34,6 @@ export async function POST(req: Request) {
     await step("purgeEmails", () => purgeOutbox());
     await step("purgeMessages", () => purgeDeleted());
   }
+  if (Number(result.planifies) > 0) revalidatePath("/", "layout");
   return NextResponse.json(result);
 }

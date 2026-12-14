@@ -7,6 +7,8 @@ import { formatBytes, initials } from "@/lib/utils";
 import { IconX } from "@/components/icons";
 import { GifPreview, type Gif } from "@/components/client/expression-picker";
 import { ComposerActions } from "@/components/client/composer-bar";
+import { ScheduleBanner } from "@/components/client/schedule";
+import { scheduleMessage } from "@/lib/lotb-actions";
 import { messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
 
 export type Member = { id: string; name: string; color: string };
@@ -39,6 +41,7 @@ export function Composer({
   const fileInput = useRef<HTMLInputElement>(null);
   const editor = useRef<RichEditorHandle>(null);
   const [gif, setGif] = useState<Gif | null>(null);
+  const [scheduleAt, setScheduleAt] = useState<Date | null>(null);
 
   const canSend = (!empty || files.length > 0 || subject.trim().length > 0 || !!gif) && !pending;
 
@@ -46,6 +49,21 @@ export function Composer({
     if (!canSend) return;
     setError(null);
     const html = messageHtml(editor.current?.getHTML() ?? "", gif ? [gif.url] : []);
+    if (scheduleAt) {
+      if (files.length) return setError("Les pièces jointes ne peuvent pas être planifiées. Retirez-les ou publiez maintenant.");
+      startTransition(async () => {
+        const res = await scheduleMessage({ channelId }, { html, sendAt: scheduleAt.toISOString(), important, subject });
+        if (res.error) return setError(res.error);
+        editor.current?.clear();
+        setEmpty(true);
+        setImportant(false);
+        setSubject("");
+        setGif(null);
+        setScheduleAt(null);
+        onDone?.();
+      });
+      return;
+    }
     startTransition(async () => {
       try {
         if (files.length > 0) {
@@ -86,6 +104,7 @@ export function Composer({
   return (
     <div className={`rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${important ? "border-red-300" : "border-line"}`}>
       {important && <p className="border-b border-red-100 bg-red-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
+      {scheduleAt && <ScheduleBanner at={scheduleAt} onCancel={() => setScheduleAt(null)} />}
       {withSubject && (
         <>
           <label className="sr-only" htmlFor={`${id}-subject`}>Objet</label>
@@ -111,6 +130,8 @@ export function Composer({
           onAttach={() => fileInput.current?.click()}
           important={important}
           onImportant={parentId ? undefined : () => setImportant(!important)}
+          onSchedule={parentId ? undefined : setScheduleAt}
+          scheduled={!!scheduleAt}
           onSend={send}
           canSend={canSend}
           pending={pending}
