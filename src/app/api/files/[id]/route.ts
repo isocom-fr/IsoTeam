@@ -8,10 +8,18 @@ export async function GET(req: Request, ctx: RouteContext<"/api/files/[id]">) {
   if (!user) return new Response("Unauthorized", { status: 401 });
   const userId = user.id;
 
-  const file = await db.file.findUnique({ where: { id }, include: { team: true } });
-  if (!file) return new Response("Not found", { status: 404 });
-  const member = await db.membership.findUnique({ where: { userId_teamId: { userId, teamId: file.teamId } } });
-  if (!member && file.team.visibility !== "PUBLIC") return new Response("Not found", { status: 404 });
+  let file: { name: string; mimeType: string; storageKey: string } | null = null;
+  const teamFile = await db.file.findUnique({ where: { id }, include: { team: true } });
+  if (teamFile) {
+    const member = await db.membership.findUnique({ where: { userId_teamId: { userId, teamId: teamFile.teamId } } });
+    if (!member && teamFile.team.visibility !== "PUBLIC") return new Response("Not found", { status: 404 });
+    file = teamFile;
+  } else {
+    // Pièce jointe d'une conversation privée : membres de la conversation seulement.
+    const chatFile = await db.chatFile.findFirst({ where: { id, conversation: { members: { some: { userId } } } } });
+    if (!chatFile) return new Response("Not found", { status: 404 });
+    file = chatFile;
+  }
 
   const data = await getStorage().get(file.storageKey);
   if (!data) return new Response("File content missing", { status: 410 });

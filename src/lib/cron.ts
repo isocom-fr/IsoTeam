@@ -1,7 +1,8 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { plainText } from "@/lib/emojis";
-import { mailTaskNotifications } from "@/lib/notify";
+import { mailTaskNotifications, notifyChannelMessage, notifyChatMessage } from "@/lib/notify";
+import { prepareContent } from "@/lib/rich";
 import { boardAudience } from "@/lib/task-events";
 import { renderMail } from "@/lib/mail/template";
 import { mailDriver } from "@/lib/mail/transport";
@@ -118,6 +119,40 @@ export async function runWeeklyDigest(now = new Date()) {
     const content = { title: `Bonjour ${u.name.split(" ")[0]}, votre semaine dans IsoTeams`, intro: "Voici où vous en êtes ce lundi :", quote: lines.join("\n\n"), cta: "Ouvrir IsoTeams", href: "/activite" };
     await db.emailOutbox.create({ data: { userId: u.id, to: u.email, subject: "IsoTeams : votre résumé de la semaine", kind: "weekly", href: "/activite", ...renderMail(content) } });
     sent++;
+  }
+  return sent;
+}
+
+/** Messages planifiés arrivés à l'heure : publiés au nom de leur auteur (s'il a toujours accès). */
+export async function runScheduled(now = new Date()) {
+  const due = await db.scheduledMessage.findMany({ where: { sentAt: null, sendAt: { lte: now } }, orderBy: { sendAt: "asc" }, take: 50 });
+  let sent = 0;
+  for (const s of due) {
+    const claimed = await db.scheduledMessage.updateMany({ where: { id: s.id, sentAt: null }, data: { sentAt: now } });
+    if (claimed.count === 0) continue;
+    const fail = (error: string) => db.scheduledMessage.update({ where: { id: s.id }, data: { error } });
+    const author = await db.user.findUnique({ where: { id: s.authorId }, select: { active: true } });
+    if (!author?.active) { await fail("Compte désactivé."); continue; }
+    const content = prepareContent({ html: s.html });
+    if ("error" in content) { await fail(content.error); continue; }
+    if (s.conversationId) {
+      const member = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: s.conversationId, userId: s.authorId } } });
+      if (!member) { await fail("Vous ne faites plus partie de la conversation."); continue; }
+      await db.$transaction([
+        db.chatMessage.create({ data: { conversationId: s.conversationId, authorId: s.authorId, ...content, important: s.important, createdAt: now } }),
+        db.conversation.update({ where: { id: s.conversationId }, data: { lastMessageAt: now } }),
+        db.conversationMember.update({ where: { id: member.id }, data: { lastReadAt: now, seenAt: now } }),
+      ]);
+      notifyChatMessage(s.conversationId, s.authorId, content.body, s.important);
+      sent++;
+    } else if (s.channelId) {
+      const channel = await db.channel.findUnique({ where: { id: s.channelId }, select: { teamId: true } });
+      const member = channel && (await db.membership.findUnique({ where: { userId_teamId: { userId: s.authorId, teamId: channel.teamId } } }));
+      if (!member) { await fail("Vous ne faites plus partie de l’équipe."); continue; }
+      const m = await db.message.create({ data: { channelId: s.channelId, authorId: s.authorId, ...content, subject: s.subject, important: s.important } });
+      notifyChannelMessage(m.id);
+      sent++;
+    }
   }
   return sent;
 }

@@ -2,14 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CircleAlert, Paperclip, Plus, SendHorizontal } from "lucide-react";
+import { ScheduleIcon, ScheduleDialog } from "@/components/client/schedule";
 import { EmojiButton, GifButton, type Gif } from "@/components/client/expression-picker";
 import { FormatToggle } from "@/components/client/rich-editor-bits";
 
 const iconBtn = "rounded p-1.5 text-muted hover:bg-black/5 hover:text-text aria-expanded:bg-navy-50 aria-expanded:text-navy";
 
 /** Menu « + » de la zone de saisie, comme dans Teams (options de livraison). */
-function PlusMenu({ important, onImportant }: { important: boolean; onImportant: () => void }) {
+function PlusMenu({ important, onImportant, onSchedule }: { important: boolean; onImportant?: () => void; onSchedule?: (at: Date) => void }) {
   const [open, setOpen] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -24,14 +26,23 @@ function PlusMenu({ important, onImportant }: { important: boolean; onImportant:
       <button type="button" className={iconBtn} aria-label="Actions et applications" title="Actions et applications" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Plus size={20} strokeWidth={1.75} aria-hidden />
       </button>
+      {scheduling && onSchedule && <ScheduleDialog onPick={(at) => { setScheduling(false); onSchedule(at); }} onClose={() => setScheduling(false)} />}
       {open && (
         <ul role="menu" className="absolute bottom-full right-0 z-40 mb-2 w-72 overflow-hidden rounded-lg border border-line bg-white py-1 text-sm shadow-xl">
-          <li role="none">
+          {onSchedule && (
+            <li role="none">
+              <button type="button" role="menuitem" onClick={() => { setOpen(false); setScheduling(true); }} className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-paper">
+                <ScheduleIcon size={18} className="text-navy" />
+                <span className="flex-1">Planifier un message</span>
+              </button>
+            </li>
+          )}
+          {onImportant && <li role="none">
             <button type="button" role="menuitemcheckbox" aria-checked={important} onClick={() => { onImportant(); setOpen(false); }} className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-paper">
               <CircleAlert size={18} strokeWidth={1.75} className={important ? "text-red-700" : "text-muted"} aria-hidden />
-              <span className="flex-1">{important ? "Retirer « Important »" : "Définir comme important"}</span>
+              <span className="flex-1">{important ? "Retirer « Important »" : "Définir les options de livraison : Important"}</span>
             </button>
-          </li>
+          </li>}
         </ul>
       )}
     </div>
@@ -50,6 +61,8 @@ export function ComposerActions({
   onSend,
   canSend,
   pending = false,
+  onSchedule,
+  scheduled = false,
 }: {
   format: boolean;
   onFormat: () => void;
@@ -61,6 +74,10 @@ export function ComposerActions({
   onSend: () => void;
   canSend: boolean;
   pending?: boolean;
+  /** « Planifier un message » dans le menu « + » */
+  onSchedule?: (at: Date) => void;
+  /** Un envoi planifié est choisi : le bouton d'envoi planifie. */
+  scheduled?: boolean;
 }) {
   return (
     <div className="flex shrink-0 items-center justify-end gap-0.5 px-1.5 pb-1.5">
@@ -72,10 +89,10 @@ export function ComposerActions({
         </button>
       )}
       <GifButton onPick={onGif} />
-      {onImportant && <PlusMenu important={!!important} onImportant={onImportant} />}
+      {(onImportant || onSchedule) && <PlusMenu important={!!important} onImportant={onImportant} onSchedule={onSchedule} />}
       <span className="mx-1 h-5 w-px bg-line" aria-hidden />
-      <button type="button" onClick={onSend} disabled={!canSend} className="rounded p-1.5 text-navy hover:bg-navy-50 disabled:text-muted/60 disabled:hover:bg-transparent" aria-label="Envoyer" title="Envoyer">
-        {pending ? <span className="block h-5 w-5 animate-spin rounded-full border-2 border-navy border-t-transparent" /> : <SendHorizontal size={20} strokeWidth={1.75} aria-hidden />}
+      <button type="button" onClick={onSend} disabled={!canSend} className="rounded p-1.5 text-navy hover:bg-navy-50 disabled:text-muted/60 disabled:hover:bg-transparent" aria-label={scheduled ? "Planifier l’envoi" : "Envoyer"} title={scheduled ? "Planifier l’envoi" : "Envoyer"}>
+        {pending ? <span className="block h-5 w-5 animate-spin rounded-full border-2 border-navy border-t-transparent" /> : scheduled ? <ScheduleIcon size={20} /> : <SendHorizontal size={20} strokeWidth={1.75} aria-hidden />}
       </button>
     </div>
   );

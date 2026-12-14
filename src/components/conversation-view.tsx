@@ -3,10 +3,11 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { conversationTitle, getConversationForUser, otherMembers } from "@/lib/chat";
 import { dayLabel } from "@/lib/utils";
-import { Avatar } from "@/components/ui";
+import { Avatar, FileChip } from "@/components/ui";
 import { RichBody } from "@/components/rich-body";
 import { PinnedBar } from "@/components/pinned-bar";
-import { editSource } from "@/lib/rich";
+import { editSource, htmlToText, sanitizeRich } from "@/lib/rich";
+import { ScheduledList } from "@/components/client/schedule";
 import { plainText } from "@/lib/emojis";
 import { currentStatus } from "@/lib/status";
 import { effectivePresence, PRESENCES, typingNames } from "@/lib/presence";
@@ -50,10 +51,16 @@ export async function ConversationView({
         author: true,
         reactions: { include: { user: { select: { id: true, name: true } } } },
         saved: { where: { userId: user.id }, select: { id: true } },
+        files: { select: { id: true, name: true, mimeType: true, size: true } },
       },
     }),
     db.user.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
   ]);
+  const scheduled = await db.scheduledMessage.findMany({
+    where: { conversationId: id, authorId: user.id, OR: [{ sentAt: null }, { error: { not: null } }] },
+    orderBy: { sendAt: "asc" },
+    take: 20,
+  });
   messages.reverse();
   const others = otherMembers(conv, user.id);
   const title = conversationTitle(conv, user.id);
@@ -148,7 +155,12 @@ export async function ConversationView({
                           ) : undefined}>
                           <div className={`min-w-0 rounded-lg px-3 py-2 text-[14px] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ${mine ? "bg-navy-50" : "bg-white"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
                             {m.important && <p className="text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
-                            <RichBody body={m.body} html={m.html} names={names} />
+                            {!(m.files.length > 0 && m.html === null && m.body.startsWith("📎 ")) && <RichBody body={m.body} html={m.html} names={names} />}
+                            {m.files.length > 0 && (
+                              <div className="mt-1.5 flex flex-wrap gap-2">
+                                {m.files.map((f) => <FileChip key={f.id} file={f} href={`/api/files/${f.id}`} />)}
+                              </div>
+                            )}
                             {(m.editedAt || m.pinnedAt || m.saved.length > 0) && (
                               <p className="mt-0.5 space-x-2 text-[11px] text-muted">
                                 {m.editedAt && <span>(modifié)</span>}
@@ -175,6 +187,7 @@ export async function ConversationView({
           <p className="h-5 px-1 text-xs italic text-muted" aria-live="polite">
             {typing.length > 0 && `${typing.join(", ")} ${typing.length > 1 ? "sont" : "est"} en train d’écrire…`}
           </p>
+          <ScheduledList items={scheduled.map((x) => ({ id: x.id, sendAt: x.sendAt.toISOString(), text: plainText(htmlToText(sanitizeRich(x.html))), error: x.error }))} />
           <ChatComposer conversationId={conv.id} mentions={mentions} placeholder="Taper un message" />
         </div>
       </div>

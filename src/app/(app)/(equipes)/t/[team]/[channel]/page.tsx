@@ -1,3 +1,5 @@
+import { ScheduledList } from "@/components/client/schedule";
+import { htmlToText, sanitizeRich } from "@/lib/rich";
 import Link from "next/link";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
@@ -22,7 +24,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
   const isOwner = membership?.role === "OWNER";
   const isMember = !!membership;
   const include = messageInclude(user.id);
-  const [{ members, groups, items: mentions }, roots, pinned, follow, state] = await Promise.all([
+  const [{ members, groups, items: mentions }, roots, pinned, follow, state, scheduled] = await Promise.all([
     channelMentionItems(team.id),
     db.message.findMany({
       where: { channelId: channel.id, parentId: null, ...visibleTo(user.id) },
@@ -37,6 +39,11 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
     }),
     db.channelFollow.findUnique({ where: { userId_channelId: { userId: user.id, channelId: channel.id } } }),
     db.channelState.findUnique({ where: { userId_channelId: { userId: user.id, channelId: channel.id } }, select: { muted: true } }),
+    db.scheduledMessage.findMany({
+      where: { channelId: channel.id, authorId: user.id, OR: [{ sentAt: null }, { error: { not: null } }] },
+      orderBy: { sendAt: "asc" },
+      take: 20,
+    }),
   ]);
   const names = [...members.map((m) => m.name), "canal", "équipe", ...groups.map((g) => g.handle)];
   // Comme dans une messagerie d'équipe : la conversation la plus récemment active remonte en haut.
@@ -59,6 +66,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
               Le canal « {merged} » a été fusionné ici. Ses publications portent la mention « Déplacé depuis « {merged} » ».
             </p>
           )}
+          <ScheduledList items={scheduled.map((x) => ({ id: x.id, sendAt: x.sendAt.toISOString(), text: x.subject || plainText(htmlToText(sanitizeRich(x.html))), error: x.error }))} />
           {isMember && <NewPostCard channelId={channel.id} channelName={channelLabel(channel)} mentions={mentions} me={{ name: user.name, color: user.avatarColor }} />}
           {threads.length === 0 ? (
             <EmptyState title={`Bienvenue dans ${channelLabel(channel)}`}>

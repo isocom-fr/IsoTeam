@@ -73,11 +73,12 @@ export function FileIcon({ mime, name, size = 36 }: { mime: string; name: string
   );
 }
 
-export function FileChip({ file }: { file: { id: string; name: string; mimeType: string; size: number } }) {
+export function FileChip({ file, href }: { file: { id: string; name: string; mimeType: string; size: number }; href?: string }) {
   const isImage = file.mimeType.startsWith("image/");
   return (
     <Link
-      href={`/files/${file.id}`}
+      href={href ?? `/files/${file.id}`}
+      target={href ? "_blank" : undefined}
       className="group flex max-w-full items-center gap-3 rounded-md border border-line bg-white p-2 pr-3 transition hover:border-navy/40 hover:bg-navy-50/50 sm:max-w-sm"
     >
       {isImage ? (

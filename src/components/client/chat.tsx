@@ -13,13 +13,15 @@ import {
   sendChatMessage,
   startConversation,
 } from "@/lib/actions";
-import { initials } from "@/lib/utils";
+import { formatBytes, initials } from "@/lib/utils";
 import { IconSend, IconX } from "@/components/icons";
 import { GifPreview, type Gif } from "@/components/client/expression-picker";
 import { messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
 import { MoreMenu, QUOTE_EVENT } from "@/components/client/message-actions";
 import { ComposerActions } from "@/components/client/composer-bar";
 import { useTypingPing } from "@/components/client/lotb";
+import { ScheduleBanner } from "@/components/client/schedule";
+import { scheduleMessage } from "@/lib/lotb-actions";
 
 /** Sur mobile : liste OU conversation ouverte. Sur ordinateur : les deux côte à côte. */
 export function ConversationShell({ panel, children }: { panel: React.ReactNode; children: React.ReactNode }) {
@@ -86,14 +88,18 @@ export function ConversationRowMenu({ conversationId, unread }: { conversationId
 }
 
 export function ChatComposer({ conversationId, mentions, placeholder }: { conversationId: string; mentions: MentionItem[]; placeholder: string }) {
+  const router = useRouter();
   const [empty, setEmpty] = useState(true);
   const [gif, setGif] = useState<Gif | null>(null);
   const [format, setFormat] = useState(false);
   const [important, setImportant] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
+  const [scheduleAt, setScheduleAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const editor = useRef<RichEditorHandle>(null);
-  const canSend = (!empty || !!gif) && !pending;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const canSend = (!empty || !!gif || files.length > 0) && !pending;
   const ping = useTypingPing(conversationId);
   // « Répondre avec une citation » depuis le menu d'un message.
   useEffect(() => {
@@ -102,15 +108,46 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
     return () => window.removeEventListener(QUOTE_EVENT, on);
   }, []);
 
-  function send() {
-    if (!canSend) return;
-    const html = messageHtml(editor.current?.getHTML() ?? "", gif ? [gif.url] : []);
-    const before = { gif, important };
-    setError(null);
+  function reset() {
     editor.current?.clear();
     setEmpty(true);
     setGif(null);
     setImportant(false);
+    setFiles([]);
+    setScheduleAt(null);
+  }
+
+  function send() {
+    if (!canSend) return;
+    const html = messageHtml(editor.current?.getHTML() ?? "", gif ? [gif.url] : []);
+    setError(null);
+    if (scheduleAt) {
+      if (files.length) return setError("Les pièces jointes ne peuvent pas être planifiées. Retirez-les ou envoyez maintenant.");
+      start(async () => {
+        const res = await scheduleMessage({ conversationId }, { html, sendAt: scheduleAt.toISOString(), important });
+        if (res.error) setError(res.error);
+        else reset();
+      });
+      return;
+    }
+    if (files.length) {
+      start(async () => {
+        const fd = new FormData();
+        fd.set("conversationId", conversationId);
+        fd.set("html", html);
+        if (important) fd.set("important", "1");
+        files.forEach((f) => fd.append("files", f));
+        const res = await fetch("/api/chat-upload", { method: "POST", body: fd });
+        if (!res.ok) setError((await res.json().catch(() => ({}))).error ?? "L’envoi a échoué.");
+        else {
+          reset();
+          router.refresh();
+        }
+      });
+      return;
+    }
+    const before = { gif, important };
+    reset();
     start(async () => {
       const res = await sendChatMessage(conversationId, html, before.important);
       if (res?.error) {
@@ -124,12 +161,49 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
   return (
     <div className={`rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${important ? "border-red-300" : "border-line"}`}>
       {important && <p className="border-b border-red-100 bg-red-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
+      {scheduleAt && <ScheduleBanner at={scheduleAt} onCancel={() => setScheduleAt(null)} />}
       <div className={format ? "" : "flex items-end"}>
         <div className={format ? "" : "min-w-0 flex-1"}>
           <RichEditor id={`chat-${conversationId}`} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={(e) => { setEmpty(e); if (!e) ping(); }} autoFocus toolbar={format} minHeight={format ? 64 : 40} />
         </div>
-        <ComposerActions format={format} onFormat={() => setFormat(!format)} onEmoji={(e) => editor.current?.insertText(e)} onGif={setGif} important={important} onImportant={() => setImportant(!important)} onSend={send} canSend={canSend} />
+        <ComposerActions
+          format={format}
+          onFormat={() => setFormat(!format)}
+          onEmoji={(e) => editor.current?.insertText(e)}
+          onGif={setGif}
+          onAttach={() => fileInput.current?.click()}
+          important={important}
+          onImportant={() => setImportant(!important)}
+          onSchedule={setScheduleAt}
+          scheduled={!!scheduleAt}
+          onSend={send}
+          canSend={canSend}
+          pending={pending}
+        />
       </div>
+      <input
+        ref={fileInput}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          setFiles([...files, ...Array.from(e.target.files ?? [])].slice(0, 10));
+          e.target.value = "";
+        }}
+      />
+      {files.length > 0 && (
+        <ul className="flex flex-wrap gap-2 px-3 pb-2">
+          {files.map((f, i) => (
+            <li key={i} className="flex items-center gap-2 rounded border border-line bg-paper px-2 py-1 text-xs">
+              <span className="max-w-[12rem] truncate font-medium">{f.name}</span>
+              <span className="text-muted">{formatBytes(f.size)}</span>
+              <button type="button" aria-label={`Retirer ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))} className="text-muted hover:text-text">
+                <IconX width={14} height={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {gif && <GifPreview gif={gif} onRemove={() => setGif(null)} />}
       {error && <p className="px-3 pb-2 text-xs text-red-700">{error}</p>}
     </div>

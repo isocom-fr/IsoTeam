@@ -84,6 +84,8 @@ model User {
   saved               SavedItem[]
   reminders           Reminder[]
   threadMutes         ThreadMute[]
+  chatFiles           ChatFile[]
+  scheduled           ScheduledMessage[]
   mentionGroups       MentionGroupMember[]
   googleToken         GoogleToken?
   channelFollows      ChannelFollow[]
@@ -147,6 +149,7 @@ model Channel {
   files       File[]
   aliases     ChannelAlias[]
   followers   ChannelFollow[]
+  scheduled   ScheduledMessage[]
   states      ChannelState[]
 
   @@unique([teamId, slug])
@@ -228,6 +231,8 @@ model Conversation {
   lastMessageAt DateTime             @default(now())
   members       ConversationMember[]
   messages      ChatMessage[]
+  files         ChatFile[]
+  scheduled     ScheduledMessage[]
 }
 
 model ConversationMember {
@@ -268,6 +273,7 @@ model ChatMessage {
   reactions      ChatReaction[]
   saved          SavedItem[]
   reminders      Reminder[]
+  files          ChatFile[]
 
   @@index([conversationId, createdAt])
 }
@@ -780,4 +786,44 @@ model ThreadMute {
 
   @@id([userId, messageId])
   @@index([messageId])
+}
+
+/// Pièce jointe d'une conversation privée (visible des seuls membres de la conversation).
+model ChatFile {
+  id             String       @id @default(cuid())
+  conversationId String
+  uploaderId     String
+  messageId      String?
+  name           String
+  mimeType       String
+  size           Int
+  storageKey     String       @unique
+  createdAt      DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  uploader       User         @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+  message        ChatMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+  @@index([messageId])
+}
+
+/// Message planifié (« Planifier un message ») : envoyé par le réveil programmé à sendAt.
+model ScheduledMessage {
+  id             String        @id @default(cuid())
+  authorId       String
+  conversationId String?
+  channelId      String?
+  subject        String?
+  html           String
+  important      Boolean       @default(false)
+  sendAt         DateTime
+  sentAt         DateTime?
+  error          String?
+  createdAt      DateTime      @default(now())
+  author         User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  channel        Channel?      @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([sentAt, sendAt])
+  @@index([authorId, sentAt])
 }

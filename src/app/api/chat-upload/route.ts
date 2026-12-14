@@ -1,0 +1,70 @@
+import { randomUUID } from "node:crypto";
+import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
+import { apiUser } from "@/lib/session";
+import { db } from "@/lib/db";
+import { notifyChatMessage } from "@/lib/notify";
+import { prepareContent } from "@/lib/rich";
+import { getStorage } from "@/lib/storage";
+import { slugify } from "@/lib/utils";
+
+/**
+ * Pièces jointes d'une conversation privée. Multipart : conversationId, files[] (1 à 10), html facultatif, important.
+ * Les fichiers ne sont visibles que des membres de la conversation.
+ */
+export async function POST(req: Request) {
+  const user = await apiUser();
+  if (!user) return NextResponse.json({ error: "Connectez-vous d’abord." }, { status: 401 });
+  const form = await req.formData();
+  const conversationId = String(form.get("conversationId") ?? "");
+  const member = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId, userId: user.id } } });
+  if (!member) return NextResponse.json({ error: "Conversation introuvable." }, { status: 404 });
+  const content = prepareContent({ html: form.get("html")?.toString() });
+  if ("error" in content) return NextResponse.json({ error: content.error }, { status: 400 });
+  const important = form.get("important") === "1";
+  const files = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+  if (files.length === 0) return NextResponse.json({ error: "Aucun fichier." }, { status: 400 });
+  if (files.length > 10) return NextResponse.json({ error: "10 fichiers maximum à la fois." }, { status: 400 });
+  const maxBytes = Number(process.env.MAX_UPLOAD_MB ?? 25) * 1024 * 1024;
+  const tooBig = files.find((f) => f.size > maxBytes);
+  if (tooBig) return NextResponse.json({ error: `${tooBig.name} dépasse ${process.env.MAX_UPLOAD_MB ?? 25} Mo.` }, { status: 413 });
+
+  const storage = getStorage();
+  const stored: { key: string; file: File }[] = [];
+  try {
+    for (const file of files) {
+      const ext = file.name.includes(".") ? "." + slugify(file.name.split(".").pop() ?? "") : "";
+      const key = `conversations/${conversationId}/${randomUUID()}${ext}`;
+      await storage.put(key, Buffer.from(await file.arrayBuffer()), file.type || "application/octet-stream");
+      stored.push({ key, file });
+    }
+  } catch (err) {
+    await Promise.all(stored.map((s) => storage.delete(s.key).catch(() => {})));
+    console.error(err);
+    return NextResponse.json({ error: "L’envoi a échoué. Réessayez." }, { status: 500 });
+  }
+
+  const now = new Date();
+  const names = stored.map((s) => s.file.name.slice(0, 200));
+  const body = content.body || `📎 ${names.join(", ")}`;
+  const messageId = await db.$transaction(async (tx) => {
+    const m = await tx.chatMessage.create({ data: { conversationId, authorId: user.id, body, html: content.body ? content.html : null, important, createdAt: now } });
+    await tx.chatFile.createMany({
+      data: stored.map(({ key, file }, i) => ({
+        conversationId,
+        uploaderId: user.id,
+        messageId: m.id,
+        name: names[i],
+        mimeType: file.type || "application/octet-stream",
+        size: file.size,
+        storageKey: key,
+      })),
+    });
+    await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: now } });
+    await tx.conversationMember.update({ where: { id: member.id }, data: { lastReadAt: now, seenAt: now, markedUnread: false, typingAt: null } });
+    return m.id;
+  });
+  notifyChatMessage(conversationId, user.id, body, important);
+  revalidatePath("/", "layout");
+  return NextResponse.json({ messageId, count: stored.length });
+}

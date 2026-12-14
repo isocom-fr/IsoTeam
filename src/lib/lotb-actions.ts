@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
 import { CHOOSABLE, type PresenceKey } from "@/lib/presence";
 import { parisMidnight } from "@/lib/status";
+import { prepareContent } from "@/lib/rich";
 
 /** Présence choisie dans le menu du compte (null = automatique). */
 export async function setPresence(value: string | null) {
@@ -103,4 +104,41 @@ export async function setWeeklyDigest(on: boolean) {
   const user = await requireUser();
   await db.user.update({ where: { id: user.id }, data: { weeklyDigest: on } });
   revalidatePath("/compte");
+}
+
+/** « Planifier un message » : conversation ou nouvelle publication de canal, envoyé par le réveil programmé. */
+export async function scheduleMessage(
+  target: { conversationId: string } | { channelId: string },
+  input: { html: string; sendAt: string; important?: boolean; subject?: string },
+): Promise<{ error?: string; id?: string }> {
+  const user = await requireUser();
+  const sendAt = new Date(input.sendAt);
+  if (Number.isNaN(sendAt.getTime())) return { error: "Date d’envoi invalide." };
+  if (sendAt.getTime() < Date.now() + 60_000) return { error: "Choisissez une heure dans le futur." };
+  if (sendAt.getTime() > Date.now() + 365 * 86400_000) return { error: "Un an maximum." };
+  const content = prepareContent({ html: input.html });
+  if ("error" in content) return { error: content.error };
+  const subject = "channelId" in target ? input.subject?.trim().slice(0, 200) || null : null;
+  if (!content.body && !subject) return { error: "Écrivez d’abord un message." };
+  if ("conversationId" in target) {
+    const m = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: target.conversationId, userId: user.id } } });
+    if (!m) return { error: "Conversation introuvable." };
+  } else {
+    const channel = await db.channel.findUnique({ where: { id: target.channelId }, select: { teamId: true } });
+    if (!channel) return { error: "Ce canal n’existe plus." };
+    await requireMember(channel.teamId, user.id);
+  }
+  if ((await db.scheduledMessage.count({ where: { authorId: user.id, sentAt: null } })) >= 100) return { error: "Trop de messages planifiés." };
+  const s = await db.scheduledMessage.create({
+    data: { authorId: user.id, ...target, subject, html: input.html, important: !!input.important, sendAt },
+  });
+  revalidatePath("/", "layout");
+  return { id: s.id };
+}
+
+/** Annule un message planifié pas encore envoyé. */
+export async function cancelScheduled(id: string) {
+  const user = await requireUser();
+  await db.scheduledMessage.deleteMany({ where: { id, authorId: user.id, OR: [{ sentAt: null }, { error: { not: null } }] } });
+  revalidatePath("/", "layout");
 }
