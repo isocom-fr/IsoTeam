@@ -4,6 +4,7 @@ import { DeletedNotice, EditableMessage } from "@/components/client/message-acti
 import { LocalTime } from "@/components/client/misc";
 import { Reactions, type ReactionSummary } from "@/components/client/reactions";
 import { editSource } from "@/lib/rich";
+import { ProfileCardTrigger } from "@/components/client/presence";
 
 export type MessageData = {
   id: string;
@@ -97,7 +98,7 @@ export function MessageItem({
         following={!m.threadMutes?.length}
         meta={
           <p className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
-            <span className="font-semibold">{m.author.name}</span>
+            {m.author.id ? <ProfileCardTrigger id={m.author.id} inline>{m.author.name}</ProfileCardTrigger> : <span className="font-semibold">{m.author.name}</span>}
             <span className="text-xs text-muted"><LocalTime iso={m.createdAt.toISOString()} /></span>
             {m.editedAt && <span className="text-xs text-muted">Modifié</span>}
             {m.pinnedAt && <span className="text-xs text-muted" title="Épinglé en haut du canal">📌 Épinglé</span>}

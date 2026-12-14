@@ -11,6 +11,7 @@ import { plainText } from "@/lib/emojis";
 import { currentStatus } from "@/lib/status";
 import { effectivePresence, PRESENCES, typingNames } from "@/lib/presence";
 import { MuteToggle } from "@/components/client/lotb";
+import { ProfileCardTrigger } from "@/components/client/presence";
 import { IconBack } from "@/components/icons";
 import { ConvAvatar } from "@/components/conv-avatar";
 import { ChatComposer, MarkRead, ParticipantsMenu } from "@/components/client/chat";
@@ -124,7 +125,7 @@ export async function ConversationView({
                   <div className={`flex min-w-0 max-w-[85%] flex-col sm:max-w-[75%] ${mine ? "items-end" : "items-start"}`}>
                     {!grouped && (
                       <p className="mb-0.5 px-1 text-xs text-muted">
-                        {!mine && <span className="mr-2 font-semibold text-text">{m.author.name}</span>}
+                        {!mine && <span className="mr-2 text-text"><ProfileCardTrigger id={m.author.id} inline>{m.author.name}</ProfileCardTrigger></span>}
                         <LocalTime iso={m.createdAt.toISOString()} />
                       </p>
                     )}

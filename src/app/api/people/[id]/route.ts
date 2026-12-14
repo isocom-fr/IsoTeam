@@ -22,6 +22,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/people/[id]">) 
       presence: effectivePresence(u),
       status: status.message,
       location: status.locationLabel,
+      lastSeen: u.lastSeenAt?.toISOString() ?? null,
       me: u.id === me.id,
     },
     { headers: { "Cache-Control": "no-store" } },
