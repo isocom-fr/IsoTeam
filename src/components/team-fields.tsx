@@ -17,7 +17,7 @@ export function TeamFields({ defaults }: { defaults?: { name?: string; descripti
             ["PRIVATE", "Privée", "Seules les personnes ajoutées par un propriétaire."],
           ].map(([v, t, d]) => (
             <label key={v} className="flex cursor-pointer gap-3 rounded-lg border border-line p-3 has-[:checked]:border-brand has-[:checked]:bg-brand-soft/50">
-              <input type="radio" name="visibility" value={v} defaultChecked={(defaults?.visibility ?? "PUBLIC") === v} className="mt-1 accent-[#1e3151]" />
+              <input type="radio" name="visibility" value={v} defaultChecked={(defaults?.visibility ?? "PUBLIC") === v} className="mt-1 accent-[#1e304f]" />
               <span>
                 <span className="block text-sm font-semibold">{t}</span>
                 <span className="block text-xs text-muted">{d}</span>

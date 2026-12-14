@@ -176,7 +176,7 @@ export function RichEditor({
                 onMouseDown={(e) => { e.preventDefault(); suggest.command({ id: m.id, label: m.label }); }}
                 className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm ${i === suggest.index ? "bg-navy-50" : "hover:bg-paper"}`}
               >
-                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-white" style={{ background: m.color ?? "#1e3151" }}>
+                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-white" style={{ background: m.color ?? "#1e304f" }}>
                   {m.color ? initials(m.label) : "@"}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{m.label}</span>

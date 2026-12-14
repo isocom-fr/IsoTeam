@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LogoMark } from "@/components/logo";
 import { isGifUrl } from "@/lib/emojis";
 import { fileKind, formatBytes, initials, type FileKind } from "@/lib/utils";
 
@@ -122,11 +123,7 @@ export function MessageBody({ text, names = [], className = "" }: { text: string
 export function EmptyState({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-line bg-white/60 px-6 py-12 text-center">
-      <svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true" className="mb-3">
-        <path d="M22.4 12.6A8.6 8.6 0 1 0 22.4 24.8M8 11.2v8" fill="none" stroke="#eb6a65" strokeWidth="2.4" strokeLinecap="round" opacity=".7" />
-        <circle cx="8" cy="6.6" r="2.2" fill="#1e3151" />
-        <circle cx="13.2" cy="18.7" r="1.2" fill="#1e3151" /><circle cx="16.8" cy="18.7" r="1.2" fill="#1e3151" /><circle cx="20.4" cy="18.7" r="1.2" fill="#1e3151" />
-      </svg>
+      <LogoMark size={56} className="mb-3 opacity-80" />
       <h3 className="font-display text-base font-semibold text-navy">{title}</h3>
       {children && <div className="mt-1 max-w-sm text-sm text-muted">{children}</div>}
       {action && <div className="mt-4">{action}</div>}
