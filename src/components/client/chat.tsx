@@ -17,7 +17,7 @@ import { initials } from "@/lib/utils";
 import { IconSend, IconX } from "@/components/icons";
 import { EmojiButton, GifButton, GifPreview, type Gif } from "@/components/client/expression-picker";
 import { FormatToggle, ImportantToggle, messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
-import { MoreMenu } from "@/components/client/message-actions";
+import { MoreMenu, QUOTE_EVENT } from "@/components/client/message-actions";
 
 /** Sur mobile : liste OU conversation ouverte. Sur ordinateur : les deux côte à côte. */
 export function ConversationShell({ panel, children }: { panel: React.ReactNode; children: React.ReactNode }) {
@@ -92,6 +92,12 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
   const [pending, start] = useTransition();
   const editor = useRef<RichEditorHandle>(null);
   const canSend = (!empty || !!gif) && !pending;
+  // « Répondre avec une citation » depuis le menu d'un message.
+  useEffect(() => {
+    const on = (ev: Event) => editor.current?.insertQuote((ev as CustomEvent<{ html: string }>).detail.html);
+    window.addEventListener(QUOTE_EVENT, on);
+    return () => window.removeEventListener(QUOTE_EVENT, on);
+  }, []);
 
   function send() {
     if (!canSend) return;
@@ -118,9 +124,9 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
       <RichEditor id={`chat-${conversationId}`} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={setEmpty} autoFocus toolbar={format} />
       {gif && <GifPreview gif={gif} onRemove={() => setGif(null)} />}
       <div className="flex items-center justify-between gap-2 px-1.5 pb-1.5">
+        <FormatToggle on={format} onToggle={() => setFormat(!format)} />
         <EmojiButton onPick={(e) => editor.current?.insertText(e)} />
         <GifButton onPick={setGif} />
-        <FormatToggle on={format} onToggle={() => setFormat(!format)} />
         <ImportantToggle on={important} onToggle={() => setImportant(!important)} />
         {error ? <span className="truncate px-1.5 text-xs text-red-700">{error}</span> : <span className="hidden truncate px-1.5 text-xs text-muted lg:inline">Entrée pour envoyer · Maj+Entrée pour aller à la ligne</span>}
         <button type="button" onClick={send} disabled={!canSend} className="ml-auto rounded p-1.5 text-navy hover:bg-navy-50 disabled:text-muted/50 disabled:hover:bg-transparent" aria-label="Envoyer" title="Envoyer">

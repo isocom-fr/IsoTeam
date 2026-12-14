@@ -10,6 +10,8 @@ export type MentionItem = { id: string; label: string; hint?: string; color?: st
 
 export type RichEditorHandle = {
   insertText: (text: string) => void;
+  /** Insère un bloc HTML (citation) au début du message. */
+  insertQuote: (html: string) => void;
   clear: () => void;
   focus: () => void;
   getHTML: () => string;

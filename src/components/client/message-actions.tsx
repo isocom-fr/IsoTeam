@@ -14,7 +14,7 @@ import {
   undoDeleteMessage,
 } from "@/lib/actions";
 import { useRouter } from "next/navigation";
-import { Bookmark, BookmarkMinus, EyeOff, Forward, Languages, Link2, ListTodo, Mail, Pencil, Pin, PinOff, SmilePlus, Trash2, type LucideIcon } from "lucide-react";
+import { Bookmark, BookmarkMinus, Eye, EyeOff, Forward, Quote, Languages, Link2, ListTodo, Mail, Pencil, Pin, PinOff, SmilePlus, Trash2, type LucideIcon } from "lucide-react";
 import { markChannelMessageUnread } from "@/lib/forward-actions";
 import { QUICK_REACTIONS } from "@/lib/emoji";
 import { Emoji } from "@/components/emoji";
@@ -48,7 +48,15 @@ function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLE
   }, [open, close, ref]);
 }
 
-export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; hidden?: boolean; icon?: LucideIcon; sep?: boolean };
+export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; hidden?: boolean; icon?: LucideIcon; sep?: boolean; /** Raccourci clavier actif quand le menu est ouvert, comme dans Teams. */ kbd?: string };
+
+/** « Répondre avec une citation » : la zone de saisie de la discussion écoute cet événement. */
+export const QUOTE_EVENT = "isoteams:quote";
+const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function quoteMessage(author: string, text: string) {
+  const body = text.trim().split(/\n+/).slice(0, 6).map((l) => `<p>${escapeHtml(l.slice(0, 300))}</p>`).join("");
+  window.dispatchEvent(new CustomEvent(QUOTE_EVENT, { detail: { html: `<blockquote><p><strong>${escapeHtml(author)}</strong></p>${body}</blockquote><p></p>` } }));
+}
 
 /** Menu « Autres options » d'un message. */
 export function MoreMenu({ items, align = "right", label = "Autres options" }: { items: MenuItem[]; align?: "left" | "right"; label?: string }) {
@@ -56,6 +64,24 @@ export function MoreMenu({ items, align = "right", label = "Autres options" }: {
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), ref);
   const shown = items.filter((i) => !i.hidden);
+  const shownRef = useRef(shown);
+  useEffect(() => {
+    shownRef.current = shown;
+  });
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const key = e.key === "Delete" ? "Suppr" : e.key.toUpperCase();
+      const hit = shownRef.current.find((i) => i.kbd === key);
+      if (!hit) return;
+      e.preventDefault();
+      setOpen(false);
+      hit.onSelect();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
   if (shown.length === 0) return null;
   return (
     <div ref={ref} className="relative">
@@ -63,12 +89,13 @@ export function MoreMenu({ items, align = "right", label = "Autres options" }: {
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
       </button>
       {open && (
-        <ul role="menu" className={`absolute top-7 z-40 w-64 overflow-hidden rounded-lg border border-line bg-white py-1 text-sm shadow-xl ${align === "right" ? "right-0" : "left-0"}`}>
+        <ul role="menu" className={`absolute top-7 z-40 w-72 overflow-hidden rounded-lg border border-line bg-white py-1 text-sm shadow-xl ${align === "right" ? "right-0" : "left-0"}`}>
           {shown.map((i) => (
             <li key={i.label} role="none" className={i.sep ? "mt-1 border-t border-line pt-1" : ""}>
               <button type="button" role="menuitem" onClick={() => { setOpen(false); i.onSelect(); }} className={`flex w-full items-center gap-3 px-3 py-2 text-left ${i.danger ? "text-red-700 hover:bg-red-50" : "hover:bg-paper"}`}>
                 {i.icon ? <i.icon size={16} strokeWidth={2} className={i.danger ? "" : "text-muted"} aria-hidden /> : <span className="w-4" />}
-                {i.label}
+                <span className="flex-1">{i.label}</span>
+                {i.kbd && <kbd className="font-sans text-xs text-muted">{i.kbd}</kbd>}
               </button>
             </li>
           ))}
@@ -276,12 +303,12 @@ export function EditableMessage({
             canEdit={canEdit && !!source}
             onEdit={() => { setSubj(subject ?? ""); setEditing(true); }}
             items={[
-              { label: "Transférer", icon: Forward, onSelect: () => setForwarding(true) },
+              { label: "Transférer", icon: Forward, kbd: "F", onSelect: () => setForwarding(true) },
               { label: copied ? "Lien copié" : "Copier le lien", icon: Link2, onSelect: () => { void navigator.clipboard?.writeText(messageLink(id)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); } },
-              { label: saved ? "Retirer des éléments enregistrés" : "Enregistrer ce message", icon: saved ? BookmarkMinus : Bookmark, onSelect: () => run(() => toggleSaved("message", id)) },
-              { label: "Supprimer", icon: Trash2, danger: true, hidden: !canDelete, onSelect: () => run(() => deleteMessage(id)) },
-              { label: pinned ? "Désépingler" : "Épingler pour tout le monde", icon: pinned ? PinOff : Pin, onSelect: () => run(() => pinMessage(id, !pinned)), hidden: !canPin },
-              { label: "Marquer comme non lu", icon: EyeOff, sep: true, hidden: mine || !canReact, onSelect: () => run(() => markChannelMessageUnread(id)) },
+              { label: saved ? "Retirer des éléments enregistrés" : "Enregistrer ce message", icon: saved ? BookmarkMinus : Bookmark, kbd: "S", onSelect: () => run(() => toggleSaved("message", id)) },
+              { label: "Supprimer", icon: Trash2, danger: true, kbd: "Suppr", hidden: !canDelete, onSelect: () => run(() => deleteMessage(id)) },
+              { label: pinned ? "Désépingler" : "Épingler pour tout le monde", icon: pinned ? PinOff : Pin, kbd: "P", onSelect: () => run(() => pinMessage(id, !pinned)), hidden: !canPin },
+              { label: "Marquer comme non lu", icon: EyeOff, kbd: "U", sep: true, hidden: mine || !canReact, onSelect: () => run(() => markChannelMessageUnread(id)) },
               { label: "Partager par e-mail", icon: Mail, sep: mine || !canReact, onSelect: () => shareByMail([subject, text].filter(Boolean).join("\n\n"), id) },
               { label: "Traduire", icon: Languages, hidden: !text, onSelect: () => translate(text) },
               { label: "Créer une tâche", icon: ListTodo, sep: true, onSelect: () => run(async () => router.push((await createTaskFromMessage("message", id)).href)) },
@@ -303,7 +330,7 @@ export function EditableMessage({
   );
 }
 
-/** Bulle de conversation : menu « … » (enregistrer, épingler, non lu, modifier, supprimer). */
+/** Bulle de conversation, disposée comme dans Teams : barre au survol posée sur le haut de la bulle, statut de lecture à droite. */
 export function ChatBubble({
   id,
   conversationId,
@@ -313,6 +340,9 @@ export function ChatBubble({
   saved,
   children,
   text = "",
+  author = "",
+  status,
+  readBy,
 }: {
   id: string;
   conversationId: string;
@@ -322,13 +352,21 @@ export function ChatBubble({
   saved: boolean;
   children: React.ReactNode;
   text?: string;
+  author?: string;
+  /** Pictogramme d'envoi / de lecture, affiché à droite de la bulle. */
+  status?: React.ReactNode;
+  /** Discussion de groupe : qui a lu ce message. */
+  readBy?: { names: string[]; total: number };
 }) {
   const [editing, setEditing] = useState(false);
   const [forwarding, setForwarding] = useState(false);
+  const [readers, setReaders] = useState(false);
   const [copied, setCopied] = useState(false);
   const router = useRouter();
   const [, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const readersRef = useRef<HTMLDivElement>(null);
+  useDismiss(readers, () => setReaders(false), readersRef);
   const run = (fn: () => Promise<unknown>) => start(async () => {
     setError(null);
     try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : "Action impossible."); }
@@ -339,32 +377,44 @@ export function ChatBubble({
         <EditBox id={id} source={source} onCancel={() => setEditing(false)} onSave={(html) => editChatMessage(id, html)} />
       </div>
     );
+  const n = readBy?.names.length ?? 0;
   return (
-    <div className={`group/bubble relative flex items-start gap-1 ${mine ? "flex-row-reverse" : ""}`}>
-      {children}
-      <div className="flex shrink-0 items-center opacity-100 transition sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/bubble:opacity-100 [&:has([aria-expanded=true])]:opacity-100">
-        <MessageToolbar
-          messageId={id}
-          canReact
-          canEdit={mine && !!source}
-          onEdit={() => setEditing(true)}
-          align={mine ? "right" : "left"}
-          items={[
-            { label: "Transférer", icon: Forward, onSelect: () => setForwarding(true) },
-            { label: copied ? "Lien copié" : "Copier le lien", icon: Link2, onSelect: () => { void navigator.clipboard?.writeText(messageLink(id)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); } },
-            { label: saved ? "Retirer des éléments enregistrés" : "Enregistrer ce message", icon: saved ? BookmarkMinus : Bookmark, onSelect: () => run(() => toggleSaved("chat", id)) },
-            { label: "Supprimer", icon: Trash2, danger: true, hidden: !mine, onSelect: () => run(() => deleteChatMessage(id)) },
-            { label: pinned ? "Désépingler" : "Épingler pour tout le monde", icon: pinned ? PinOff : Pin, onSelect: () => run(() => pinChatMessage(id, !pinned)) },
-            { label: "Marquer comme non lu", icon: EyeOff, sep: true, hidden: mine, onSelect: () => run(() => markConversationUnread(conversationId, id)) },
-            { label: "Partager par e-mail", icon: Mail, sep: mine, onSelect: () => shareByMail(text, id) },
-            { label: "Traduire", icon: Languages, hidden: !text, onSelect: () => translate(text) },
-            { label: "Créer une tâche", icon: ListTodo, sep: true, onSelect: () => run(async () => router.push((await createTaskFromMessage("chat", id)).href)) },
-            { label: "Modifier", icon: Pencil, onSelect: () => setEditing(true), hidden: !mine || !source },
-          ]}
-        />
+    <div className={`group/bubble flex items-end gap-1.5 ${mine ? "justify-end" : ""}`}>
+      <div className={`relative flex min-w-0 items-start gap-1 ${mine ? "flex-row-reverse" : ""}`}>
+        {children}
+        <div className={`flex shrink-0 items-center opacity-100 transition sm:absolute sm:-top-6 sm:z-20 sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/bubble:opacity-100 [&:has([aria-expanded=true])]:opacity-100 ${mine ? "sm:right-1" : "sm:left-1"}`}>
+          <MessageToolbar
+            messageId={id}
+            canReact
+            canEdit={mine && !!source}
+            onEdit={() => setEditing(true)}
+            align={mine ? "right" : "left"}
+            items={[
+              { label: "Répondre avec une citation", icon: Quote, kbd: "Q", hidden: !text, onSelect: () => quoteMessage(mine ? "Vous" : author, text) },
+              { label: "Transférer", icon: Forward, kbd: "F", onSelect: () => setForwarding(true) },
+              { label: copied ? "Lien copié" : "Copier le lien", icon: Link2, onSelect: () => { void navigator.clipboard?.writeText(messageLink(id)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); } },
+              { label: saved ? "Retirer des éléments enregistrés" : "Enregistrer ce message", icon: saved ? BookmarkMinus : Bookmark, kbd: "S", onSelect: () => run(() => toggleSaved("chat", id)) },
+              { label: "Supprimer", icon: Trash2, danger: true, kbd: "Suppr", hidden: !mine, onSelect: () => run(() => deleteChatMessage(id)) },
+              { label: pinned ? "Désépingler" : "Épingler pour tout le monde", icon: pinned ? PinOff : Pin, kbd: "P", onSelect: () => run(() => pinChatMessage(id, !pinned)) },
+              { label: `Lu par ${n} membre${n > 1 ? "s" : ""} sur ${readBy?.total ?? 0}`, icon: Eye, hidden: !readBy, onSelect: () => setReaders(true) },
+              { label: "Marquer comme non lu", icon: EyeOff, kbd: "U", sep: true, hidden: mine, onSelect: () => run(() => markConversationUnread(conversationId, id)) },
+              { label: "Partager par e-mail", icon: Mail, sep: mine, onSelect: () => shareByMail(text, id) },
+              { label: "Traduire", icon: Languages, hidden: !text, onSelect: () => translate(text) },
+              { label: "Créer une tâche", icon: ListTodo, sep: true, onSelect: () => run(async () => router.push((await createTaskFromMessage("chat", id)).href)) },
+              { label: "Modifier", icon: Pencil, onSelect: () => setEditing(true), hidden: !mine || !source },
+            ]}
+          />
+        </div>
+        {readers && readBy && (
+          <div ref={readersRef} className={`absolute top-full z-40 mt-1 w-60 rounded-lg border border-line bg-white p-3 text-sm shadow-xl ${mine ? "right-0" : "left-0"}`}>
+            <p className="mb-1.5 font-semibold">Lu par {n} sur {readBy.total}</p>
+            {n === 0 ? <p className="text-muted">Personne pour l’instant.</p> : <ul className="space-y-0.5">{readBy.names.map((name) => <li key={name}>{name}</li>)}</ul>}
+          </div>
+        )}
       </div>
+      {status}
       {forwarding && <ForwardDialog source={{ kind: "chat", id }} onClose={() => setForwarding(false)} />}
-      {error && <p className="absolute top-full text-xs text-red-700">{error}</p>}
+      {error && <p className="text-xs text-red-700">{error}</p>}
     </div>
   );
 }

@@ -155,6 +155,7 @@ export function RichEditor({
     if (!handleRef || !editor) return;
     handleRef.current = {
       insertText: (text) => editor.chain().focus().insertContent(text).run(),
+      insertQuote: (html) => editor.chain().focus("start").insertContentAt(0, html).focus("end").run(),
       clear: () => editor.commands.clearContent(true),
       focus: () => editor.commands.focus("end"),
       getHTML: () => (editor.isEmpty ? "" : editor.getHTML()),
