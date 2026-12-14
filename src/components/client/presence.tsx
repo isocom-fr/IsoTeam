@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { PRESENCES, type PresenceKey } from "@/lib/presence";
 import { initials } from "@/lib/utils";
 import { sendQuickMessage } from "@/lib/actions";
+import { anchorStyle } from "@/lib/anchor";
 import { Briefcase, ChevronRight, Mail, MessageCircle, SendHorizontal } from "lucide-react";
 
 /* ---------- Présence : une seule requête groupée pour tous les avatars de la page, relue chaque minute ---------- */
@@ -227,7 +228,7 @@ export function ProfileCardTrigger({ id, children, inline = false }: { id: strin
   const [open, setOpen] = useState(false);
   const [person, setPerson] = useState<Person | null>(people.get(id) ?? null);
   const [error, setError] = useState(false);
-  const [up, setUp] = useState(false);
+  const [pos, setPos] = useState<React.CSSProperties>({});
   const ref = useRef<HTMLSpanElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clear = () => {
@@ -239,15 +240,16 @@ export function ProfileCardTrigger({ id, children, inline = false }: { id: strin
     if (!open) return;
     const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const onScroll = (e: Event) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+    window.addEventListener("scroll", onScroll, true);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); window.removeEventListener("scroll", onScroll, true); };
   }, [open]);
   const show = () => {
     clear();
     if (open) return;
-    const r = ref.current?.getBoundingClientRect();
-    setUp(!!r && window.innerHeight - r.bottom < 440 && r.top > 440);
+    setPos(anchorStyle(ref.current, 340, 440));
     setOpen(true);
     setError(false);
     fetch(`/api/people/${id}`, { cache: "no-store" })
@@ -283,7 +285,7 @@ export function ProfileCardTrigger({ id, children, inline = false }: { id: strin
         {children}
       </button>
       {open && (
-        <div role="dialog" aria-label="Carte de profil" className={`absolute left-0 z-50 w-[340px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-line bg-white text-left text-sm font-normal text-text shadow-2xl ${up ? "bottom-full mb-1" : "top-full mt-1"}`}>
+        <div role="dialog" aria-label="Carte de profil" style={pos} className="z-50 overflow-y-auto rounded-lg border border-line bg-white text-left text-sm font-normal text-text shadow-2xl">
           {error && <p className="p-5 text-muted">Profil indisponible.</p>}
           {!error && !p && <p className="p-5 text-muted">Chargement…</p>}
           {p && <Card p={p} />}

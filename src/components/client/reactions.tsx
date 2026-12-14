@@ -5,6 +5,7 @@ import { toggleChatReaction, toggleReaction } from "@/lib/actions";
 import { IconSmile } from "@/components/icons";
 import { Emoji } from "@/components/emoji";
 import { EmojiPanel } from "@/components/client/emoji-panel";
+import { anchorStyle } from "@/lib/anchor";
 
 /** Demande de réaction venue de la barre rapide au survol du message (voir QuickReactBar). */
 export const REACT_EVENT = "isoteams:react";
@@ -26,6 +27,7 @@ export function Reactions({
   align?: "left" | "right";
 }) {
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<React.CSSProperties>({});
   const [, start] = useTransition();
   const [optimistic, apply] = useOptimistic(reactions, (state: ReactionSummary[], emoji: string) => {
     const found = state.find((r) => r.emoji === emoji);
@@ -93,7 +95,7 @@ export function Reactions({
       {canReact && (
         <button
           type="button"
-          onClick={() => setOpen(!open)}
+          onClick={(e) => { setPos(anchorStyle(e.currentTarget, 352, 430, align)); setOpen(!open); }}
           className={`h-[26px] w-[34px] items-center justify-center rounded-full border border-line bg-white text-muted hover:bg-paper hover:text-text ${empty ? "inline-flex sm:hidden" : "inline-flex"}`}
           aria-label="Ajouter une réaction"
           aria-expanded={open}
@@ -103,7 +105,7 @@ export function Reactions({
         </button>
       )}
       {open && (
-        <div className={`absolute top-8 z-30 overflow-hidden rounded-lg border border-line bg-white shadow-xl ${align === "right" ? "right-0" : "left-0"}`}>
+        <div style={{ ...pos, width: undefined }} className="z-50 overflow-hidden rounded-lg border border-line bg-white shadow-xl">
           <EmojiPanel onPick={toggle} />
         </div>
       )}
