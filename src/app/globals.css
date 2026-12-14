@@ -25,8 +25,10 @@
   --color-muted: #616161;
   --color-text: #242424;
 
-  --font-sans: var(--font-body), "Segoe UI", ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-head), var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  /* Texte : police système (Segoe UI sous Windows, comme Teams ; San Francisco sur Mac et iPhone ; Roboto sur Android).
+     Ces polices sont optimisées pour l'écran de chaque système : texte plus net qu'une police web. */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-head), "Segoe UI", system-ui, sans-serif;
 }
 
 html,
@@ -73,6 +75,9 @@ body {
 .scrollbar-thin {
   scrollbar-width: thin;
 }
+
+/* Émojis Fluent insérés dans le texte des messages */
+.emoji-inline { display: inline-block; width: 1.35em; height: 1.35em; vertical-align: -0.3em; margin: 0 0.05em; }
 
 /* Messages en mise en forme riche (affichage et éditeur) */
 .rich > * + *, .rich li > * + * { margin-top: 0.35em; }

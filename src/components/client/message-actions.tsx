@@ -14,6 +14,13 @@ import {
   undoDeleteMessage,
 } from "@/lib/actions";
 import { useRouter } from "next/navigation";
+import { Bookmark, BookmarkMinus, EyeOff, Forward, Languages, Link2, ListTodo, Mail, Pencil, Pin, PinOff, SmilePlus, Trash2, type LucideIcon } from "lucide-react";
+import { markChannelMessageUnread } from "@/lib/forward-actions";
+import { QUICK_REACTIONS } from "@/lib/emoji";
+import { Emoji } from "@/components/emoji";
+import { EmojiPanel, pushRecentEmoji } from "@/components/client/emoji-panel";
+import { REACT_EVENT, type ReactEventDetail } from "@/components/client/reactions";
+import { ForwardDialog } from "@/components/client/forward-dialog";
 import { createTaskFromMessage } from "@/lib/task-card-actions";
 import dynamic from "next/dynamic";
 import { messageHtml, FormatToggle, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor-bits";
@@ -41,7 +48,7 @@ function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLE
   }, [open, close, ref]);
 }
 
-export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; hidden?: boolean };
+export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; hidden?: boolean; icon?: LucideIcon; sep?: boolean };
 
 /** Menu « Autres options » d'un message. */
 export function MoreMenu({ items, align = "right", label = "Autres options" }: { items: MenuItem[]; align?: "left" | "right"; label?: string }) {
@@ -56,15 +63,84 @@ export function MoreMenu({ items, align = "right", label = "Autres options" }: {
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
       </button>
       {open && (
-        <ul role="menu" className={`absolute top-7 z-40 w-56 overflow-hidden rounded-md border border-line bg-white py-1 text-sm shadow-lg ${align === "right" ? "right-0" : "left-0"}`}>
+        <ul role="menu" className={`absolute top-7 z-40 w-64 overflow-hidden rounded-lg border border-line bg-white py-1 text-sm shadow-xl ${align === "right" ? "right-0" : "left-0"}`}>
           {shown.map((i) => (
-            <li key={i.label} role="none">
-              <button type="button" role="menuitem" onClick={() => { setOpen(false); i.onSelect(); }} className={`block w-full px-3 py-1.5 text-left ${i.danger ? "text-red-700 hover:bg-red-50" : "hover:bg-paper"}`}>
+            <li key={i.label} role="none" className={i.sep ? "mt-1 border-t border-line pt-1" : ""}>
+              <button type="button" role="menuitem" onClick={() => { setOpen(false); i.onSelect(); }} className={`flex w-full items-center gap-3 px-3 py-2 text-left ${i.danger ? "text-red-700 hover:bg-red-50" : "hover:bg-paper"}`}>
+                {i.icon ? <i.icon size={16} strokeWidth={2} className={i.danger ? "" : "text-muted"} aria-hidden /> : <span className="w-4" />}
                 {i.label}
               </button>
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+/** Lien direct vers un message (page actuelle + ancre). */
+function messageLink(id: string) {
+  const u = new URL(window.location.href);
+  u.hash = `msg-${id}`;
+  return u.toString();
+}
+const shareByMail = (text: string, id: string) =>
+  window.open(`mailto:?subject=${encodeURIComponent("Message IsoTeams")}&body=${encodeURIComponent(`${text.slice(0, 1500)}\n\n${messageLink(id)}`)}`, "_self");
+const translate = (text: string) =>
+  window.open(`https://translate.google.com/?sl=auto&tl=fr&op=translate&text=${encodeURIComponent(text.slice(0, 4000))}`, "_blank", "noopener,noreferrer");
+
+/**
+ * Barre au survol d'un message, comme dans Teams : réactions rapides, autres réactions, modifier, menu « … ».
+ * Sur téléphone (pas de survol), seul le menu « … » reste visible.
+ */
+function MessageToolbar({
+  messageId,
+  canReact,
+  canEdit,
+  onEdit,
+  items,
+  align = "right",
+}: {
+  messageId: string;
+  canReact: boolean;
+  canEdit: boolean;
+  onEdit: () => void;
+  items: MenuItem[];
+  align?: "left" | "right";
+}) {
+  const [picker, setPicker] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(picker, () => setPicker(false), ref);
+  const react = (emoji: string) => {
+    pushRecentEmoji(emoji);
+    window.dispatchEvent(new CustomEvent<ReactEventDetail>(REACT_EVENT, { detail: { messageId, emoji } }));
+  };
+  const btn = "flex h-8 w-8 items-center justify-center rounded-md text-muted transition hover:bg-paper hover:text-text";
+  return (
+    <div ref={ref} className="relative flex items-center gap-0.5 rounded-lg border-line bg-white sm:border sm:px-1 sm:py-0.5 sm:shadow-md">
+      {canReact && (
+        <span className="hidden items-center gap-0.5 sm:flex">
+          {QUICK_REACTIONS.map((e) => (
+            <button key={e} type="button" onClick={() => react(e)} className={`${btn} hover:scale-110`} aria-label={`Réagir avec ${e}`} title="Réagir">
+              <Emoji e={e} size={22} />
+            </button>
+          ))}
+          <button type="button" onClick={() => setPicker(!picker)} aria-expanded={picker} className={btn} aria-label="Plus de réactions" title="Plus de réactions">
+            <SmilePlus size={18} strokeWidth={2} aria-hidden />
+          </button>
+          <span className="mx-0.5 h-5 w-px bg-line" aria-hidden />
+        </span>
+      )}
+      {canEdit && (
+        <button type="button" onClick={onEdit} className={`${btn} hidden sm:flex`} aria-label="Modifier" title="Modifier">
+          <Pencil size={16} strokeWidth={2} aria-hidden />
+        </button>
+      )}
+      <MoreMenu items={items} align={align} />
+      {picker && (
+        <div className={`absolute top-full z-40 mt-1 overflow-hidden rounded-lg border border-line bg-white shadow-xl ${align === "right" ? "right-0" : "left-0"}`}>
+          <EmojiPanel onPick={(e) => { react(e); setPicker(false); }} />
+        </div>
       )}
     </div>
   );
@@ -158,6 +234,9 @@ export function EditableMessage({
   saved,
   children,
   meta,
+  canReact = false,
+  text = "",
+  mine = false,
 }: {
   id: string;
   source: EditSource;
@@ -170,8 +249,13 @@ export function EditableMessage({
   saved: boolean;
   children: React.ReactNode;
   meta: React.ReactNode;
+  canReact?: boolean;
+  text?: string;
+  mine?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
+  const [forwarding, setForwarding] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [subj, setSubj] = useState(subject ?? "");
   const router = useRouter();
   const [, start] = useTransition();
@@ -185,24 +269,29 @@ export function EditableMessage({
     <div className="min-w-0 flex-1">
       <div className="flex items-start justify-between gap-2">
         {meta}
-        <div className="opacity-100 transition sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/msg:opacity-100 [&:has([aria-expanded=true])]:opacity-100">
-          <MoreMenu
+        <div className="opacity-100 transition sm:absolute sm:-top-4 sm:right-3 sm:z-20 sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/msg:opacity-100 [&:has([aria-expanded=true])]:opacity-100">
+          <MessageToolbar
+            messageId={id}
+            canReact={canReact}
+            canEdit={canEdit && !!source}
+            onEdit={() => { setSubj(subject ?? ""); setEditing(true); }}
             items={[
-              { label: saved ? "Retirer des éléments enregistrés" : "Enregistrer ce message", onSelect: () => run(() => toggleSaved("message", id)) },
-              { label: pinned ? "Désépingler" : "Épingler", onSelect: () => run(() => pinMessage(id, !pinned)), hidden: !canPin },
-              { label: "Créer une tâche", onSelect: () => run(async () => router.push((await createTaskFromMessage("message", id)).href)) },
-              { label: "Modifier", onSelect: () => { setSubj(subject ?? ""); setEditing(true); }, hidden: !canEdit || !source },
-              {
-                label: "Supprimer",
-                danger: true,
-                hidden: !canDelete,
-                onSelect: () => run(() => deleteMessage(id)),
-              },
+              { label: "Transférer", icon: Forward, onSelect: () => setForwarding(true) },
+              { label: copied ? "Lien copié" : "Copier le lien", icon: Link2, onSelect: () => { void navigator.clipboard?.writeText(messageLink(id)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); } },
+              { label: saved ? "Retirer des éléments enregistrés" : "Enregistrer ce message", icon: saved ? BookmarkMinus : Bookmark, onSelect: () => run(() => toggleSaved("message", id)) },
+              { label: "Supprimer", icon: Trash2, danger: true, hidden: !canDelete, onSelect: () => run(() => deleteMessage(id)) },
+              { label: pinned ? "Désépingler" : "Épingler pour tout le monde", icon: pinned ? PinOff : Pin, onSelect: () => run(() => pinMessage(id, !pinned)), hidden: !canPin },
+              { label: "Marquer comme non lu", icon: EyeOff, sep: true, hidden: mine || !canReact, onSelect: () => run(() => markChannelMessageUnread(id)) },
+              { label: "Partager par e-mail", icon: Mail, sep: mine || !canReact, onSelect: () => shareByMail([subject, text].filter(Boolean).join("\n\n"), id) },
+              { label: "Traduire", icon: Languages, hidden: !text, onSelect: () => translate(text) },
+              { label: "Créer une tâche", icon: ListTodo, sep: true, onSelect: () => run(async () => router.push((await createTaskFromMessage("message", id)).href)) },
+              { label: "Modifier", icon: Pencil, onSelect: () => { setSubj(subject ?? ""); setEditing(true); }, hidden: !canEdit || !source },
             ]}
           />
         </div>
       </div>
       {error && <p className="text-xs text-red-700">{error}</p>}
+      {forwarding && <ForwardDialog source={{ kind: "message", id }} onClose={() => setForwarding(false)} />}
       {editing && source ? (
         <EditBox id={id} source={source} mentions={mentions} onCancel={() => setEditing(false)} onSave={(html) => editMessage(id, html, isRoot ? subj : undefined)}>
           {isRoot && <input className="input font-semibold" value={subj} onChange={(e) => setSubj(e.target.value)} placeholder="Objet (facultatif)" aria-label="Objet" />}
@@ -223,6 +312,7 @@ export function ChatBubble({
   pinned,
   saved,
   children,
+  text = "",
 }: {
   id: string;
   conversationId: string;
@@ -231,8 +321,11 @@ export function ChatBubble({
   pinned: boolean;
   saved: boolean;
   children: React.ReactNode;
+  text?: string;
 }) {
   const [editing, setEditing] = useState(false);
+  const [forwarding, setForwarding] = useState(false);
+  const [copied, setCopied] = useState(false);
   const router = useRouter();
   const [, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -250,18 +343,27 @@ export function ChatBubble({
     <div className={`group/bubble relative flex items-start gap-1 ${mine ? "flex-row-reverse" : ""}`}>
       {children}
       <div className="flex shrink-0 items-center opacity-100 transition sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/bubble:opacity-100 [&:has([aria-expanded=true])]:opacity-100">
-        <MoreMenu
+        <MessageToolbar
+          messageId={id}
+          canReact
+          canEdit={mine && !!source}
+          onEdit={() => setEditing(true)}
           align={mine ? "right" : "left"}
           items={[
-            { label: saved ? "Retirer des éléments enregistrés" : "Enregistrer ce message", onSelect: () => run(() => toggleSaved("chat", id)) },
-            { label: pinned ? "Désépingler" : "Épingler", onSelect: () => run(() => pinChatMessage(id, !pinned)) },
-            { label: "Créer une tâche", onSelect: () => run(async () => router.push((await createTaskFromMessage("chat", id)).href)) },
-            { label: "Marquer comme non lu", onSelect: () => run(() => markConversationUnread(conversationId, id)), hidden: mine },
-            { label: "Modifier", onSelect: () => setEditing(true), hidden: !mine || !source },
-            { label: "Supprimer", danger: true, hidden: !mine, onSelect: () => run(() => deleteChatMessage(id)) },
+            { label: "Transférer", icon: Forward, onSelect: () => setForwarding(true) },
+            { label: copied ? "Lien copié" : "Copier le lien", icon: Link2, onSelect: () => { void navigator.clipboard?.writeText(messageLink(id)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); } },
+            { label: saved ? "Retirer des éléments enregistrés" : "Enregistrer ce message", icon: saved ? BookmarkMinus : Bookmark, onSelect: () => run(() => toggleSaved("chat", id)) },
+            { label: "Supprimer", icon: Trash2, danger: true, hidden: !mine, onSelect: () => run(() => deleteChatMessage(id)) },
+            { label: pinned ? "Désépingler" : "Épingler pour tout le monde", icon: pinned ? PinOff : Pin, onSelect: () => run(() => pinChatMessage(id, !pinned)) },
+            { label: "Marquer comme non lu", icon: EyeOff, sep: true, hidden: mine, onSelect: () => run(() => markConversationUnread(conversationId, id)) },
+            { label: "Partager par e-mail", icon: Mail, sep: mine, onSelect: () => shareByMail(text, id) },
+            { label: "Traduire", icon: Languages, hidden: !text, onSelect: () => translate(text) },
+            { label: "Créer une tâche", icon: ListTodo, sep: true, onSelect: () => run(async () => router.push((await createTaskFromMessage("chat", id)).href)) },
+            { label: "Modifier", icon: Pencil, onSelect: () => setEditing(true), hidden: !mine || !source },
           ]}
         />
       </div>
+      {forwarding && <ForwardDialog source={{ kind: "chat", id }} onClose={() => setForwarding(false)} />}
       {error && <p className="absolute top-full text-xs text-red-700">{error}</p>}
     </div>
   );

@@ -129,7 +129,7 @@ export async function ConversationView({
                       </div>
                     ) : (
                       <>
-                        <ChatBubble id={m.id} conversationId={conv.id} source={mine ? editSource(m) : null} mine={mine} pinned={!!m.pinnedAt} saved={m.saved.length > 0}>
+                        <ChatBubble id={m.id} conversationId={conv.id} source={mine ? editSource(m) : null} mine={mine} pinned={!!m.pinnedAt} saved={m.saved.length > 0} text={m.body}>
                           <div className={`min-w-0 rounded-lg px-3 py-2 text-[14px] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ${mine ? "bg-navy-50" : "bg-white"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
                             {m.important && <p className="text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
                             <RichBody body={m.body} html={m.html} names={names} />

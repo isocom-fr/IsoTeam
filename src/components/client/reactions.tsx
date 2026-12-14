@@ -1,9 +1,14 @@
 "use client";
 
-import { useOptimistic, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { toggleChatReaction, toggleReaction } from "@/lib/actions";
-import { REACTIONS } from "@/lib/utils";
 import { IconSmile } from "@/components/icons";
+import { Emoji } from "@/components/emoji";
+import { EmojiPanel } from "@/components/client/emoji-panel";
+
+/** Demande de réaction venue de la barre rapide au survol du message (voir QuickReactBar). */
+export const REACT_EVENT = "isoteams:react";
+export type ReactEventDetail = { messageId: string; emoji: string };
 
 export type ReactionSummary = { emoji: string; count: number; mine: boolean; names: string[] };
 
@@ -36,10 +41,33 @@ export function Reactions({
       await (kind === "chat" ? toggleChatReaction : toggleReaction)(messageId, emoji);
     });
   }
+  const toggleRef = useRef(toggle);
+  useEffect(() => {
+    toggleRef.current = toggle;
+  });
+  useEffect(() => {
+    const on = (ev: Event) => {
+      const d = (ev as CustomEvent<ReactEventDetail>).detail;
+      if (d?.messageId === messageId) toggleRef.current(d.emoji);
+    };
+    window.addEventListener(REACT_EVENT, on);
+    return () => window.removeEventListener(REACT_EVENT, on);
+  }, [messageId]);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("pointerdown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [open]);
 
   if (!canReact && optimistic.length === 0) return null;
+  const empty = optimistic.length === 0;
   return (
-    <div className={`relative mt-1.5 flex flex-wrap items-center gap-1 ${align === "right" ? "justify-end" : ""}`}>
+    // Sans réaction : rien sur ordinateur (la barre au survol sert à réagir), le bouton « + » seul sur téléphone.
+    <div ref={box} className={`relative flex flex-wrap items-center gap-1 ${empty ? "mt-1 sm:mt-0" : "mt-1.5"} ${align === "right" ? "justify-end" : ""}`}>
       {optimistic.map((r) => (
         <button
           key={r.emoji}
@@ -52,7 +80,7 @@ export function Reactions({
             r.mine ? "border-navy/40 bg-navy-50 text-navy" : "border-line bg-white hover:bg-paper"
           }`}
         >
-          <span>{r.emoji}</span>
+          <Emoji e={r.emoji} size={18} />
           <span className="text-xs font-semibold">{r.count}</span>
         </button>
       ))}
@@ -60,7 +88,7 @@ export function Reactions({
         <button
           type="button"
           onClick={() => setOpen(!open)}
-          className="inline-flex h-[26px] w-[34px] items-center justify-center rounded-full border border-line bg-white text-muted hover:bg-paper hover:text-text"
+          className={`h-[26px] w-[34px] items-center justify-center rounded-full border border-line bg-white text-muted hover:bg-paper hover:text-text ${empty ? "inline-flex sm:hidden" : "inline-flex"}`}
           aria-label="Ajouter une réaction"
           aria-expanded={open}
         >
@@ -69,12 +97,8 @@ export function Reactions({
         </button>
       )}
       {open && (
-        <div className={`absolute top-8 z-20 flex gap-1 rounded-full border border-line bg-white px-2 py-1 shadow-lg ${align === "right" ? "right-0" : "left-0"}`}>
-          {REACTIONS.map((e) => (
-            <button key={e} type="button" onClick={() => toggle(e)} className="rounded-full p-1 text-lg transition hover:scale-125" aria-label={`Réagir avec ${e}`}>
-              {e}
-            </button>
-          ))}
+        <div className={`absolute top-8 z-30 overflow-hidden rounded-lg border border-line bg-white shadow-xl ${align === "right" ? "right-0" : "left-0"}`}>
+          <EmojiPanel onPick={toggle} />
         </div>
       )}
     </div>

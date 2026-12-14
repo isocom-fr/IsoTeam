@@ -89,7 +89,7 @@ function escapeRe(s: string) {
 }
 
 /** Texte d'un message : liens cliquables et @mentions des membres en surbrillance. */
-export function MessageBody({ text, names = [], className = "" }: { text: string; names?: string[]; className?: string }) {
+export function MessageBody({ text, names = [], className = "", renderText = (s: string): React.ReactNode => s }: { text: string; names?: string[]; className?: string; renderText?: (s: string) => React.ReactNode }) {
   const mentionRe = names.length
     ? new RegExp(`(@(?:${[...names].sort((a, b) => b.length - a.length).map(escapeRe).join("|")}))`, "g")
     : null;
@@ -109,11 +109,11 @@ export function MessageBody({ text, names = [], className = "" }: { text: string
             j % 2 === 1 ? (
               <span key={`${i}-${j}`} className="font-semibold text-coral-700">{q.slice(1)}</span>
             ) : (
-              q
+              <span key={`${i}-${j}`}>{renderText(q)}</span>
             ),
           )
         ) : (
-          p
+          <span key={i}>{renderText(p)}</span>
         ),
       )}
     </div>
