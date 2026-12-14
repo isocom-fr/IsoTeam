@@ -2,14 +2,15 @@ import "server-only";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import nodemailer from "nodemailer";
+import { sendWithGmailApi } from "./gmail-api";
 
 export type Mail = { to: string; subject: string; html: string; text: string };
-export type MailDriver = "console" | "smtp" | "off";
+export type MailDriver = "console" | "smtp" | "gmail" | "off";
 
 export function mailDriver(): MailDriver {
   // Sans configuration : fichiers locaux en développement, rien en production.
   const d = process.env.MAIL_DRIVER ?? (process.env.NODE_ENV === "production" ? "off" : "console");
-  return d === "smtp" || d === "off" ? d : "console";
+  return d === "smtp" || d === "gmail" || d === "off" ? d : "console";
 }
 
 let smtp: nodemailer.Transporter | null = null;
@@ -33,6 +34,10 @@ function smtpTransport() {
 export async function deliver(mail: Mail) {
   const driver = mailDriver();
   if (driver === "off") return;
+  if (driver === "gmail") {
+    await sendWithGmailApi({ from: process.env.MAIL_FROM ?? `IsoTeams <${process.env.GMAIL_SENDER}>`, ...mail });
+    return;
+  }
   if (driver === "smtp") {
     await smtpTransport().sendMail({
       from: process.env.MAIL_FROM ?? "IsoTeams <no-reply@localhost>",

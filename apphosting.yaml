@@ -42,22 +42,14 @@ env:
     value: https://isoteams--isoteams-c267c.europe-west4.hosted.app
   - variable: MAX_UPLOAD_MB
     value: "25"
-  # Notifications par e-mail : décommenter après avoir créé le secret isoteams-smtp-pass
-  # (et isoteams-cron-secret si Cloud Scheduler relance la file). Sans MAIL_DRIVER, rien n'est envoyé.
-  # - variable: MAIL_DRIVER
-  #   value: smtp
-  # - variable: SMTP_HOST
-  #   value: smtp-relay.gmail.com
-  # - variable: SMTP_PORT
-  #   value: "587"
-  # - variable: SMTP_USER
-  #   value: notifications@iso-com.fr
-  # - variable: SMTP_PASS
-  #   secret: isoteams-smtp-pass
-  # - variable: MAIL_FROM
-  #   value: "IsoTeams <notifications@iso-com.fr>"
-  # - variable: APP_URL
-  #   value: https://URL-APP-HOSTING
+  # Notifications par e-mail : API Gmail au nom de contact@iso-com.fr, sans mot de passe
+  # (compte de service du serveur + délégation à l'échelle du domaine, champ gmail.send).
+  - variable: MAIL_DRIVER
+    value: gmail
+  - variable: GMAIL_SENDER
+    value: contact@iso-com.fr
+  - variable: MAIL_FROM
+    value: "IsoTeams <notifications@iso-com.fr>"
   # Réveil programmé (Cloud Scheduler appelle POST /api/cron/tick chaque minute avec ce secret).
   # Le secret doit exister et être lisible par le compte App Hosting, sinon le build échoue.
   - variable: CRON_SECRET

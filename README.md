@@ -52,7 +52,7 @@ Pour développer avec des données d'exemple fictives (efface toute la base, ref
 | `GOOGLE_GMAIL` | non | `true` affiche le nombre de mails non lus (boîte de réception Gmail) sur le raccourci Mail de la barre latérale (droit `gmail.labels`, voir plus bas) |
 | `GOOGLE_CALENDAR` | non | `true` affiche l'agenda Google de chacun dans l'onglet Agenda (lecture seule, nécessite le SSO Google, voir plus bas) |
 | `STORAGE_DRIVER=gcs` + `GCS_BUCKET` | Firebase | Fichiers dans Cloud Storage for Firebase |
-| `MAIL_DRIVER` | non | `smtp` pour envoyer les notifications ; `console` (défaut en dev) écrit les e-mails dans `.data/mails` ; `off` (défaut en production) n'envoie rien |
+| `MAIL_DRIVER` | non | `gmail` (API Gmail, compte de service + délégation, variable `GMAIL_SENDER`) ou `smtp` pour envoyer les notifications ; `console` (défaut en dev) écrit les e-mails dans `.data/mails` ; `off` (défaut en production) n'envoie rien |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | avec `smtp` | Serveur d'envoi ; port 465 = TLS direct, 587 = STARTTLS |
 | `APP_URL` | avec `smtp` | Adresse publique du site, utilisée dans les liens des e-mails |
 | `CRON_SECRET` | non | Protège `POST /api/cron/mail`, qui relance les e-mails en échec |

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/session";
-import { adminSaveDevicePolicies, adminSaveEmailPolicies } from "@/lib/admin-actions";
+import { adminSaveDevicePolicies, adminSaveEmailPolicies, adminSendTestMail } from "@/lib/admin-actions";
 import { DEVICE_CHANNELS, getDevicePolicies } from "@/lib/device-policy";
 import { pushConfigured } from "@/lib/push";
 import { EMAIL_KINDS, getPolicies } from "@/lib/mail/policy";
@@ -76,6 +76,11 @@ async function Policies() {
         Valeur par défaut de chaque type d’e-mail pour tous les utilisateurs. Chacun peut ensuite changer ses choix dans « Mon compte », sauf pour les types verrouillés : la valeur ci-dessous s’impose alors à tous.
       </p>
       {mailDriver() === "off" && <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-800">L’envoi d’e-mails est désactivé sur ce serveur : ces réglages s’appliqueront dès son activation.</p>}
+      {mailDriver() !== "off" && (
+        <ActionForm action={adminSendTestMail} className="flex flex-wrap items-center gap-3">
+          <SubmitButton pendingText="Envoi…">M’envoyer un e-mail de test</SubmitButton>
+        </ActionForm>
+      )}
       <ActionForm action={adminSaveEmailPolicies} className="card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
