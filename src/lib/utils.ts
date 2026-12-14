@@ -66,7 +66,7 @@ export function fileKind(mime: string, name: string): FileKind {
   return "other";
 }
 
-export const TEAM_COLORS = ["#1E3151", "#EB6A65", "#E7711B", "#2A4470", "#B9403B", "#3E7C6B", "#7A4E9C", "#2B6CB0"];
+export const TEAM_COLORS = ["#1E304F", "#F2535F", "#E7711B", "#2A4470", "#B9403B", "#3E7C6B", "#7A4E9C", "#2B6CB0"];
 
 /** Format court façon messagerie : "12:16" aujourd'hui, "lundi 16:30" cette semaine, "26/11 11:13" sinon. */
 export function chatDate(date: Date, now = new Date()) {

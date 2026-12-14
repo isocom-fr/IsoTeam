@@ -15,7 +15,7 @@ import { DEVICE_CHANNELS, getDevicePolicies } from "@/lib/device-policy";
 import { getStorage } from "@/lib/storage";
 import type { FormState } from "@/lib/actions";
 
-const AVATAR_COLORS = ["#1E3151", "#EB6A65", "#E7711B", "#2A4470", "#B9403B", "#3E7C6B", "#7A4E9C", "#2B6CB0"];
+const AVATAR_COLORS = ["#1E304F", "#F2535F", "#E7711B", "#2A4470", "#B9403B", "#3E7C6B", "#7A4E9C", "#2B6CB0"];
 
 const userSchema = z.object({
   name: z.string().trim().min(2, "Indiquez le nom.").max(60),

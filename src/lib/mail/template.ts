@@ -11,14 +11,14 @@ const prefsUrl = () => appUrl() + "/compte#notifications";
 
 /** Bouton corail commun aux e-mails. */
 const button = (href: string, label: string) =>
-  `<a href="${esc(href)}" style="display:inline-block;background:#eb6a65;color:#fff;text-decoration:none;padding:10px 18px;border-radius:6px;font-size:14px;font-weight:600">${esc(label)}</a>`;
+  `<a href="${esc(href)}" style="display:inline-block;background:#f2535f;color:#fff;text-decoration:none;padding:10px 18px;border-radius:6px;font-size:14px;font-weight:600">${esc(label)}</a>`;
 
 /** Cadre HTML commun : bandeau marine, contenu, pied de page avec le lien vers les préférences. */
 function layout(content: string, footer: string) {
   return `<!doctype html><html lang="fr"><body style="margin:0;background:#f4f5f7;font-family:Segoe UI,Arial,sans-serif;color:#1d2433">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border-radius:8px;overflow:hidden">
-<tr><td style="background:#1e3151;color:#fff;padding:14px 24px;font-weight:600;font-size:15px">IsoTeams</td></tr>
+<tr><td style="background:#1e304f;color:#fff;padding:14px 24px;font-weight:600;font-size:15px">IsoTeams</td></tr>
 <tr><td style="padding:24px">
 ${content}
 </td></tr>
@@ -30,7 +30,7 @@ ${content}
 export function renderDigest(items: { subject: string; href: string | null }[]) {
   const n = items.length;
   const list = items
-    .map((i) => `<li style="margin:0 0 10px">${i.href ? `<a href="${esc(appUrl() + i.href)}" style="color:#1e3151;font-weight:600">${esc(i.subject)}</a>` : esc(i.subject)}</li>`)
+    .map((i) => `<li style="margin:0 0 10px">${i.href ? `<a href="${esc(appUrl() + i.href)}" style="color:#1e304f;font-weight:600">${esc(i.subject)}</a>` : esc(i.subject)}</li>`)
     .join("");
   const html = layout(
     `<h1 style="margin:0 0 12px;font-size:18px">${n} notifications pendant votre période de tranquillité</h1>
@@ -49,7 +49,7 @@ export function renderMail(c: MailContent) {
   const html = layout(
     `<h1 style="margin:0 0 12px;font-size:18px">${esc(c.title)}</h1>
 <p style="margin:0 0 16px;font-size:14px;line-height:1.5">${esc(c.intro)}</p>
-${quote ? `<div style="border-left:3px solid #eb6a65;background:#f8f8fa;padding:10px 14px;margin:0 0 20px;font-size:14px;line-height:1.5;white-space:pre-wrap">${esc(quote)}</div>` : ""}
+${quote ? `<div style="border-left:3px solid #f2535f;background:#f8f8fa;padding:10px 14px;margin:0 0 20px;font-size:14px;line-height:1.5;white-space:pre-wrap">${esc(quote)}</div>` : ""}
 ${button(url, c.cta)}`,
     "Vous recevez cet e-mail car les notifications par e-mail sont activées sur votre compte.",
   );

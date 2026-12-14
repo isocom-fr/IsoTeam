@@ -1,19 +1,19 @@
 @import "tailwindcss";
 
-/* Charte Isocom : bleu marine #1E3151, corail #EB6A65, orange #E7711B, Poppins + Open Sans */
+/* Charte Isocom : bleu marine #1E304F, corail #F2535F, orange #E7711B, Poppins + Open Sans */
 @theme {
-  --color-navy: #1e3151;
+  --color-navy: #1e304f;
   --color-navy-700: #16243d;
   --color-navy-600: #2a4470;
   --color-navy-50: #e9edf4;
-  --color-coral: #eb6a65;
+  --color-coral: #f2535f;
   --color-coral-700: #b9403b;
   --color-coral-50: #fdeeed;
   --color-orange: #e7711b;
 
   /* Noms sémantiques utilisés partout dans l'app */
-  --color-ink: #1e3151;
-  --color-brand: #1e3151;
+  --color-ink: #1e304f;
+  --color-brand: #1e304f;
   --color-brand-600: #16243d;
   --color-brand-soft: #e9edf4;
   --color-ember: #b9403b;

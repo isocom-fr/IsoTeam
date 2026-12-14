@@ -36,7 +36,7 @@ export function LinkFields({ id, defaults }: { id: string; defaults?: { label: s
         </div>
         {defaults && (
           <label className="flex items-center gap-2 text-sm sm:col-span-2">
-            <input type="checkbox" name="enabled" defaultChecked={defaults.enabled} className="h-4 w-4 accent-[#1e3151]" />
+            <input type="checkbox" name="enabled" defaultChecked={defaults.enabled} className="h-4 w-4 accent-[#1e304f]" />
             Afficher dans la barre latérale
           </label>
         )}
