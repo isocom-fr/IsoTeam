@@ -24,6 +24,7 @@ import { ForwardDialog } from "@/components/client/forward-dialog";
 import { ReminderPicker } from "@/components/client/lotb";
 import { setThreadFollow } from "@/lib/lotb-actions";
 import { createTaskFromMessage } from "@/lib/task-card-actions";
+import { anchorStyle } from "@/lib/anchor";
 import dynamic from "next/dynamic";
 import { messageHtml, FormatToggle, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor-bits";
 
@@ -41,11 +42,15 @@ function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLE
     if (!open) return;
     const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) close(); };
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    // Fenêtres en position fixe : on les ferme quand la page défile (sinon elles resteraient décalées).
+    const onScroll = (e: Event) => { if (!ref.current?.contains(e.target as Node)) close(); };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onScroll, true);
     };
   }, [open, close, ref]);
 }
@@ -64,6 +69,7 @@ function quoteMessage(author: string, text: string, date?: string) {
 /** Menu « Autres options » d'un message. */
 export function MoreMenu({ items, align = "right", label = "Autres options" }: { items: MenuItem[]; align?: "left" | "right"; label?: string }) {
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<React.CSSProperties>({});
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), ref);
   const shown = items.filter((i) => !i.hidden);
@@ -88,11 +94,11 @@ export function MoreMenu({ items, align = "right", label = "Autres options" }: {
   if (shown.length === 0) return null;
   return (
     <div ref={ref} className="relative">
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu" aria-label={label} title={label} className="rounded p-1 text-muted hover:bg-black/5 hover:text-text">
+      <button type="button" onClick={(e) => { setPos(anchorStyle(e.currentTarget, 288, 440, align)); setOpen(!open); }} aria-expanded={open} aria-haspopup="menu" aria-label={label} title={label} className="rounded p-1 text-muted hover:bg-black/5 hover:text-text">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
       </button>
       {open && (
-        <ul role="menu" className={`absolute top-7 z-40 w-72 overflow-hidden rounded-lg border border-line bg-white py-1 text-sm shadow-xl ${align === "right" ? "right-0" : "left-0"}`}>
+        <ul role="menu" style={pos} className="z-50 overflow-y-auto rounded-lg border border-line bg-white py-1 text-sm shadow-xl">
           {shown.map((i) => (
             <li key={i.label} role="none" className={i.sep ? "mt-1 border-t border-line pt-1" : ""}>
               <button type="button" role="menuitem" onClick={() => { setOpen(false); i.onSelect(); }} className={`flex w-full items-center gap-3 px-3 py-2 text-left ${i.danger ? "text-red-700 hover:bg-red-50" : "hover:bg-paper"}`}>
@@ -139,6 +145,7 @@ function MessageToolbar({
   align?: "left" | "right";
 }) {
   const [picker, setPicker] = useState(false);
+  const [pickerPos, setPickerPos] = useState<React.CSSProperties>({});
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(picker, () => setPicker(false), ref);
   const react = (emoji: string) => {
@@ -155,7 +162,7 @@ function MessageToolbar({
               <Emoji e={e} size={22} />
             </button>
           ))}
-          <button type="button" onClick={() => setPicker(!picker)} aria-expanded={picker} className={btn} aria-label="Plus de réactions" title="Plus de réactions">
+          <button type="button" onClick={(e) => { setPickerPos(anchorStyle(e.currentTarget, 352, 430, align)); setPicker(!picker); }} aria-expanded={picker} className={btn} aria-label="Plus de réactions" title="Plus de réactions">
             <SmilePlus size={18} strokeWidth={2} aria-hidden />
           </button>
           <span className="mx-0.5 h-5 w-px bg-line" aria-hidden />
@@ -168,7 +175,7 @@ function MessageToolbar({
       )}
       <MoreMenu items={items} align={align} />
       {picker && (
-        <div className={`absolute top-full z-40 mt-1 overflow-hidden rounded-lg border border-line bg-white shadow-xl ${align === "right" ? "right-0" : "left-0"}`}>
+        <div style={{ ...pickerPos, width: undefined }} className="z-50 overflow-hidden rounded-lg border border-line bg-white shadow-xl">
           <EmojiPanel onPick={(e) => { react(e); setPicker(false); }} />
         </div>
       )}

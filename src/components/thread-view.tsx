@@ -49,7 +49,7 @@ export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { 
       </div>
       <div data-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-paper">
         <div className="mx-auto max-w-[920px] px-3 py-4 sm:px-6">
-          <article className="overflow-hidden rounded-lg bg-white shadow-[0_1px_3px_rgba(0,0,0,0.1)]">
+          <article className="rounded-lg bg-white shadow-[0_1px_3px_rgba(0,0,0,0.1)]">
             <MessageItem m={root} viewerId={viewerId} isOwner={isOwner} isMember={!!membership} names={names} mentions={mentions} variant="root" />
             {!root.deletedAt && root.replies.map((r, i) => {
               const label = days[i + 1];
