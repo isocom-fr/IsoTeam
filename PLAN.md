@@ -103,41 +103,40 @@ Sur ordinateur, les pages d'équipe affichent le panneau « Équipes » (vues ra
 Aucun service payant n'est nécessaire.
 
 ## Hors périmètre pour l'instant
-- Temps réel (rafraîchissement toutes les 10 s au lieu de websockets)
-- Réunions, appels, création d'événements (l'agenda Google est affiché en lecture seule) ; pièces jointes dans les conversations
-- Présence (Disponible, Occupé…) affichée aux autres : le message de statut et le lieu du jour sont faits
-- Réactions avec n'importe quel émoji (6 réactions fixes aujourd'hui ; le sélecteur d'émojis existe pour les messages)
-- Publications de type « Annonce », favoris / canaux épinglés
+- Temps réel (rafraîchissement périodique au lieu de websockets)
+- Réunions, appels, création d'événements (l'agenda Google est affiché en lecture seule)
+- Publications de type « Annonce », publier dans plusieurs canaux, canaux privés ou partagés dans une équipe
 - Invitations par e-mail, mot de passe oublié en libre-service, SSO Microsoft 365, journal d'audit de l'administration
-- Versions de fichiers, dossiers, édition Office en ligne, antivirus
-- Canaux privés dans une équipe, mode sombre
+- Versions de fichiers, dossiers et envoi direct dans la bibliothèque d'un canal, édition Office en ligne, antivirus
+- Émojis animés de Teams (non publiés en licence libre ; IsoTeams utilise les Fluent Emoji 3D de Microsoft, licence MIT)
 
-## Feuille de route issue de l'inventaire Teams (4 décembre 2026)
-Inventaire fait sur un compte d'une autre organisation, puis complété sur le compte Isocom : confirmations de lecture activées chez Isocom (« Lu par X sur Y »), « Enregistrer » et « Rappelez-le moi » présents, canaux Standard / Partagé / Privé, priorités Standard et Important seulement.
+## Feuille de route issue de l'inventaire Teams (4 décembre 2026), état au 15 décembre 2026
+Inventaire fait sur un compte d'une autre organisation, puis complété sur le compte Isocom.
 
-**Lot 1 : fait le 4 décembre 2026** (avec la mise en forme riche et les mentions de groupe du lot 2). Choix retenus : confirmations de lecture actives pour tous, sans réglage personnel ; annulation de suppression pendant 10 minutes ; éditeur riche (HTML nettoyé côté serveur) plutôt que Markdown.
-- Confirmations de lecture dans les conversations privées : « Vu » sous mon dernier message, « Lu par X sur Y » en groupe.
-- Enregistrer un message (canal et conversation) et vue « Enregistrés ».
-- Épingler un message (canal et conversation) : bandeau en haut, liste des épinglés.
-- Marquer comme non lu, Tout marquer comme lu, filtre « Non lus » (conversations et Activité).
-- Priorité « Important » sur un message (libellé rouge, mention dans l'e-mail).
-- Message de statut avec expiration et lieu du jour (Bureau / À distance), affichés à côté du nom.
-- Annuler une suppression.
+**Fait**
+- Lot 1 (4 décembre) : confirmations de lecture (« Vu », « Lu par X sur Y »), enregistrer, épingler pour tout le monde, marquer comme non lu, filtre « Non lus », priorité « Important », message de statut et lieu du jour, annulation de suppression.
+- Mise en forme riche (tiptap, HTML nettoyé côté serveur) : gras, listes, surlignage, couleur et taille (valeurs limitées), citation, lien, code ; mentions @canal, @équipe et groupes.
+- Thème sombre ; police système (Segoe UI sous Windows) ; pictogrammes vectoriels ; logo officiel.
+- Favoris et canaux masqués, compteur de non-lus en gras ; agenda Google et compteur de mails Gmail non lus.
+- Réactions avec n'importe quel émoji (catalogue Fluent 3D de 1 852 émojis, recherche en français), une réaction par personne et par message.
+- Menu d'un message comme dans Teams : répondre avec une citation, transférer, copier le lien, enregistrer, « Rappelez-le moi », supprimer, épingler, « Lu par », marquer comme non lu, partager par e-mail, traduire, créer une tâche, ne plus suivre la conversation ; raccourcis clavier du menu.
+- Présence (Disponible, Occupé, Ne pas déranger, De retour bientôt, Absent, Hors ligne) avec durée, carte de profil au survol avec message rapide, « … est en train d'écrire ».
+- Sourdine d'une conversation ou d'un canal ; épingler et masquer une conversation.
+- Pièces jointes dans les conversations ; coller une image ou glisser des fichiers dans la zone de saisie ; brouillons gardés dans le navigateur.
+- Planifier un message (conversations et nouvelles publications) ; rappels d'échéance des cartes ; résumé hebdomadaire par e-mail. Réveil programmé : Cloud Scheduler appelle `/api/cron/tick` chaque minute.
+- Recherche rapide Ctrl+K ; recherche dans une conversation ; onglet Fichiers de chaque canal.
+- Discussions de groupe : nom modifiable et image ; conversation avec soi-même.
+- Prise en main à la première connexion ; son de notification.
+- Notifications sur le téléphone (Web Push) : mêmes préférences par type que les e-mails (les messages privés notifient toujours) ; « Ne pas déranger » diffère les e-mails et coupe les notifications système.
+- E-mails envoyés par l'API Gmail au nom de contact@iso-com.fr (compte de service du serveur et délégation `gmail.send`, sans mot de passe stocké).
 
-**Lot 2 : effort moyen, utilité forte**
-- Fait : mise en forme riche (éditeur tiptap, HTML nettoyé par liste blanche côté serveur) ; mentions @canal, @équipe et groupes gérés par l'admin.
-- Notifications par canal : tout / mentions seulement / rien (e-mail et Activité).
-- « Rappelle-le moi » : un message revient dans l'Activité (et par e-mail) au moment choisi (plus tard aujourd'hui, demain, semaine prochaine, date précise). Utilise la relance planifiée existante.
+**Reste à faire**
+- Adresse e-mail par canal (réception d'e-mails entrants).
+- Sauvegardes automatiques de la base Cloud SQL (réglage payant à valider).
+- Filtres de recherche (personne, canal ou conversation, date) ; planifier une réponse dans un fil.
+- Annonces en canal ; confirmations de lecture dans les canaux.
 
-**Lot 3 : effort moyen, utilité moyenne**
-- Mode sombre (environ 100 couleurs codées en dur à remplacer par des variables).
-- Annonces en canal (titre en bandeau) et réponses réservées aux propriétaires.
-- Publier dans plusieurs canaux ; planifier l'envoi d'une publication.
-- Confirmations de lecture dans les canaux (demande de suivre la lecture de chaque publication).
-- Filtres de recherche : personne, canal ou conversation, date.
-- Répondre avec citation et transférer un message en conversation privée.
-
-**Plus tard ou écarté** : notifications sur le téléphone (voir ci-dessous) ; réunion de canal via Google Meet ; adresse e-mail par canal (demande une réception d'e-mails entrants) ; Loop, autocollants, traduction, clips vidéo (peu utiles pour Isocom).
+**Écarté** : Loop, autocollants, clips vidéo ; réunion de canal (à revoir avec Google Meet).
 
 ## Tâches (portage de Planka Community 2.3.1) et agenda : décidé le 4 décembre 2026
 Choix : les fonctions de Planka sont réécrites dans IsoTeams (une seule application, une seule base, comptes unifiés), sous le nom « Tâches ». Licence PLANKA Community (Fair Use) : usage interne et intégration dans un outil interne autorisés, mentions de licence et avis de modification à conserver, pas de nom ni logo Planka dans l'interface. Maquettes : `docs/apercu/27` à `33`. Tout doit rester utilisable sur téléphone.
@@ -146,11 +145,6 @@ Choix : les fonctions de Planka sont réécrites dans IsoTeams (une seule applic
 - **T2 (fait le 4 décembre 2026)** : checklists, pièces jointes et couverture, commentaires avec mentions, historique (« Actions »), abonnements, notifications dans Activité et par e-mail, « Créer une tâche » depuis un message (carte dans « Mes tâches » par défaut, lien vers le message). Recherche globale étendue aux tâches (titre, description, commentaires) en plus des conversations et des équipes, filtrée par droits : on ne voit que les cartes des tableaux dont on est membre, et jamais le projet personnel d'un autre.
 - **T3 (fait le 4 décembre 2026)** : vues grille et liste, chronomètre, champs personnalisés, archives et corbeille, filtres.
 - **T4 (fait le 4 décembre 2026, import réel à lancer)** : script `npm run import:planka` (voir README, « Import depuis Planka 2.x ») : simulation par défaut, `--appliquer` pour écrire, `--fichiers` pour le dossier des pièces jointes ; relançable sans doublons (table ImportMap). Comptes rapprochés par e-mail, comptes inconnus créés désactivés ; cartes archivées et à la corbeille conservées ; notifications des 30 derniers jours avec leur état lu / non lu, les plus anciennes non reprises. Testé sur une base Planka fictive (schéma 2.x), pas encore sur le vrai dump.
-
-## Prochaine étape envisagée : notifications sur le téléphone
-- Notifications web (Web Push) pour IsoTeams installé sur l'écran d'accueil (application web, sans App Store).
-- iPhone : Safari les accepte pour un site ajouté à l'écran d'accueil (iOS 16.4 et plus). Conditions à revérifier au moment de le faire.
-- Mêmes préférences que l'e-mail (choix rapides, tranquillité, blocage quand l'application est utilisée ailleurs).
 
 ## Prochaine étape envisagée : import depuis Microsoft Teams
 - Source retenue : **export du centre d'administration Teams** (archive ZIP de fichiers JSON), pas l'API Graph.
