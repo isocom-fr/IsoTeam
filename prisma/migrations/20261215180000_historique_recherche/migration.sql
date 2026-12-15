@@ -8,7 +8,7 @@ UPDATE "Message" r SET "lastActivityAt" = GREATEST(
   COALESCE((SELECT max(COALESCE(m."editedAt", m."createdAt")) FROM "Message" m WHERE m."parentId" = r.id AND m."deletedAt" IS NULL), r."createdAt")
 );
 
-CREATE INDEX "Message_channelId_parentId_lastActivityAt_idx" ON "Message"("channelId", "parentId", "lastActivityAt");
+CREATE INDEX "Message_channelId_parentId_lastActivityAt_id_idx" ON "Message"("channelId", "parentId", "lastActivityAt", "id");
 
 CREATE OR REPLACE FUNCTION isoteams_refresh_thread(root TEXT) RETURNS void LANGUAGE sql AS $$
   UPDATE "Message" r SET "lastActivityAt" = GREATEST(

@@ -191,7 +191,7 @@ model Message {
   threadMutes ThreadMute[]
 
   @@index([channelId, createdAt])
-  @@index([channelId, parentId, lastActivityAt])
+  @@index([channelId, parentId, lastActivityAt, id])
   @@index([parentId])
 }
 
