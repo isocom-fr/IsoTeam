@@ -172,7 +172,7 @@ async function TeamsPanel() {
             </details>
           )}
 
-          <details open className="group/sec">
+          <details open data-group className="group/sec">
             <summary className="flex cursor-pointer list-none items-center gap-1 px-2 py-1.5 text-[13px] text-muted hover:text-text [&::-webkit-details-marker]:hidden">
               <span className="inline-block transition group-open/sec:rotate-90">›</span> Équipes et canaux
             </summary>

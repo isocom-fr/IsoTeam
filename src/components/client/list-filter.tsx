@@ -35,11 +35,17 @@ export function useDomFilter(root: React.RefObject<HTMLElement | null>, query: s
       el.querySelectorAll<HTMLElement>("[data-group]").forEach((g) => {
         if (!filtering) {
           g.hidden = false;
+          // Groupes ouverts pour le filtre : refermés comme avant.
+          if (g.hasAttribute("data-forced-open") && g instanceof HTMLDetailsElement) g.open = false;
+          g.removeAttribute("data-forced-open");
           return;
         }
         const any = [...g.querySelectorAll<HTMLElement>("[data-row]")].some((r) => !r.hidden);
         g.hidden = !any;
-        if (any && g instanceof HTMLDetailsElement) g.open = true;
+        if (any && g instanceof HTMLDetailsElement && !g.open) {
+          g.open = true;
+          g.setAttribute("data-forced-open", "");
+        }
       });
       obs.observe(el, { childList: true, subtree: true });
     };

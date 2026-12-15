@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { chatDate, listDate } from "@/lib/utils";
 import { heartbeat } from "@/lib/actions";
@@ -95,7 +95,12 @@ export function ScrollToBottom({ dep, focusId }: { dep: string; focusId?: string
 }
 
 /** Affiche une date dans le fuseau du navigateur (le serveur rend en UTC). */
+const noopSubscribe = () => () => {};
+
 export function LocalTime({ iso, mode = "chat" }: { iso: string; mode?: "chat" | "list" | "time" | "datetime" }) {
+  // Premier rendu identique au serveur, puis nouveau rendu dans le fuseau du navigateur
+  // (sans cela, le texte UTC du serveur restait affiché après l'hydratation).
+  useSyncExternalStore(noopSubscribe, () => true, () => false);
   const d = new Date(iso);
   const text =
     mode === "chat"
