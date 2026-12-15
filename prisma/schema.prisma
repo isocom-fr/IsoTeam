@@ -69,6 +69,9 @@ model User {
   presenceExpiresAt   DateTime?
   /// Prise en main affichée (null = à montrer à la prochaine connexion)
   onboardedAt         DateTime?
+  /// Liste des conversations : section « En sourdine » en bas, aperçu du dernier message
+  listMutedSection    Boolean                @default(true)
+  listPreview         Boolean                @default(true)
   /// Résumé hebdomadaire par e-mail le lundi matin, et date du dernier envoi
   weeklyDigest        Boolean                @default(true)
   weeklyDigestAt      DateTime?
@@ -88,6 +91,7 @@ model User {
   threadMutes         ThreadMute[]
   chatFiles           ChatFile[]
   scheduled           ScheduledMessage[]
+  conversationSections ConversationSection[]
   mentionGroups       MentionGroupMember[]
   googleToken         GoogleToken?
   channelFollows      ChannelFollow[]
@@ -131,6 +135,8 @@ model Membership {
   teamId   String
   role     TeamRole @default(MEMBER)
   joinedAt DateTime @default(now())
+  /// Équipe rangée dans « Équipes masquées » (les mentions continuent de notifier)
+  hidden   Boolean  @default(false)
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   team     Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
 
@@ -264,11 +270,28 @@ model ConversationMember {
   pinnedAt       DateTime?
   /// Masquée de ma liste jusqu'au prochain message
   hiddenAt       DateTime?
-  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Section personnelle de ma liste (null = liste générale)
+  sectionId      String?
+  conversation   Conversation         @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  section        ConversationSection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
 
   @@unique([conversationId, userId])
   @@index([userId])
+  @@index([sectionId])
+}
+
+/// Section personnelle de la liste des conversations (« Clients », « Projets »…), dans l'ordre choisi.
+model ConversationSection {
+  id        String               @id @default(cuid())
+  userId    String
+  name      String
+  position  Int                  @default(0)
+  createdAt DateTime             @default(now())
+  user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  members   ConversationMember[]
+
+  @@index([userId, position])
 }
 
 model ChatMessage {

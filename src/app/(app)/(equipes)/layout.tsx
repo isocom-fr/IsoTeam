@@ -6,16 +6,28 @@ import { Skeleton, TeamBadge } from "@/components/ui";
 import { IconAt, IconCompass, IconLock, IconMore, IconPlus, IconThread } from "@/components/icons";
 import { ChannelLink } from "@/components/client/nav";
 import { LocalTime } from "@/components/client/misc";
-import { ChannelRowMenu, HiddenChannels } from "@/components/client/channel-sidebar";
+import { ChannelRowMenu, HiddenChannels, TeamMenu, TeamsFilter } from "@/components/client/channel-sidebar";
+import { FilePen } from "lucide-react";
 import { channelSidebarState } from "@/lib/channel-state";
 
-type Row = { id: string; name: string; href: string; teamId: string; teamName: string; teamColor: string; at: Date | null | undefined; unread: number; favorite: boolean; hidden: boolean };
+type Row = {
+  id: string;
+  name: string;
+  href: string;
+  teamId: string;
+  teamName: string;
+  teamColor: string;
+  at: Date | null | undefined;
+  unread: number;
+  favorite: boolean;
+  hidden: boolean;
+};
 
 /** Ligne d'un canal : nom (gras si non lu), nombre de non-lus, date de dernière activité, menu « … ». */
 function ChannelRow({ r, showTeam = false }: { r: Row; showTeam?: boolean }) {
   const bold = r.unread > 0;
   return (
-    <div className="group/ch flex items-center gap-0.5">
+    <div data-row data-filter-text={`${r.name} ${r.teamName}`} className="group/ch flex items-center gap-0.5">
       <ChannelLink href={r.href} className="min-w-0 flex-1">
         {showTeam && <TeamBadge id={r.teamId} name={r.teamName} color={r.teamColor} size={22} />}
         <span className="min-w-0 flex-1">
@@ -43,15 +55,25 @@ async function TeamsPanel() {
   const teams = await db.team.findMany({
     where: { memberships: { some: { userId: user.id } } },
     orderBy: { name: "asc" },
-    include: { channels: { orderBy: [{ isDefault: "desc" }, { name: "asc" }] } },
+    include: {
+      channels: { orderBy: [{ isDefault: "desc" }, { name: "asc" }] },
+      memberships: { where: { userId: user.id }, select: { hidden: true } },
+    },
   });
+  const isHidden = (t: (typeof teams)[number]) => Boolean(t.memberships[0]?.hidden);
   const last = await db.message.groupBy({
     by: ["channelId"],
-    where: { channel: { teamId: { in: teams.map((t) => t.id) } }, deletedAt: null },
+    where: {
+      channel: { teamId: { in: teams.map((t) => t.id) } },
+      deletedAt: null,
+    },
     _max: { createdAt: true },
   });
   const lastBy = new Map(last.map((l) => [l.channelId, l._max.createdAt]));
-  const { states, unread } = await channelSidebarState(user.id, teams.flatMap((t) => t.channels.map((c) => c.id)));
+  const { states, unread } = await channelSidebarState(
+    user.id,
+    teams.flatMap((t) => t.channels.map((c) => c.id)),
+  );
   const rowsOf = (t: (typeof teams)[number]): Row[] =>
     t.channels.map((c) => {
       const st = states.get(c.id);
@@ -73,6 +95,40 @@ async function TeamsPanel() {
     .filter((r) => r.favorite)
     .sort((a, b) => (states.get(a.id)?.favoriteAt?.getTime() ?? 0) - (states.get(b.id)?.favoriteAt?.getTime() ?? 0));
 
+  const teamBlock = (t: (typeof teams)[number]) => (
+    <details key={t.id} open data-group className="group/team mb-1">
+      <summary className="group/sum flex cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1.5 hover:bg-black/[0.04] [&::-webkit-details-marker]:hidden">
+        <span className="w-2 text-[11px] text-muted transition group-open/team:rotate-90">›</span>
+        <TeamBadge id={t.id} name={t.name} color={t.color} size={24} />
+        <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold uppercase tracking-wide text-text/90">{t.name}</span>
+        {t.visibility === "PRIVATE" && <IconLock width={13} height={13} className="shrink-0 text-muted" />}
+        <TeamMenu teamId={t.id} href={`/t/${t.slug}`} name={t.name} hidden={isHidden(t)} />
+      </summary>
+      <div className="ml-[26px] space-y-px">
+        {(() => {
+          const rows = rowsOf(t);
+          const hidden = rows.filter((r) => r.hidden);
+          return (
+            <>
+              {rows
+                .filter((r) => !r.hidden)
+                .map((r) => (
+                  <ChannelRow key={r.id} r={r} />
+                ))}
+              {hidden.length > 0 && (
+                <HiddenChannels count={hidden.length}>
+                  {hidden.map((r) => (
+                    <ChannelRow key={r.id} r={r} />
+                  ))}
+                </HiddenChannels>
+              )}
+            </>
+          );
+        })()}
+      </div>
+    </details>
+  );
+
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-14 shrink-0 items-center justify-between px-4">
@@ -89,67 +145,57 @@ async function TeamsPanel() {
         </div>
       </div>
       <nav className="scrollbar-thin flex-1 overflow-y-auto px-2 pb-4" aria-label="Équipes et canaux">
-        <details open className="group/sec mb-2">
-          <summary className="flex cursor-pointer list-none items-center gap-1 px-2 py-1.5 text-[13px] text-muted hover:text-text [&::-webkit-details-marker]:hidden">
-            <span className="inline-block transition group-open/sec:rotate-90">›</span> Vues rapides
-          </summary>
-          <ChannelLink href="/activite?filtre=mentions"><IconAt width={17} height={17} className="text-muted" /> Mentions</ChannelLink>
-          <ChannelLink href="/activite?filtre=reponses"><IconThread width={17} height={17} className="text-muted" /> Réponses à mes messages</ChannelLink>
-        </details>
-
-        {favorites.length > 0 && (
-          <details open className="group/sec mb-2">
+        <TeamsFilter>
+          <details open className="group/sec mb-2 [[data-filtering]_&]:hidden">
             <summary className="flex cursor-pointer list-none items-center gap-1 px-2 py-1.5 text-[13px] text-muted hover:text-text [&::-webkit-details-marker]:hidden">
-              <span className="inline-block transition group-open/sec:rotate-90">›</span> Favoris
+              <span className="inline-block transition group-open/sec:rotate-90">›</span> Vues rapides
             </summary>
-            {favorites.map((r) => <ChannelRow key={r.id} r={r} showTeam />)}
+            <ChannelLink href="/activite?filtre=mentions">
+              <IconAt width={17} height={17} className="text-muted" /> Mentions
+            </ChannelLink>
+            <ChannelLink href="/activite?filtre=reponses">
+              <IconThread width={17} height={17} className="text-muted" /> Réponses à mes messages
+            </ChannelLink>
+            <ChannelLink href="/brouillons">
+              <FilePen size={17} className="text-muted" /> Brouillons
+            </ChannelLink>
           </details>
-        )}
 
-        <details open className="group/sec">
-          <summary className="flex cursor-pointer list-none items-center gap-1 px-2 py-1.5 text-[13px] text-muted hover:text-text [&::-webkit-details-marker]:hidden">
-            <span className="inline-block transition group-open/sec:rotate-90">›</span> Équipes et canaux
-          </summary>
-          {teams.length === 0 && (
-            <p className="px-3 py-2 text-sm text-muted">
-              Aucune équipe. <Link className="text-navy underline" href="/teams">Parcourir les équipes</Link>
-            </p>
-          )}
-          {teams.map((t) => (
-            <details key={t.id} open className="group/team mb-1">
-              <summary className="group/sum flex cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1.5 hover:bg-black/[0.04] [&::-webkit-details-marker]:hidden">
-                <span className="w-2 text-[11px] text-muted transition group-open/team:rotate-90">›</span>
-                <TeamBadge id={t.id} name={t.name} color={t.color} size={24} />
-                <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold uppercase tracking-wide text-text/90">{t.name}</span>
-                {t.visibility === "PRIVATE" && <IconLock width={13} height={13} className="shrink-0 text-muted" />}
-                <Link
-                  href={`/t/${t.slug}`}
-                  className="rounded p-0.5 text-muted opacity-0 hover:bg-black/5 hover:text-text group-hover/sum:opacity-100 focus:opacity-100"
-                  aria-label={`Ouvrir l’équipe ${t.name}`}
-                  title="Vue d’ensemble, membres et fichiers"
-                >
-                  <IconMore width={16} height={16} />
-                </Link>
+          {favorites.length > 0 && (
+            <details open data-group className="group/sec mb-2">
+              <summary className="flex cursor-pointer list-none items-center gap-1 px-2 py-1.5 text-[13px] text-muted hover:text-text [&::-webkit-details-marker]:hidden">
+                <span className="inline-block transition group-open/sec:rotate-90">›</span> Favoris
               </summary>
-              <div className="ml-[26px] space-y-px">
-                {(() => {
-                  const rows = rowsOf(t);
-                  const hidden = rows.filter((r) => r.hidden);
-                  return (
-                    <>
-                      {rows.filter((r) => !r.hidden).map((r) => <ChannelRow key={r.id} r={r} />)}
-                      {hidden.length > 0 && (
-                        <HiddenChannels count={hidden.length}>
-                          {hidden.map((r) => <ChannelRow key={r.id} r={r} />)}
-                        </HiddenChannels>
-                      )}
-                    </>
-                  );
-                })()}
-              </div>
+              {favorites.map((r) => (
+                <ChannelRow key={r.id} r={r} showTeam />
+              ))}
             </details>
-          ))}
-        </details>
+          )}
+
+          <details open className="group/sec">
+            <summary className="flex cursor-pointer list-none items-center gap-1 px-2 py-1.5 text-[13px] text-muted hover:text-text [&::-webkit-details-marker]:hidden">
+              <span className="inline-block transition group-open/sec:rotate-90">›</span> Équipes et canaux
+            </summary>
+            {teams.length === 0 && (
+              <p className="px-3 py-2 text-sm text-muted">
+                Aucune équipe.{" "}
+                <Link className="text-navy underline" href="/teams">
+                  Parcourir les équipes
+                </Link>
+              </p>
+            )}
+            {teams.filter((t) => !isHidden(t)).map(teamBlock)}
+          </details>
+
+          {teams.some(isHidden) && (
+            <details data-group className="group/sec mt-2">
+              <summary className="flex cursor-pointer list-none items-center gap-1 px-2 py-1.5 text-[13px] text-muted hover:text-text [&::-webkit-details-marker]:hidden">
+                <span className="inline-block transition group-open/sec:rotate-90">›</span> Équipes masquées ({teams.filter(isHidden).length})
+              </summary>
+              {teams.filter(isHidden).map(teamBlock)}
+            </details>
+          )}
+        </TeamsFilter>
       </nav>
     </div>
   );
@@ -159,7 +205,9 @@ function PanelSkeleton() {
   return (
     <div className="space-y-3 p-4">
       <Skeleton className="h-6 w-24" />
-      {[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-5 w-full" />)}
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <Skeleton key={i} className="h-5 w-full" />
+      ))}
     </div>
   );
 }
