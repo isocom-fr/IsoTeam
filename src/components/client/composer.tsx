@@ -129,7 +129,7 @@ export function Composer({
           onGif={setGif}
           onAttach={() => fileInput.current?.click()}
           important={important}
-          onImportant={parentId ? undefined : () => setImportant(!important)}
+          onImportant={() => setImportant(!important)}
           onSchedule={parentId ? undefined : setScheduleAt}
           scheduled={!!scheduleAt}
           onSend={send}

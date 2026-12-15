@@ -59,7 +59,7 @@ export async function POST(req: Request) {
 
   const result = await db.$transaction(async (tx) => {
     const message = asMessage || body
-      ? await tx.message.create({ data: { channelId, authorId: userId, body, html, parentId, subject, important: important && !parentId } })
+      ? await tx.message.create({ data: { channelId, authorId: userId, body, html, parentId, subject, important } })
       : null;
     await tx.file.createMany({
       data: stored.map(({ key, file }) => ({
