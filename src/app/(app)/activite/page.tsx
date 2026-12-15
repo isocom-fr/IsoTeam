@@ -49,7 +49,9 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
   const filtre = typeof sp.filtre === "string" ? sp.filtre : "tout";
   const fil = typeof sp.fil === "string" ? sp.fil : null;
   const user = await requireUser();
-  const all = await loadActivity(user);
+  // Période affichée : 30 jours, élargie de 30 en 30 par « Plus anciens » (?jours=).
+  const jours = Math.min(360, Math.max(30, Number(typeof sp.jours === "string" ? sp.jours : 30) || 30));
+  const all = await loadActivity(user, { days: jours });
   const items = all.filter((i) => keep(i, filtre));
   const unreadCount = all.filter((i) => !i.read).length;
   // À l'ouverture d'un fil, ses notifications non lues passent en lu.
@@ -58,7 +60,7 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
   const selectedCard = fil?.startsWith("t:") ? fil.slice(2) : null;
   const selectedConv = fil?.startsWith("c:") ? (all.find((i) => i.threadId === fil) ?? null) : null;
   const focus = typeof sp.m === "string" && /^[a-z0-9]{6,40}$/.test(sp.m) ? sp.m : null;
-  const href = (f: string, t?: string, m?: string) => `/activite?filtre=${f}${t ? `&fil=${t}` : ""}${m ? `&m=${m}` : ""}`;
+  const href = (f: string, t?: string, m?: string, j = jours) => `/activite?filtre=${f}${t ? `&fil=${t}` : ""}${m ? `&m=${m}` : ""}${j !== 30 ? `&jours=${j}` : ""}`;
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -124,6 +126,15 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
               </li>
             );
           })}
+          <li className="py-3 text-center">
+            {jours < 360 ? (
+              <Link href={href(filtre, fil ?? undefined, focus ?? undefined, jours + 30)} scroll={false} className="text-sm font-semibold text-navy hover:underline">
+                Plus anciens (au-delà de {jours} jours)
+              </Link>
+            ) : (
+              <span className="text-xs text-muted">Notifications des 12 derniers mois</span>
+            )}
+          </li>
         </ul>
       </aside>
       {fil && <MarkActivityRead threadId={fil} keys={openedKeys} />}

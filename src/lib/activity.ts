@@ -36,10 +36,16 @@ export type ActivityItem = {
 
 const SINCE_DAYS = 30;
 
-/** Réponses, mentions (nominatives et collectives) et réactions des 30 derniers jours, avec leur état lu / non lu. */
-export async function loadActivity(user: { id: string; name: string; activityReadAt: Date }): Promise<ActivityItem[]> {
+/**
+ * Réponses, mentions (nominatives et collectives), réactions, tâches et rappels des `days` derniers jours
+ * (30 par défaut ; « Plus anciens » dans Activité élargit la période), avec leur état lu / non lu.
+ */
+export async function loadActivity(user: { id: string; name: string; activityReadAt: Date }, opts: { days?: number } = {}): Promise<ActivityItem[]> {
   const userId = user.id;
-  const since = new Date(Date.now() - SINCE_DAYS * 86400000);
+  const days = Math.min(366, Math.max(SINCE_DAYS, opts.days ?? SINCE_DAYS));
+  // Plafonds de chaque source proportionnels à la période.
+  const scale = Math.ceil(days / SINCE_DAYS);
+  const since = new Date(Date.now() - days * 86400000);
   const [teamIds, myGroups] = await Promise.all([
     db.membership.findMany({ where: { userId }, select: { teamId: true } }).then((r) => r.map((m) => m.teamId)),
     db.mentionGroup.findMany({ where: { members: { some: { userId } } }, select: { handle: true } }),
@@ -62,32 +68,32 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       },
       include: loc,
       orderBy: { createdAt: "desc" },
-      take: 60,
+      take: 60 * scale,
     }),
     db.message.findMany({
       where: { ...inMyTeams, createdAt: { gte: since }, authorId: { not: userId }, OR: tokens.map((t) => ({ body: { contains: `@${t}`, mode: "insensitive" as const } })) },
       include: loc,
       orderBy: { createdAt: "desc" },
-      take: 80,
+      take: 80 * scale,
     }),
     db.reaction.findMany({
       where: { createdAt: { gte: since }, userId: { not: userId }, message: { authorId: userId, ...inMyTeams } },
       include: { user: true, message: { include: { channel: { include: { team: true } } } } },
       orderBy: { createdAt: "desc" },
-      take: 60,
+      take: 60 * scale,
     }),
     // Messages : mentions nominatives dans les conversations de groupe, réactions à mes messages.
     db.chatMessage.findMany({
       where: { ...inMyConversations, createdAt: { gte: since }, authorId: { not: userId }, body: { contains: `@${user.name}`, mode: "insensitive" } },
       include: { author: true, ...conv },
       orderBy: { createdAt: "desc" },
-      take: 60,
+      take: 60 * scale,
     }),
     db.chatReaction.findMany({
       where: { createdAt: { gte: since }, userId: { not: userId }, message: { authorId: userId, ...inMyConversations } },
       include: { user: true, message: { include: conv } },
       orderBy: { createdAt: "desc" },
-      take: 60,
+      take: 60 * scale,
     }),
     // Canaux suivis : nouvelles publications (pas les réponses) depuis le début du suivi.
     follows.length
@@ -100,7 +106,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
           },
           include: loc,
           orderBy: { createdAt: "desc" },
-          take: 60,
+          take: 60 * scale,
         })
       : Promise.resolve([]),
     // Tâches : notifications enregistrées, seulement pour les cartes encore visibles.
@@ -112,7 +118,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
         card: { select: { id: true, name: true, boardId: true, board: { select: { name: true, project: { select: { name: true, ownerId: true } } } } } },
       },
       orderBy: { createdAt: "desc" },
-      take: 80,
+      take: 80 * scale,
     }),
     // « Rappelez-le moi » : rappels arrivés à échéance.
     db.reminder.findMany({
@@ -122,7 +128,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
         chatMessage: { include: { author: true, ...conv } },
       },
       orderBy: { sentAt: "desc" },
-      take: 40,
+      take: 40 * scale,
     }),
   ]);
   const convLabel = (c: { title: string | null; members: { user: { id: string; name: string } }[] }) =>
