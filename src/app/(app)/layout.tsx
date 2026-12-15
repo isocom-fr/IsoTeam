@@ -21,7 +21,7 @@ import { gmailEnabled } from "@/lib/google-calendar";
 import { ThemeSync } from "@/components/client/theme";
 import { PresencePicker } from "@/components/client/lotb";
 import { CommandPalette, DraftJanitor, Onboarding } from "@/components/client/lotb-shell";
-import { effectivePresence } from "@/lib/presence";
+import { chosenPresence, effectivePresence } from "@/lib/presence";
 
 /** Raccourcis remplacés par un module intégré (Agenda, Tâches) : masqués pour éviter les doublons. */
 const NATIVE = new Set(["agenda", "taches"]);
@@ -101,7 +101,7 @@ async function UserMenu() {
             {user.title && <p className="truncate text-xs text-muted">{user.title}</p>}
           </div>
         </div>
-        <PresencePicker userId={user.id} chosen={user.presence} current={effectivePresence(user)} />
+        <PresencePicker userId={user.id} chosen={chosenPresence(user)} current={effectivePresence(user)} until={chosenPresence(user) && user.presenceExpiresAt ? user.presenceExpiresAt.toISOString() : null} />
         <StatusForm
           message={status.message ?? ""}
           location={status.location ?? ""}

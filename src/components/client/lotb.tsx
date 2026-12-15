@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Bell, BellOff, ChevronDown } from "lucide-react";
-import { CHOOSABLE, PRESENCES, type PresenceKey } from "@/lib/presence";
+import { CHOOSABLE, PRESENCE_DURATIONS, PRESENCES, type PresenceDuration, type PresenceKey } from "@/lib/presence";
 import { PresenceIcon, refreshPresence } from "@/components/client/presence";
 import { createReminder, restartOnboarding, setChannelMuted, setConversationMuted, setPresence, setTyping, setWeeklyDigest, type ReminderWhen } from "@/lib/lotb-actions";
 import { playChime, SOUND_KEY, soundEnabled } from "@/components/client/tab-badge";
@@ -108,39 +108,53 @@ export function ReminderPicker({ kind, id, align = "right", onClose }: { kind: "
 }
 
 /** Choix de la présence dans le menu du compte, comme dans Teams. */
-export function PresencePicker({ userId, chosen, current }: { userId: string; chosen: string | null; current: PresenceKey }) {
+export function PresencePicker({ userId, chosen, current, until }: { userId: string; chosen: string | null; current: PresenceKey; until?: string | null }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState<PresenceKey>(current);
+  const [duration, setDuration] = useState<PresenceDuration>("never");
   const [pending, start] = useTransition();
   const pick = (p: PresenceKey | null) => {
     setOpen(false);
     if (p) setValue(p);
     start(async () => {
-      await setPresence(p);
+      await setPresence(p, p && p !== "available" ? duration : "never");
       refreshPresence(userId);
     });
   };
+  const untilLabel = until ? new Date(until).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : null;
   return (
     <div className="mt-3">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} disabled={pending} className="flex w-full items-center gap-2 rounded-md border border-line px-2.5 py-2 text-left text-sm hover:bg-paper">
         <PresenceIcon presence={value} size={14} ring={false} />
-        <span className="flex-1">{PRESENCES[value].label}{!chosen && <span className="text-xs text-muted"> · automatique</span>}</span>
+        <span className="flex-1">
+          {PRESENCES[value].label}
+          {!chosen && <span className="text-xs text-muted"> · automatique</span>}
+          {chosen && untilLabel && <span className="text-xs text-muted"> · jusqu’à {untilLabel}</span>}
+        </span>
         <ChevronDown size={16} className="text-muted" aria-hidden />
       </button>
       {open && (
-        <ul className="mt-1 overflow-hidden rounded-md border border-line bg-white py-1 text-sm">
-          {CHOOSABLE.map((p) => (
-            <li key={p}>
-              <button type="button" onClick={() => pick(p)} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-paper">
-                <PresenceIcon presence={p} size={14} ring={false} />
-                {p === "offline" ? "Apparaître hors ligne" : PRESENCES[p].label}
-              </button>
+        <div className="mt-1 overflow-hidden rounded-md border border-line bg-white text-sm">
+          <label className="flex items-center gap-2 border-b border-line px-2.5 py-2 text-xs text-muted">
+            Pendant
+            <select value={duration} onChange={(e) => setDuration(e.target.value as PresenceDuration)} className="input h-7 flex-1 py-0 text-xs" aria-label="Durée de l’état">
+              {PRESENCE_DURATIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </label>
+          <ul className="py-1">
+            {CHOOSABLE.map((p) => (
+              <li key={p}>
+                <button type="button" onClick={() => pick(p)} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-paper">
+                  <PresenceIcon presence={p} size={14} ring={false} />
+                  {p === "offline" ? "Apparaître hors ligne" : PRESENCES[p].label}
+                </button>
+              </li>
+            ))}
+            <li className="border-t border-line">
+              <button type="button" onClick={() => pick(null)} className="w-full px-2.5 py-1.5 text-left text-muted hover:bg-paper">Rétablir l’état automatique</button>
             </li>
-          ))}
-          <li className="border-t border-line">
-            <button type="button" onClick={() => pick(null)} className="w-full px-2.5 py-1.5 text-left text-muted hover:bg-paper">Rétablir l’état automatique</button>
-          </li>
-        </ul>
+          </ul>
+        </div>
       )}
     </div>
   );

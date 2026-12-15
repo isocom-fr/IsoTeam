@@ -3,15 +3,25 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
-import { CHOOSABLE, type PresenceKey } from "@/lib/presence";
+import { CHOOSABLE, type PresenceDuration, type PresenceKey } from "@/lib/presence";
 import { parisMidnight } from "@/lib/status";
 import { prepareContent } from "@/lib/rich";
 
 /** Présence choisie dans le menu du compte (null = automatique). */
-export async function setPresence(value: string | null) {
+export async function setPresence(value: string | null, duration: PresenceDuration = "never") {
   const user = await requireUser();
   const presence = value && CHOOSABLE.includes(value as PresenceKey) && value !== "available" ? value : null;
-  await db.user.update({ where: { id: user.id }, data: { presence, lastSeenAt: new Date() } });
+  const now = new Date();
+  // Fin de l'état : délai, minuit (aujourd'hui) ou lundi 0 h (cette semaine), heure de Paris.
+  const weekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", weekday: "short" }).format(now));
+  const expires =
+    !presence || duration === "never" ? null
+    : duration === "30m" ? new Date(now.getTime() + 30 * 60_000)
+    : duration === "1h" ? new Date(now.getTime() + 3600_000)
+    : duration === "2h" ? new Date(now.getTime() + 2 * 3600_000)
+    : duration === "today" ? parisMidnight(now, 1)
+    : parisMidnight(now, 7 - Math.max(weekday, 0));
+  await db.user.update({ where: { id: user.id }, data: { presence, presenceExpiresAt: expires, lastSeenAt: now } });
   revalidatePath("/", "layout");
 }
 

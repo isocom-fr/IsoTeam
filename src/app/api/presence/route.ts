@@ -9,7 +9,7 @@ export async function GET(req: Request) {
   if (!me) return NextResponse.json({ error: "Connectez-vous d’abord." }, { status: 401 });
   const ids = [...new Set((new URL(req.url).searchParams.get("ids") ?? "").split(",").filter((s) => /^[a-z0-9]{6,40}$/.test(s)))].slice(0, 200);
   if (ids.length === 0) return NextResponse.json({});
-  const users = await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, presence: true, lastSeenAt: true, active: true } });
+  const users = await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, presence: true, presenceExpiresAt: true, lastSeenAt: true, active: true } });
   const now = Date.now();
   return NextResponse.json(Object.fromEntries(users.map((u) => [u.id, u.active ? effectivePresence(u, now) : "offline"])), {
     headers: { "Cache-Control": "no-store" },
