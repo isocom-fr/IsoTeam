@@ -363,3 +363,22 @@ export async function adminDeleteFiles(ids: string[]): Promise<{ deleted: number
   revalidatePath("/", "layout");
   return { deleted: files.length, freed: files.reduce((n, f) => n + f.size, 0) };
 }
+
+/** Administration : envoie tout de suite un e-mail de test à l'administrateur (vérifie la configuration d'envoi). */
+export async function adminSendTestMail(): Promise<FormState> {
+  const user = await requireAdmin();
+  const { deliver, mailDriver } = await import("@/lib/mail/transport");
+  const { renderMail } = await import("@/lib/mail/template");
+  if (mailDriver() === "off") return { error: "L’envoi d’e-mails est désactivé sur ce serveur." };
+  try {
+    await deliver({
+      to: user.email,
+      subject: "IsoTeams : e-mail de test",
+      ...renderMail({ title: "L’envoi d’e-mails fonctionne", intro: "Cet e-mail de test a été demandé depuis l’administration d’IsoTeams.", cta: "Ouvrir IsoTeams", href: "/activite" }),
+    });
+    return { ok: `E-mail de test envoyé à ${user.email}.` };
+  } catch (e) {
+    console.error("[mail:test]", e);
+    return { error: e instanceof Error ? e.message : "Envoi impossible." };
+  }
+}
