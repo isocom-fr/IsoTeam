@@ -8,6 +8,7 @@ import { Placeholder } from "@tiptap/extensions";
 import { BackgroundColor, Color, FontSize, TextStyle } from "@tiptap/extension-text-style";
 import { ALargeSmall, Baseline, Bold, Ellipsis, Highlighter, Italic, Link2, List, ListOrdered, Quote, RemoveFormatting, SquareCode, Strikethrough, Trash2, Type, Underline, type LucideIcon } from "lucide-react";
 import { FONT_COLORS, FONT_SIZES, HIGHLIGHTS } from "@/lib/rich-styles";
+import { clearDraft, loadDraft, saveDraft } from "@/lib/drafts";
 import { initials } from "@/lib/utils";
 
 import type { MentionItem, RichEditorHandle } from "@/components/client/rich-editor-bits";
@@ -40,6 +41,7 @@ export function RichEditor({
   handleRef,
   toolbar,
   minHeight = 40,
+  draftKey,
 }: {
   id: string;
   initialHtml?: string;
@@ -52,12 +54,16 @@ export function RichEditor({
   /** Barre de mise en forme visible */
   toolbar?: boolean;
   minHeight?: number;
+  /** Brouillon gardé dans le navigateur pour cette cible (voir lib/drafts) */
+  draftKey?: string;
 }) {
   const [suggest, setSuggest] = useState<Suggest | null>(null);
   const suggestRef = useRef<Suggest | null>(null);
   const itemsRef = useRef(items);
   const submitRef = useRef(onSubmit);
   const emptyRef = useRef(onEmptyChange);
+  const draftRef = useRef(draftKey);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     itemsRef.current = items;
     submitRef.current = onSubmit;
@@ -154,15 +160,43 @@ export function RichEditor({
         class: "rich rich-input max-h-72 overflow-y-auto px-3 py-2.5 text-[14px] leading-relaxed outline-none",
       },
     },
-    onUpdate: ({ editor }) => emptyRef.current?.(editor.isEmpty),
+    onUpdate: ({ editor }) => {
+      emptyRef.current?.(editor.isEmpty);
+      // Brouillon : enregistré 400 ms après la dernière frappe.
+      const key = draftRef.current;
+      if (!key) return;
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      saveTimer.current = setTimeout(() => saveDraft(key, { html: editor.isEmpty ? "" : editor.getHTML() }), 400);
+    },
   });
+
+  // Brouillon : restauré à l'ouverture et à chaque changement de cible (autre conversation).
+  useEffect(() => {
+    if (!editor) return;
+    const previous = draftRef.current;
+    draftRef.current = draftKey;
+    if (!draftKey) return;
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+      if (previous && previous !== draftKey) saveDraft(previous, { html: editor.isEmpty ? "" : editor.getHTML() });
+    }
+    const d = loadDraft(draftKey);
+    if (d?.html) editor.commands.setContent(d.html, { emitUpdate: false });
+    else if (previous && previous !== draftKey) editor.commands.clearContent(false);
+    emptyRef.current?.(editor.isEmpty);
+  }, [editor, draftKey]);
 
   useEffect(() => {
     if (!handleRef || !editor) return;
     handleRef.current = {
       insertText: (text) => editor.chain().focus().insertContent(text).run(),
       insertQuote: (html) => editor.chain().focus("start").insertContentAt(0, html).focus("end").run(),
-      clear: () => editor.commands.clearContent(true),
+      clear: () => {
+        editor.commands.clearContent(true);
+        if (saveTimer.current) clearTimeout(saveTimer.current);
+        if (draftRef.current) clearDraft(draftRef.current);
+      },
       focus: () => editor.commands.focus("end"),
       getHTML: () => (editor.isEmpty ? "" : editor.getHTML()),
       isEmpty: () => editor.isEmpty,

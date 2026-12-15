@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { postMessage } from "@/lib/actions";
 import { formatBytes, initials } from "@/lib/utils";
@@ -9,6 +9,7 @@ import { GifPreview, type Gif } from "@/components/client/expression-picker";
 import { ComposerActions } from "@/components/client/composer-bar";
 import { ScheduleBanner } from "@/components/client/schedule";
 import { scheduleMessage } from "@/lib/lotb-actions";
+import { loadDraft, saveDraft } from "@/lib/drafts";
 import { messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
 
 export type Member = { id: string; name: string; color: string };
@@ -44,6 +45,19 @@ export function Composer({
   const [scheduleAt, setScheduleAt] = useState<Date | null>(null);
 
   const canSend = (!empty || files.length > 0 || subject.trim().length > 0 || !!gif) && !pending;
+  // Brouillon : nouvelle publication du canal ou réponse dans ce fil (l'objet est gardé avec le texte).
+  const draftKey = parentId ? `r:${parentId}` : `ch:${channelId}`;
+  useEffect(() => {
+    if (!withSubject) return;
+    const d = loadDraft(draftKey);
+    // Lecture du stockage du navigateur après l'affichage (absent côté serveur).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (d?.subject) setSubject(d.subject);
+  }, [draftKey, withSubject]);
+  const changeSubject = (v: string) => {
+    setSubject(v);
+    saveDraft(draftKey, { subject: v });
+  };
 
   function send() {
     if (!canSend) return;
@@ -57,7 +71,7 @@ export function Composer({
         editor.current?.clear();
         setEmpty(true);
         setImportant(false);
-        setSubject("");
+        changeSubject("");
         setGif(null);
         setScheduleAt(null);
         onDone?.();
@@ -90,7 +104,7 @@ export function Composer({
         editor.current?.clear();
         setEmpty(true);
         setImportant(false);
-        setSubject("");
+        changeSubject("");
         setFiles([]);
         setGif(null);
         onDone?.();
@@ -111,7 +125,7 @@ export function Composer({
           <input
             id={`${id}-subject`}
             value={subject}
-            onChange={(e) => setSubject(e.target.value)}
+            onChange={(e) => changeSubject(e.target.value)}
             placeholder="Ajouter un objet"
             maxLength={200}
             className="block w-full border-b border-line bg-transparent px-3 py-2.5 font-display text-[16px] font-semibold outline-none placeholder:font-normal placeholder:text-muted/80"
@@ -120,7 +134,7 @@ export function Composer({
       )}
       <div className={format ? "" : "flex items-end"}>
         <div className={format ? "" : "min-w-0 flex-1"}>
-          <RichEditor id={id} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={setEmpty} autoFocus={autoFocus} toolbar={format} minHeight={withSubject || format ? 72 : 40} />
+          <RichEditor id={id} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={setEmpty} autoFocus={autoFocus} toolbar={format} minHeight={withSubject || format ? 72 : 40} draftKey={draftKey} />
         </div>
         <ComposerActions
           format={format}

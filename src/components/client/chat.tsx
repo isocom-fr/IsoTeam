@@ -165,7 +165,7 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
       {scheduleAt && <ScheduleBanner at={scheduleAt} onCancel={() => setScheduleAt(null)} />}
       <div className={format ? "" : "flex items-end"}>
         <div className={format ? "" : "min-w-0 flex-1"}>
-          <RichEditor id={`chat-${conversationId}`} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={(e) => { setEmpty(e); if (!e) ping(); }} autoFocus toolbar={format} minHeight={format ? 64 : 40} />
+          <RichEditor id={`chat-${conversationId}`} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={(e) => { setEmpty(e); if (!e) ping(); }} autoFocus toolbar={format} minHeight={format ? 64 : 40} draftKey={`c:${conversationId}`} />
         </div>
         <ComposerActions
           format={format}

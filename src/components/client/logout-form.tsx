@@ -1,6 +1,7 @@
 "use client";
 
 import { logout } from "@/lib/actions";
+import { clearAllDrafts } from "@/lib/drafts";
 
 /**
  * Déconnexion : avant de fermer la session, détache l'abonnement push de cet appareil côté serveur
@@ -28,6 +29,8 @@ export function LogoutForm() {
     <form
       action={async () => {
         await detachDevice();
+        // Rien ne reste sur un poste partagé.
+        clearAllDrafts();
         await logout();
       }}
     >

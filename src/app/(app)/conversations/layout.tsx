@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/session";
 import { conversationTitle, listConversations, otherMembers } from "@/lib/chat";
 import { Skeleton } from "@/components/ui";
 import { ConvAvatar } from "@/components/conv-avatar";
+import { DraftPreview } from "@/components/client/conversation-tools";
 import { ConversationListTools, ConversationRowMenu, ConversationShell, NewChatLink } from "@/components/client/chat";
 import { ChannelLink } from "@/components/client/nav";
 import { LocalTime } from "@/components/client/misc";
@@ -35,7 +36,9 @@ async function ConversationList() {
                   <span className="shrink-0 text-[11.5px] font-normal text-muted"><LocalTime iso={c.lastMessageAt.toISOString()} mode="list" /></span>
                 </span>
                 <span className="flex items-center gap-2">
-                  <span className={`min-w-0 flex-1 truncate text-[12.5px] ${unread ? "font-semibold text-text" : "font-normal text-muted"}`}>{preview}</span>
+                  <DraftPreview conversationId={c.id}>
+                    <span className={`min-w-0 flex-1 truncate text-[12.5px] ${unread ? "font-semibold text-text" : "font-normal text-muted"}`}>{preview}</span>
+                  </DraftPreview>
                   {unread && <span className="shrink-0 rounded-full bg-coral px-1.5 text-[11px] font-bold text-white" aria-label={`${c.unread} non lus`}>{c.unread}</span>}
                 </span>
               </span>

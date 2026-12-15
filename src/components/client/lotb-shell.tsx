@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, Hash, MessageCircle, Search, SquareKanban, User, Users, Bell } from "lucide-react";
 import { finishOnboarding } from "@/lib/lotb-actions";
+import { purgeOldDrafts } from "@/lib/drafts";
 
 type QuickItem = { kind: "conversation" | "canal" | "personne"; label: string; hint: string; href: string };
 
@@ -149,4 +150,12 @@ export function Onboarding({ name }: { name: string }) {
       </div>
     </div>
   );
+}
+
+/** Efface les brouillons de plus de 30 jours, une fois par chargement. */
+export function DraftJanitor() {
+  useEffect(() => {
+    purgeOldDrafts();
+  }, []);
+  return null;
 }
