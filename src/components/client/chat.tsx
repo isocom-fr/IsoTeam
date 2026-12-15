@@ -18,6 +18,7 @@ import { IconSend, IconX } from "@/components/icons";
 import { GifPreview, type Gif } from "@/components/client/expression-picker";
 import { messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
 import { MoreMenu, QUOTE_EVENT } from "@/components/client/message-actions";
+import { PhotoUpload } from "@/components/client/photo-upload";
 import { ComposerActions } from "@/components/client/composer-bar";
 import { useTypingPing } from "@/components/client/lotb";
 import { ScheduleBanner } from "@/components/client/schedule";
@@ -330,10 +331,12 @@ export function ParticipantsMenu({
   title,
   members,
   people,
+  hasPhoto = false,
 }: {
   conversationId: string;
   isGroup: boolean;
   title: string | null;
+  hasPhoto?: boolean;
   members: Person[];
   people: Person[];
 }) {
@@ -371,6 +374,20 @@ export function ParticipantsMenu({
         </form>
         {isGroup && (
           <>
+            <div className="border-t border-line pt-3">
+              <p className="mb-2 text-xs text-muted">Image du groupe</p>
+              <PhotoUpload
+                kind="c"
+                id={conversationId}
+                label={hasPhoto ? "Changer l’image" : "Ajouter une image"}
+                preview={
+                  <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-navy text-white">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {hasPhoto ? <img src={`/api/photo/c/${conversationId}`} alt="" className="h-full w-full object-cover" /> : <span className="text-xs">Groupe</span>}
+                  </span>
+                }
+              />
+            </div>
             <form action={nameAction} className="flex gap-2 border-t border-line pt-3">
               <input name="title" defaultValue={title ?? ""} maxLength={80} placeholder="Nom du groupe" aria-label="Nom du groupe" className="input" />
               <button className="btn btn-outline shrink-0" disabled={naming}>Renommer</button>

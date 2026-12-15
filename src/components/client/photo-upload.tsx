@@ -24,7 +24,7 @@ async function squareJpeg(file: File): Promise<Blob> {
  * Choisir, remplacer ou retirer la photo d'une personne (kind « u ») ou l'image d'une équipe (kind « t »).
  * `preview` affiche l'avatar actuel ; la page est rechargée après l'enregistrement pour afficher la nouvelle image partout.
  */
-export function PhotoUpload({ kind, id, preview, label }: { kind: "u" | "t"; id: string; preview: React.ReactNode; label: string }) {
+export function PhotoUpload({ kind, id, preview, label }: { kind: "u" | "t" | "c"; id: string; preview: React.ReactNode; label: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

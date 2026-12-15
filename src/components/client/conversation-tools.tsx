@@ -1,0 +1,113 @@
+"use client";
+
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Pencil, Search, X } from "lucide-react";
+import { renameConversation } from "@/lib/actions";
+
+/** Nom d'une discussion de groupe, modifiable avec le crayon comme dans Teams. */
+export function GroupTitle({ conversationId, title, custom }: { conversationId: string; title: string; custom: string | null }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(custom ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const save = () =>
+    start(async () => {
+      const fd = new FormData();
+      fd.set("title", value);
+      const r = await renameConversation(conversationId, undefined, fd);
+      if (r && "error" in r && r.error) setError(r.error);
+      else setEditing(false);
+    });
+  if (editing)
+    return (
+      <div className="flex items-center gap-2">
+        <input
+          autoFocus
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") save();
+            if (e.key === "Escape") setEditing(false);
+          }}
+          maxLength={80}
+          placeholder="Nom du groupe"
+          aria-label="Nom du groupe"
+          className="input h-8 max-w-xs py-1 text-sm"
+          disabled={pending}
+        />
+        <button type="button" className="btn btn-primary h-8 py-0" onClick={save} disabled={pending}>Enregistrer</button>
+        <button type="button" className="rounded p-1 text-muted hover:bg-black/5" onClick={() => setEditing(false)} aria-label="Annuler"><X size={16} aria-hidden /></button>
+        {error && <span className="text-xs text-red-700">{error}</span>}
+      </div>
+    );
+  return (
+    <div className="flex min-w-0 items-center gap-1.5">
+      <h2 className="truncate text-[15px] font-semibold">{title}</h2>
+      <button type="button" onClick={() => { setValue(custom ?? ""); setEditing(true); }} className="shrink-0 rounded p-1 text-muted hover:bg-black/5 hover:text-text" aria-label="Renommer le groupe" title="Renommer le groupe">
+        <Pencil size={15} strokeWidth={1.75} aria-hidden />
+      </button>
+    </div>
+  );
+}
+
+type Hit = { id: string; author: string; at: string; text: string };
+
+/** Loupe de l'en-tête : recherche dans le contenu de la conversation, clic = aller au message. */
+export function ConversationSearch({ conversationId }: { conversationId: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<Hit[] | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  useEffect(() => {
+    const term = q.trim();
+    if (!open || term.length < 2) return;
+    const ctrl = new AbortController();
+    const t = setTimeout(() => {
+      fetch(`/api/conversations/${conversationId}/search?q=${encodeURIComponent(term)}`, { signal: ctrl.signal, cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : { results: [] }))
+        .then((d: { results: Hit[] }) => setHits(d.results))
+        .catch(() => {});
+    }, 250);
+    return () => { clearTimeout(t); ctrl.abort(); };
+  }, [q, open, conversationId]);
+  const shown = q.trim().length >= 2 ? hits : null;
+  const fmt = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text" aria-label="Rechercher dans la conversation" title="Rechercher dans la conversation">
+        <Search size={18} strokeWidth={1.75} aria-hidden />
+      </button>
+      {open && (
+        <div className="absolute right-0 top-10 z-40 w-[min(24rem,calc(100vw-2rem))] rounded-lg border border-line bg-white p-2 shadow-xl">
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher dans cette conversation" aria-label="Rechercher dans cette conversation" className="input w-full" />
+          <ul className="mt-2 max-h-80 overflow-y-auto">
+            {q.trim().length < 2 && <li className="px-2 py-2 text-xs text-muted">Tapez au moins 2 caractères.</li>}
+            {shown?.length === 0 && <li className="px-2 py-2 text-xs text-muted">Aucun résultat.</li>}
+            {shown?.map((h) => (
+              <li key={h.id}>
+                <button
+                  type="button"
+                  onClick={() => { setOpen(false); router.push(`/conversations/${conversationId}?m=${h.id}`); }}
+                  className="block w-full rounded px-2 py-1.5 text-left hover:bg-paper"
+                >
+                  <span className="flex justify-between gap-2 text-xs text-muted"><span className="truncate font-semibold text-text">{h.author}</span><span className="shrink-0">{fmt.format(new Date(h.at))}</span></span>
+                  <span className="line-clamp-2 text-sm">{h.text}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}

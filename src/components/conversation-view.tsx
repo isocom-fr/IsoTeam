@@ -12,6 +12,7 @@ import { plainText } from "@/lib/emojis";
 import { currentStatus } from "@/lib/status";
 import { effectivePresence, PRESENCES, typingNames } from "@/lib/presence";
 import { MuteToggle } from "@/components/client/lotb";
+import { ConversationSearch, GroupTitle } from "@/components/client/conversation-tools";
 import { ProfileCardTrigger } from "@/components/client/presence";
 import { IconBack } from "@/components/icons";
 import { ConvAvatar } from "@/components/conv-avatar";
@@ -42,11 +43,13 @@ export async function ConversationView({
 }) {
   const user = await requireUser();
   const conv = await getConversationForUser(id, user.id);
+  // Message ciblé (recherche, rappel) plus ancien que les 200 derniers : on charge depuis lui.
+  const focus = focusId ? await db.chatMessage.findFirst({ where: { id: focusId, conversationId: id }, select: { createdAt: true } }) : null;
   const [messages, users] = await Promise.all([
     db.chatMessage.findMany({
-      where: { conversationId: id, OR: [{ deletedAt: null }, { deletedById: user.id }] },
+      where: { conversationId: id, OR: [{ deletedAt: null }, { deletedById: user.id }], ...(focus ? { createdAt: { gte: new Date(focus.createdAt.getTime() - 60 * 60_000) } } : {}) },
       orderBy: { createdAt: "desc" },
-      take: 200,
+      take: focus ? 2000 : 200,
       include: {
         author: true,
         reactions: { include: { user: { select: { id: true, name: true } } } },
@@ -86,9 +89,9 @@ export async function ConversationView({
     <div data-conv-detail className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-white px-3 sm:px-5">
         <Link href={backHref} className="rounded p-1 text-muted hover:bg-black/5 md:hidden" aria-label={backLabel}><IconBack width={20} height={20} /></Link>
-        <ConvAvatar isGroup={conv.isGroup} others={others} size={32} card />
+        <ConvAvatar isGroup={conv.isGroup} others={others} size={32} card photoId={conv.photoAt ? `${conv.id}?v=${conv.photoAt.getTime()}` : null} />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[15px] font-semibold">{title}</h2>
+          {conv.isGroup ? <GroupTitle conversationId={conv.id} title={title} custom={conv.title} /> : <h2 className="truncate text-[15px] font-semibold">{title}</h2>}
           {subtitle && <p className="truncate text-xs text-muted">{subtitle}</p>}
         </div>
         {openHref && (
@@ -96,8 +99,9 @@ export async function ConversationView({
             Ouvrir dans Messages
           </Link>
         )}
+        <ConversationSearch conversationId={conv.id} />
         <MuteToggle kind="conversation" id={conv.id} muted={!!me?.mutedAt} />
-        <ParticipantsMenu conversationId={conv.id} isGroup={conv.isGroup} title={conv.title} members={members} people={users.filter((u) => u.id !== user.id).map(toPerson)} />
+        <ParticipantsMenu conversationId={conv.id} isGroup={conv.isGroup} title={conv.title} hasPhoto={!!conv.photoAt} members={members} people={users.filter((u) => u.id !== user.id).map(toPerson)} />
       </div>
 
       <PinnedBar items={pinned.map((p) => ({ id: p.id, href: `#msg-${p.id}`, author: p.author.name, text: plainText(p.body).slice(0, 140) }))} />

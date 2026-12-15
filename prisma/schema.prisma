@@ -227,6 +227,9 @@ model Conversation {
   title         String?
   isGroup       Boolean              @default(false)
   directKey     String?              @unique
+  /// Image du groupe (stockage), et sa date de mise à jour
+  photoKey      String?
+  photoAt       DateTime?
   createdAt     DateTime             @default(now())
   lastMessageAt DateTime             @default(now())
   members       ConversationMember[]

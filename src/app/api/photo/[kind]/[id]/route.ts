@@ -5,7 +5,7 @@ import { getStorage } from "@/lib/storage";
 import { apiUser } from "@/lib/session";
 
 /**
- * Photos de profil (kind = "u") et images d'équipe (kind = "t").
+ * Photos de profil (kind = "u"), images d'équipe (kind = "t") et de discussion de groupe (kind = "c").
  * GET  : l'image, ou un pixel transparent s'il n'y en a pas (les initiales restent visibles dessous).
  * POST : remplace l'image (JPEG, PNG ou WebP, 600 Ko au plus ; recadrée en carré par le navigateur).
  * DELETE : revient aux initiales.
@@ -19,13 +19,18 @@ type Ctx = { params: Promise<{ kind: string; id: string }> };
 async function record(kind: string, id: string) {
   if (kind === "u") return db.user.findUnique({ where: { id }, select: { photoKey: true, photoAt: true } });
   if (kind === "t") return db.team.findUnique({ where: { id }, select: { photoKey: true, photoAt: true } });
+  if (kind === "c") return db.conversation.findUnique({ where: { id }, select: { photoKey: true, photoAt: true } });
   return null;
 }
 
 export async function GET(req: Request, { params }: Ctx) {
   const { kind, id } = await params;
   // Lecture : session valide suffit (pas de requête en base pour l'utilisateur, l'image peut être demandée souvent).
-  if (!(await auth())?.user?.id) return new Response("Unauthorized", { status: 401 });
+  const uid = (await auth())?.user?.id;
+  if (!uid) return new Response("Unauthorized", { status: 401 });
+  // Image d'une discussion de groupe : réservée à ses membres.
+  if (kind === "c" && !(await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: id, userId: uid } }, select: { id: true } })))
+    return new Response("Not found", { status: 404 });
   const r = await record(kind, id);
   const etag = `"${r?.photoAt?.getTime() ?? "none"}"`;
   const headers = { ETag: etag, "Cache-Control": "private, no-cache" };
@@ -46,6 +51,11 @@ async function allowed(kind: string, id: string) {
     const m = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: id } }, select: { role: true } });
     return m?.role === "OWNER" ? user : null;
   }
+  if (kind === "c") {
+    // Discussion de groupe : tout membre peut changer l'image, comme dans Teams.
+    const m = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: id, userId: user.id } }, select: { conversation: { select: { isGroup: true } } } });
+    return m?.conversation.isGroup ? user : null;
+  }
   return null;
 }
 
@@ -58,19 +68,18 @@ function imageType(b: Buffer) {
 
 async function save(kind: string, id: string, photoKey: string | null) {
   const data = { photoKey, photoAt: photoKey ? new Date() : null };
-  const prev = kind === "u"
-    ? await db.user.findUnique({ where: { id }, select: { photoKey: true } })
-    : await db.team.findUnique({ where: { id }, select: { photoKey: true } });
+  const prev = await record(kind, id);
   if (!prev) return false;
   if (kind === "u") await db.user.update({ where: { id }, data });
-  else await db.team.update({ where: { id }, data });
+  else if (kind === "t") await db.team.update({ where: { id }, data });
+  else await db.conversation.update({ where: { id }, data });
   if (prev.photoKey && prev.photoKey !== photoKey) await getStorage().delete(prev.photoKey).catch(() => {});
   return true;
 }
 
 export async function POST(req: Request, { params }: Ctx) {
   const { kind, id } = await params;
-  if (kind !== "u" && kind !== "t") return NextResponse.json({ error: "Type inconnu." }, { status: 404 });
+  if (kind !== "u" && kind !== "t" && kind !== "c") return NextResponse.json({ error: "Type inconnu." }, { status: 404 });
   if (!(await allowed(kind, id))) return NextResponse.json({ error: "Vous ne pouvez pas modifier cette image." }, { status: 403 });
   const form = await req.formData().catch(() => null);
   const file = form?.get("file");
@@ -90,7 +99,7 @@ export async function POST(req: Request, { params }: Ctx) {
 
 export async function DELETE(_req: Request, { params }: Ctx) {
   const { kind, id } = await params;
-  if (kind !== "u" && kind !== "t") return NextResponse.json({ error: "Type inconnu." }, { status: 404 });
+  if (kind !== "u" && kind !== "t" && kind !== "c") return NextResponse.json({ error: "Type inconnu." }, { status: 404 });
   if (!(await allowed(kind, id))) return NextResponse.json({ error: "Vous ne pouvez pas modifier cette image." }, { status: 403 });
   await save(kind, id, null);
   return NextResponse.json({ ok: true });
