@@ -97,3 +97,60 @@ export function ComposerActions({
     </div>
   );
 }
+
+const pad = (n: number) => String(n).padStart(2, "0");
+/** Nom lisible pour une image collée sans nom : capture-AAAA-MM-JJ-HHhMM.png */
+function pastedName(f: File, i: number) {
+  const d = new Date();
+  const ext = (f.type.split("/")[1] || "png").replace("jpeg", "jpg").replace(/[^a-z0-9]/gi, "");
+  const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}h${pad(d.getMinutes())}`;
+  return `capture-${stamp}${i ? `-${i + 1}` : ""}.${ext}`;
+}
+
+/**
+ * Coller (Ctrl+V) une image ou glisser-déposer des fichiers sur la zone de saisie :
+ * ils rejoignent les pièces jointes en attente, comme avec le trombone. Le texte collé reste géré par l'éditeur.
+ */
+export function useFileDrop(add: (files: File[]) => void) {
+  const [dragging, setDragging] = useState(false);
+  const depth = useRef(0);
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+  return {
+    dragging,
+    handlers: {
+      onPasteCapture: (e: React.ClipboardEvent) => {
+        const files = Array.from(e.clipboardData?.files ?? []);
+        if (files.length === 0 || e.clipboardData.getData("text/plain").trim()) return;
+        e.preventDefault();
+        e.stopPropagation();
+        // Une capture d'écran collée s'appelle « image.png » : on lui donne un nom daté.
+        add(files.map((f, i) => (!f.name || /^image\.\w+$/i.test(f.name) ? new File([f], pastedName(f, i), { type: f.type }) : f)));
+      },
+      onDragEnter: (e: React.DragEvent) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        depth.current += 1;
+        setDragging(true);
+      },
+      onDragOver: (e: React.DragEvent) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+      },
+      onDragLeave: (e: React.DragEvent) => {
+        if (!hasFiles(e)) return;
+        depth.current = Math.max(0, depth.current - 1);
+        if (depth.current === 0) setDragging(false);
+      },
+      onDropCapture: (e: React.DragEvent) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        depth.current = 0;
+        setDragging(false);
+        const files = Array.from(e.dataTransfer.files ?? []);
+        if (files.length) add(files);
+      },
+    },
+  };
+}

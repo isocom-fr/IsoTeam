@@ -6,7 +6,7 @@ import { postMessage } from "@/lib/actions";
 import { formatBytes, initials } from "@/lib/utils";
 import { IconX } from "@/components/icons";
 import { GifPreview, type Gif } from "@/components/client/expression-picker";
-import { ComposerActions } from "@/components/client/composer-bar";
+import { ComposerActions, useFileDrop } from "@/components/client/composer-bar";
 import { ScheduleBanner } from "@/components/client/schedule";
 import { scheduleMessage } from "@/lib/lotb-actions";
 import { loadDraft, saveDraft } from "@/lib/drafts";
@@ -54,6 +54,7 @@ export function Composer({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (d?.subject) setSubject(d.subject);
   }, [draftKey, withSubject]);
+  const drop = useFileDrop((added) => setFiles((cur) => [...cur, ...added].slice(0, 10)));
   const changeSubject = (v: string) => {
     setSubject(v);
     saveDraft(draftKey, { subject: v });
@@ -116,7 +117,8 @@ export function Composer({
 
   const id = `composer-${parentId ?? channelId}`;
   return (
-    <div className={`rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${important ? "border-red-300" : "border-line"}`}>
+    <div {...drop.handlers} className={`rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${drop.dragging ? "border-navy ring-2 ring-navy/30" : important ? "border-red-300" : "border-line"}`}>
+      {drop.dragging && <p className="border-b border-line bg-navy-50 px-3 py-1 text-xs text-navy">Déposez les fichiers pour les joindre</p>}
       {important && <p className="border-b border-red-100 bg-red-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
       {scheduleAt && <ScheduleBanner at={scheduleAt} onCancel={() => setScheduleAt(null)} />}
       {withSubject && (

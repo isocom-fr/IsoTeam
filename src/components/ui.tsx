@@ -76,6 +76,14 @@ export function FileIcon({ mime, name, size = 36 }: { mime: string; name: string
 
 export function FileChip({ file, href }: { file: { id: string; name: string; mimeType: string; size: number }; href?: string }) {
   const isImage = file.mimeType.startsWith("image/");
+  // Image (capture collée, photo) : affichée dans le message, comme dans Teams ; clic = taille réelle.
+  if (isImage && file.mimeType !== "image/svg+xml")
+    return (
+      <Link href={href ?? `/files/${file.id}`} target={href ? "_blank" : undefined} className="block max-w-full" title={file.name}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`/api/files/${file.id}`} alt={file.name} loading="lazy" className="max-h-64 max-w-full rounded-md border border-line object-contain sm:max-w-sm" />
+      </Link>
+    );
   return (
     <Link
       href={href ?? `/files/${file.id}`}

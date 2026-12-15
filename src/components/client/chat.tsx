@@ -19,7 +19,7 @@ import { GifPreview, type Gif } from "@/components/client/expression-picker";
 import { messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
 import { MoreMenu, QUOTE_EVENT } from "@/components/client/message-actions";
 import { PhotoUpload } from "@/components/client/photo-upload";
-import { ComposerActions } from "@/components/client/composer-bar";
+import { ComposerActions, useFileDrop } from "@/components/client/composer-bar";
 import { useTypingPing } from "@/components/client/lotb";
 import { ScheduleBanner } from "@/components/client/schedule";
 import { scheduleMessage } from "@/lib/lotb-actions";
@@ -102,6 +102,7 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
   const fileInput = useRef<HTMLInputElement>(null);
   const canSend = (!empty || !!gif || files.length > 0) && !pending;
   const ping = useTypingPing(conversationId);
+  const drop = useFileDrop((added) => setFiles((cur) => [...cur, ...added].slice(0, 10)));
   // « Répondre avec une citation » depuis le menu d'un message.
   useEffect(() => {
     const on = (ev: Event) => editor.current?.insertQuote((ev as CustomEvent<{ html: string }>).detail.html);
@@ -160,8 +161,9 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
   }
 
   return (
-    <div className={`rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${important ? "border-red-300" : "border-line"}`}>
+    <div {...drop.handlers} className={`rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${drop.dragging ? "border-navy ring-2 ring-navy/30" : important ? "border-red-300" : "border-line"}`}>
       {important && <p className="border-b border-red-100 bg-red-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
+      {drop.dragging && <p className="border-b border-line bg-navy-50 px-3 py-1 text-xs text-navy">Déposez les fichiers pour les joindre</p>}
       {scheduleAt && <ScheduleBanner at={scheduleAt} onCancel={() => setScheduleAt(null)} />}
       <div className={format ? "" : "flex items-end"}>
         <div className={format ? "" : "min-w-0 flex-1"}>
