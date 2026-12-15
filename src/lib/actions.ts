@@ -320,7 +320,7 @@ export async function postMessage(channelId: string, _: FormState, formData: For
   const parentId = String(formData.get("parentId") ?? "") || null;
   const subject = parentId ? null : String(formData.get("subject") ?? "").trim().slice(0, 200) || null;
   // « Important » : publications uniquement (comme dans Teams), pas les réponses.
-  const important = !parentId && formData.get("important") === "1";
+  const important = formData.get("important") === "1";
   if (!body && !subject) return { error: "Écrivez d’abord un message." };
   if (parentId) {
     const parent = await db.message.findUnique({ where: { id: parentId } });
