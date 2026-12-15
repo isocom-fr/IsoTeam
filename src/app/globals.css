@@ -177,5 +177,20 @@ html.dark {
 /* Ombres légères des cartes : presque invisibles en sombre, on souligne le bord à la place. */
 .dark .shadow-\[0_1px_3px_rgba\(0\,0\,0\,0\.1\)\],
 .dark .shadow-\[0_1px_2px_rgba\(0\,0\,0\,0\.08\)\] { box-shadow: 0 0 0 1px var(--color-line); }
+/* Boutons et champs : leur fond blanc vient de @apply, la règle .dark .bg-white ne les atteint pas. */
+.dark .btn-outline, .dark .btn-danger, .dark .input { background-color: var(--color-card); }
+.dark .btn-outline:hover { background-color: var(--veil-strong); }
+/* Pastille de présence : contour de la couleur du fond, pas blanc. */
+.dark .ring-white { --tw-ring-color: var(--color-card); }
+/* Champs remplis automatiquement par le navigateur : pas de fond jaune ou olive. */
+input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #fff inset;
+  -webkit-text-fill-color: var(--color-text);
+  caret-color: var(--color-text);
+  transition: background-color 9999s;
+}
+.dark input:-webkit-autofill, .dark input:-webkit-autofill:hover, .dark input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--color-card) inset;
+}
 /* Bandeau du haut : bleu marine foncé de la charte. */
 .dark header.bg-navy { background-color: #16243d; }

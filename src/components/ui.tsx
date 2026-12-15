@@ -29,8 +29,8 @@ export function Avatar({ name, color, size = 32, id, presence = true, card = fal
     </span>
   );
   const dotted = id && presence && size >= 24 ? (
-    // self-start et hauteur fixe : dans une ligne flexible, le cadre ne s'étire pas (la pastille reste sur la photo).
-    <span className="relative inline-flex shrink-0 self-start" style={{ width: size, height: size }}>
+    // Taille fixe : dans une ligne flexible, le cadre ne s'étire pas (la pastille reste sur la photo) et reste centré.
+    <span className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
       {circle}
       <PresenceDot id={id} size={size} />
     </span>

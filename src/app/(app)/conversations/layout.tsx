@@ -28,7 +28,7 @@ async function ConversationList() {
         return (
           <li key={c.id} data-unread={unread || undefined} className="group/row relative">
             <ChannelLink href={`/conversations/${c.id}`} className="!items-start !gap-3 !py-2 pr-8">
-              <ConvAvatar isGroup={c.isGroup} others={others} />
+              <ConvAvatar isGroup={c.isGroup} others={others} photoId={c.photoAt ? `${c.id}?v=${c.photoAt.getTime()}` : null} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline gap-2">
                   <span className={`min-w-0 flex-1 truncate ${unread ? "font-bold" : ""}`}>{conversationTitle(c, user.id)}</span>

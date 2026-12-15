@@ -273,7 +273,7 @@ export function ProfileCardTrigger({ id, children, inline = false }: { id: strin
   };
   const p = person?.id === id ? person : null;
   return (
-    <span ref={ref} className={`relative ${inline ? "inline" : "inline-flex h-fit shrink-0 self-start"}`} onMouseEnter={hoverIn} onMouseLeave={hoverOut}>
+    <span ref={ref} className={`relative ${inline ? "inline" : "inline-flex h-fit shrink-0"}`} onMouseEnter={hoverIn} onMouseLeave={hoverOut}>
       <button
         type="button"
         onClick={() => (open ? setOpen(false) : show())}
