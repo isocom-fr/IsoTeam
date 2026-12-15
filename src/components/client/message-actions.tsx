@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import {
   deleteChatMessage,
   deleteMessage,
@@ -56,6 +56,26 @@ function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLE
 }
 
 export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; hidden?: boolean; icon?: LucideIcon; sep?: boolean; /** Raccourci clavier actif quand le menu est ouvert, comme dans Teams. */ kbd?: string };
+
+/** Flèche ↑ dans une zone de saisie vide : ouvre la modification de ce message (détail : son id). */
+export const EDIT_LAST_EVENT = "isoteams:edit-last";
+function useEditLast(id: string, enabled: boolean, open: () => void) {
+  useEffect(() => {
+    if (!enabled) return;
+    const on = (ev: Event) => {
+      if ((ev as CustomEvent<{ id: string }>).detail.id === id) open();
+    };
+    window.addEventListener(EDIT_LAST_EVENT, on);
+    return () => window.removeEventListener(EDIT_LAST_EVENT, on);
+  }, [id, enabled, open]);
+}
+
+/** Ouvre la modification de mon dernier message parmi les éléments du sélecteur (data-own = id du message). */
+export function editLastOwn(selector: string) {
+  const all = document.querySelectorAll<HTMLElement>(selector);
+  const id = all[all.length - 1]?.dataset.own;
+  if (id) window.dispatchEvent(new CustomEvent(EDIT_LAST_EVENT, { detail: { id } }));
+}
 
 /** « Répondre avec une citation » : la zone de saisie de la discussion écoute cet événement. */
 export const QUOTE_EVENT = "isoteams:quote";
@@ -298,6 +318,8 @@ export function EditableMessage({
   const [forwarding, setForwarding] = useState(false);
   const [reminding, setReminding] = useState(false);
   const [copied, setCopied] = useState(false);
+  const openEdit = useCallback(() => setEditing(true), []);
+  useEditLast(id, canEdit, openEdit);
   const [subj, setSubj] = useState(subject ?? "");
   const router = useRouter();
   const [, start] = useTransition();
@@ -382,6 +404,8 @@ export function ChatBubble({
   const [forwarding, setForwarding] = useState(false);
   const [readers, setReaders] = useState(false);
   const [reminding, setReminding] = useState(false);
+  const openEdit = useCallback(() => setEditing(true), []);
+  useEditLast(id, mine && !!source, openEdit);
   const [copied, setCopied] = useState(false);
   const router = useRouter();
   const [, start] = useTransition();

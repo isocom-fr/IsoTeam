@@ -127,7 +127,7 @@ export async function ConversationView({
             const seen = mine ? seenBy(m.createdAt) : [];
             const allSeen = readers.length > 0 && seen.length === readers.length;
             return (
-              <div key={m.id} id={`msg-${m.id}`} data-focus={focusId === m.id || undefined} className={`scroll-mt-16 rounded-lg transition-colors data-[focus]:bg-coral/10 data-[focus]:ring-2 data-[focus]:ring-coral/40 ${grouped ? "mt-0.5" : "mt-3"}`}>
+              <div key={m.id} id={`msg-${m.id}`} data-own={mine && !m.deletedAt ? m.id : undefined} data-focus={focusId === m.id || undefined} className={`scroll-mt-16 rounded-lg transition-colors data-[focus]:bg-coral/10 data-[focus]:ring-2 data-[focus]:ring-coral/40 ${grouped ? "mt-0.5" : "mt-3"}`}>
                 {newDay && (
                   <div className="my-3 flex items-center gap-3 text-xs text-muted">
                     <span className="h-px flex-1 bg-line" />{days[i]}<span className="h-px flex-1 bg-line" />

@@ -7,6 +7,7 @@ import { formatBytes, initials } from "@/lib/utils";
 import { IconX } from "@/components/icons";
 import { GifPreview, type Gif } from "@/components/client/expression-picker";
 import { ComposerActions, useFileDrop } from "@/components/client/composer-bar";
+import { editLastOwn } from "@/components/client/message-actions";
 import { ScheduleBanner } from "@/components/client/schedule";
 import { scheduleMessage } from "@/lib/lotb-actions";
 import { loadDraft, saveDraft } from "@/lib/drafts";
@@ -136,7 +137,7 @@ export function Composer({
       )}
       <div className={format ? "" : "flex items-end"}>
         <div className={format ? "" : "min-w-0 flex-1"}>
-          <RichEditor id={id} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={setEmpty} autoFocus={autoFocus} toolbar={format} minHeight={withSubject || format ? 72 : 40} draftKey={draftKey} />
+          <RichEditor id={id} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={setEmpty} autoFocus={autoFocus} toolbar={format} minHeight={withSubject || format ? 72 : 40} draftKey={draftKey} onArrowUpEmpty={parentId ? () => editLastOwn(`[data-thread-id="${parentId}"][data-own]`) : undefined} />
         </div>
         <ComposerActions
           format={format}

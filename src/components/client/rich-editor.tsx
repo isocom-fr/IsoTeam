@@ -42,6 +42,7 @@ export function RichEditor({
   toolbar,
   minHeight = 40,
   draftKey,
+  onArrowUpEmpty,
 }: {
   id: string;
   initialHtml?: string;
@@ -56,18 +57,22 @@ export function RichEditor({
   minHeight?: number;
   /** Brouillon gardé dans le navigateur pour cette cible (voir lib/drafts) */
   draftKey?: string;
+  /** Flèche ↑ dans une zone vide (liste de mentions fermée) : modifier son dernier message */
+  onArrowUpEmpty?: () => void;
 }) {
   const [suggest, setSuggest] = useState<Suggest | null>(null);
   const suggestRef = useRef<Suggest | null>(null);
   const itemsRef = useRef(items);
   const submitRef = useRef(onSubmit);
   const emptyRef = useRef(onEmptyChange);
+  const arrowUpRef = useRef(onArrowUpEmpty);
   const draftRef = useRef(draftKey);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     itemsRef.current = items;
     submitRef.current = onSubmit;
     emptyRef.current = onEmptyChange;
+    arrowUpRef.current = onArrowUpEmpty;
   });
 
   /* eslint-disable react-hooks/refs -- les refs ne sont lues que dans les rappels de tiptap (frappe, suggestions), jamais pendant le rendu */
@@ -86,6 +91,11 @@ export function RichEditor({
           },
           "Mod-Enter": () => {
             submitRef.current();
+            return true;
+          },
+          ArrowUp: ({ editor }) => {
+            if (!arrowUpRef.current || suggestRef.current?.items.length || !editor.isEmpty) return false;
+            arrowUpRef.current();
             return true;
           },
         };
