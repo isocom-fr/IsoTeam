@@ -1,4 +1,5 @@
 import "server-only";
+import { plainText } from "@/lib/emojis";
 import { notFound } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -39,20 +40,44 @@ export async function unreadByConversation(userId: string) {
   return map;
 }
 
-export async function listConversations(userId: string) {
-  const [convs, unread] = await Promise.all([
+/** Conversations par page dans la liste. */
+export const LIST_PAGE = 50;
+
+/**
+ * Liste des conversations, par pages de LIST_PAGE (curseur : date du dernier message).
+ * Première page : on y ajoute toutes les épinglées et toutes les non lues, pour que l'ordre et le filtre « Non lus » soient justes.
+ * Les conversations masquées n'apparaissent pas tant qu'aucun message n'est arrivé depuis.
+ */
+export async function listConversations(userId: string, opts: { before?: Date } = {}) {
+  const include = {
+    members: { include: { user: { select: { id: true, name: true, avatarColor: true } } }, orderBy: { joinedAt: "asc" as const } },
+    messages: { where: { deletedAt: null }, orderBy: { createdAt: "desc" as const }, take: 1, include: { author: { select: { id: true, name: true } } } },
+  };
+  const [page, unread] = await Promise.all([
     db.conversation.findMany({
-      where: { members: { some: { userId } } },
-      orderBy: { lastMessageAt: "desc" },
-      take: 100,
-      include: {
-        members: { include: { user: { select: { id: true, name: true, avatarColor: true } } }, orderBy: { joinedAt: "asc" } },
-        messages: { where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 1, include: { author: { select: { id: true, name: true } } } },
-      },
+      where: { members: { some: { userId } }, ...(opts.before ? { lastMessageAt: { lt: opts.before } } : {}) },
+      orderBy: [{ lastMessageAt: "desc" }, { id: "desc" }],
+      take: LIST_PAGE + 1,
+      include,
     }),
     unreadByConversation(userId),
   ]);
-  const rows = convs.flatMap((c) => {
+  const hasMore = page.length > LIST_PAGE;
+  const pageRows = page.slice(0, LIST_PAGE);
+  let extra: typeof page = [];
+  if (!opts.before) {
+    const shown = new Set(pageRows.map((c) => c.id));
+    const unreadIds = [...unread].filter(([, n]) => n > 0).map(([id]) => id);
+    extra = await db.conversation.findMany({
+      where: {
+        id: { notIn: [...shown] },
+        OR: [{ id: { in: unreadIds } }, { members: { some: { userId, pinnedAt: { not: null } } } }],
+        members: { some: { userId } },
+      },
+      include,
+    });
+  }
+  const rows = [...pageRows, ...extra].flatMap((c) => {
     const me = c.members.find((m) => m.userId === userId);
     // Masquée : absente tant qu'aucun message n'est arrivé depuis.
     if (me?.hiddenAt && c.lastMessageAt <= me.hiddenAt) return [];
@@ -60,7 +85,27 @@ export async function listConversations(userId: string) {
   });
   // Épinglées en haut, dans l'ordre d'épinglage ; puis les autres par activité.
   const pinned = rows.filter((c) => c.pinnedAt).sort((a, b) => a.pinnedAt!.getTime() - b.pinnedAt!.getTime());
-  return [...pinned, ...rows.filter((c) => !c.pinnedAt)];
+  const rest = rows.filter((c) => !c.pinnedAt).sort((a, b) => b.lastMessageAt.getTime() - a.lastMessageAt.getTime());
+  return { rows: [...pinned, ...rest], next: hasMore ? pageRows.at(-1)!.lastMessageAt : null };
+}
+
+/** Données simples d'une ligne de la liste (voir ConversationRow). */
+export function conversationRowData(c: Awaited<ReturnType<typeof listConversations>>["rows"][number], userId: string) {
+  const preview = c.last
+    ? `${c.last.author.id === userId ? "Vous : " : c.isGroup ? `${c.last.author.name.split(" ")[0]} : ` : ""}${plainText(c.last.body)}`
+    : "Aucun message";
+  return {
+    id: c.id,
+    title: conversationTitle(c, userId),
+    isGroup: c.isGroup,
+    others: otherMembers(c, userId),
+    photoId: c.photoAt ? `${c.id}?v=${c.photoAt.getTime()}` : null,
+    preview,
+    lastMessageAt: c.lastMessageAt.toISOString(),
+    unread: c.unread,
+    pinned: !!c.pinnedAt,
+    muted: !!c.mutedAt,
+  };
 }
 
 export async function getConversationForUser(id: string, userId: string) {
