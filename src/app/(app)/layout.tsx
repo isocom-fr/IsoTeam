@@ -20,8 +20,8 @@ import { getDevicePolicies, wantsDevice } from "@/lib/device-policy";
 import { gmailEnabled } from "@/lib/google-calendar";
 import { ThemeSync } from "@/components/client/theme";
 import { PresencePicker } from "@/components/client/lotb";
-import { CommandPalette, Onboarding } from "@/components/client/lotb-shell";
-import { effectivePresence } from "@/lib/presence";
+import { CommandPalette, DraftJanitor, Onboarding } from "@/components/client/lotb-shell";
+import { chosenPresence, effectivePresence } from "@/lib/presence";
 
 /** Raccourcis remplacés par un module intégré (Agenda, Tâches) : masqués pour éviter les doublons. */
 const NATIVE = new Set(["agenda", "taches"]);
@@ -64,7 +64,14 @@ async function PushPrompt() {
 /** Prise en main à la première connexion. */
 async function FirstRun() {
   const { user } = await navData();
-  return user.onboardedAt ? null : <Onboarding name={user.name.split(" ")[0]} />;
+  return (
+    <>
+      {/* Identifiant lu par les brouillons du navigateur (clé par personne). */}
+      <span hidden data-isoteams-user={user.id} />
+      <DraftJanitor />
+      {!user.onboardedAt && <Onboarding name={user.name.split(" ")[0]} />}
+    </>
+  );
 }
 
 /** Apparence enregistrée dans le compte, recopiée sur l'appareil. */
@@ -94,7 +101,7 @@ async function UserMenu() {
             {user.title && <p className="truncate text-xs text-muted">{user.title}</p>}
           </div>
         </div>
-        <PresencePicker userId={user.id} chosen={user.presence} current={effectivePresence(user)} />
+        <PresencePicker userId={user.id} chosen={chosenPresence(user)} current={effectivePresence(user)} until={chosenPresence(user) && user.presenceExpiresAt ? user.presenceExpiresAt.toISOString() : null} />
         <StatusForm
           message={status.message ?? ""}
           location={status.location ?? ""}

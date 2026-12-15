@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { quietUntil } from "./quiet";
+import { quietUntil, type QuietPrefs } from "./quiet";
+import { chosenPresence } from "@/lib/presence";
 import { renderDigest } from "./template";
 import { deliver, mailDriver } from "./transport";
 
@@ -21,6 +22,26 @@ export type QueuedMail = {
 /** Une personne est « active » si IsoTeams est ouvert et visible chez elle depuis moins de 3 minutes. */
 export const ACTIVE_WINDOW_MS = 3 * 60_000;
 
+/**
+ * « Ne pas déranger » : les e-mails attendent la fin de l'état (sa durée choisie, sinon 30 jours au plus),
+ * comme pendant la période de tranquillité ; la sortie de l'état les libère en un récapitulatif (releaseDeferredMail).
+ */
+function dndUntil(now: Date, u: { presence: string | null; presenceExpiresAt: Date | null } & QuietPrefs) {
+  if (chosenPresence(u, now.getTime()) !== "dnd") return null;
+  const end = u.presenceExpiresAt ?? new Date(now.getTime() + 30 * 24 * 3600_000);
+  // À la fin de l'état, on respecte encore la période de tranquillité.
+  return quietUntil(end, u) ?? end;
+}
+
+/** Sortie de « Ne pas déranger » : les e-mails différés partent maintenant (ou à la fin de la période de tranquillité). */
+export async function releaseDeferredMail(user: { id: string } & QuietPrefs) {
+  const now = new Date();
+  await db.emailOutbox.updateMany({
+    where: { userId: user.id, sentAt: null, deferred: true, nextAttemptAt: { gt: now } },
+    data: { nextAttemptAt: quietUntil(now, user) ?? now },
+  });
+}
+
 /** Enregistre les e-mails dans la file avant tout envoi : rien n'est perdu si le serveur s'arrête. */
 export async function enqueue(mails: QueuedMail[]) {
   if (mails.length === 0 || mailDriver() === "off") return 0;
@@ -35,7 +56,7 @@ export async function enqueue(mails: QueuedMail[]) {
     if (!u) continue;
     // Déjà devant l'application : la notification serait redondante.
     if (u.emailSkipWhenActive && u.lastSeenAt && now.getTime() - u.lastSeenAt.getTime() < ACTIVE_WINDOW_MS) continue;
-    if (!quietCache.has(u.id)) quietCache.set(u.id, quietUntil(now, u));
+    if (!quietCache.has(u.id)) quietCache.set(u.id, dndUntil(now, u) ?? quietUntil(now, u));
     const until = quietCache.get(u.id);
     rows.push({ ...m, ...(until ? { nextAttemptAt: until, deferred: true } : {}) });
   }

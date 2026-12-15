@@ -3,15 +3,29 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
-import { CHOOSABLE, type PresenceKey } from "@/lib/presence";
+import { CHOOSABLE, chosenPresence, type PresenceDuration, type PresenceKey } from "@/lib/presence";
+import { releaseDeferredMail } from "@/lib/mail/outbox";
 import { parisMidnight } from "@/lib/status";
 import { prepareContent } from "@/lib/rich";
 
 /** Présence choisie dans le menu du compte (null = automatique). */
-export async function setPresence(value: string | null) {
+export async function setPresence(value: string | null, duration: PresenceDuration = "never") {
   const user = await requireUser();
   const presence = value && CHOOSABLE.includes(value as PresenceKey) && value !== "available" ? value : null;
-  await db.user.update({ where: { id: user.id }, data: { presence, lastSeenAt: new Date() } });
+  const now = new Date();
+  // Fin de l'état : délai, minuit (aujourd'hui) ou lundi 0 h (cette semaine), heure de Paris.
+  const weekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", weekday: "short" }).format(now));
+  const expires =
+    !presence || duration === "never" ? null
+    : duration === "30m" ? new Date(now.getTime() + 30 * 60_000)
+    : duration === "1h" ? new Date(now.getTime() + 3600_000)
+    : duration === "2h" ? new Date(now.getTime() + 2 * 3600_000)
+    : duration === "today" ? parisMidnight(now, 1)
+    : parisMidnight(now, 7 - Math.max(weekday, 0));
+  const wasDnd = chosenPresence(user) === "dnd";
+  await db.user.update({ where: { id: user.id }, data: { presence, presenceExpiresAt: expires, lastSeenAt: now } });
+  // Sortie de « Ne pas déranger » : les e-mails mis en attente partent en récapitulatif.
+  if (wasDnd && presence !== "dnd") await releaseDeferredMail(user);
   revalidatePath("/", "layout");
 }
 
@@ -141,4 +155,20 @@ export async function cancelScheduled(id: string) {
   const user = await requireUser();
   await db.scheduledMessage.deleteMany({ where: { id, authorId: user.id, OR: [{ sentAt: null }, { error: { not: null } }] } });
   revalidatePath("/", "layout");
+}
+
+/** Épingler / désépingler une conversation en haut de ma liste. */
+export async function setConversationPinned(conversationId: string, pinned: boolean) {
+  const user = await requireUser();
+  const r = await db.conversationMember.updateMany({ where: { conversationId, userId: user.id }, data: { pinnedAt: pinned ? new Date() : null } });
+  if (r.count === 0) throw new Error("Conversation introuvable.");
+  revalidatePath("/conversations", "layout");
+}
+
+/** Masquer une conversation de ma liste : elle revient au prochain message, ou en l'ouvrant (recherche, Ctrl+K). */
+export async function hideConversation(conversationId: string) {
+  const user = await requireUser();
+  const r = await db.conversationMember.updateMany({ where: { conversationId, userId: user.id }, data: { hiddenAt: new Date(), pinnedAt: null } });
+  if (r.count === 0) throw new Error("Conversation introuvable.");
+  revalidatePath("/conversations", "layout");
 }

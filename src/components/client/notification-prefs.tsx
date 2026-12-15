@@ -18,7 +18,7 @@ export type NotificationPrefsData = {
 const PRESETS = [
   { id: "all", label: "Toutes les activités", help: "Mentions, réponses, messages privés, équipes, tâches", pick: () => true },
   { id: "direct", label: "Messages privés et mentions", help: "Ce qui vous est adressé directement", pick: (f: string) => f === "emailOnMention" || f === "emailOnChat" || f === "emailOnTask" },
-  { id: "none", label: "Aucun e-mail", help: "Tout ce qui est réglable est désactivé", pick: () => false },
+  { id: "none", label: "Aucune notification", help: "Tout ce qui est réglable est désactivé (les messages privés gardent leur notification sur l’appareil)", pick: () => false },
 ] as const;
 
 function Toggle({ name, checked, onChange, label, help }: { name: string; checked: boolean; onChange: (v: boolean) => void; label: string; help?: string }) {
@@ -47,13 +47,15 @@ export function NotificationPrefs({ initial, kinds, email, mailOff }: { initial:
   return (
     <ActionForm action={saveNotificationPrefs} className="card space-y-5 p-5">
       <div>
-        <h2 className="font-semibold">Notifications par e-mail</h2>
-        <p className="text-sm text-muted">Envoyées à <strong>{email}</strong>.</p>
+        <h2 className="font-semibold">Notifications par e-mail et sur l’appareil</h2>
+        <p className="text-sm text-muted">
+          Ces choix valent pour les e-mails (envoyés à <strong>{email}</strong>) et pour les notifications de vos appareils. Un message privé déclenche toujours une notification sur l’appareil.
+        </p>
       </div>
 
       {free.length > 0 && (
-        <fieldset className="overflow-hidden rounded-lg border border-line" aria-label="Quels e-mails recevoir">
-          {[...PRESETS, { id: "custom", label: "Personnalisé", help: "Choisissez les types d’e-mails que vous voulez recevoir", pick: null }].map((o) => (
+        <fieldset className="overflow-hidden rounded-lg border border-line" aria-label="Quelles notifications recevoir">
+          {[...PRESETS, { id: "custom", label: "Personnalisé", help: "Choisissez les types de notifications que vous voulez recevoir", pick: null }].map((o) => (
             <label key={o.id} className="flex cursor-pointer items-center gap-3 border-b border-line px-3 py-2.5 last:border-b-0 hover:bg-navy-50/60">
               <input
                 type="radio"

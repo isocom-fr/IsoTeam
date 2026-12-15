@@ -89,4 +89,3 @@ export function listDate(date: Date, now = new Date()) {
   return date.toLocaleDateString("fr-FR");
 }
 
-export const REACTIONS = ["👍", "❤️", "😆", "😮", "😢", "🙏"] as const;

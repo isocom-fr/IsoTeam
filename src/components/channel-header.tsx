@@ -4,6 +4,7 @@ import { IconSettings } from "@/components/icons";
 import { MobileBack, JoinBanner } from "@/components/team-bits";
 import { FollowChannelButton } from "@/components/client/follow-channel";
 import { MuteToggle } from "@/components/client/lotb";
+import { Files } from "lucide-react";
 
 export function channelLabel(c: { name: string; isDefault?: boolean }) {
   return c.isDefault ? "Général" : c.name;
@@ -44,6 +45,15 @@ export function ChannelHeader({
           {actions}
           {isMember && following !== undefined && <FollowChannelButton channelId={channel.id} following={following} />}
           {isMember && muted !== undefined && <MuteToggle kind="channel" id={channel.id} muted={muted} />}
+          <Link
+            href={`/t/${team.slug}/${channel.slug}/files`}
+            className="inline-flex items-center gap-1.5 rounded px-2 py-1.5 text-sm text-muted hover:bg-black/5 hover:text-navy"
+            aria-label="Fichiers du canal"
+            title="Fichiers du canal"
+          >
+            <Files size={18} strokeWidth={1.75} aria-hidden />
+            <span className="hidden sm:inline">Fichiers</span>
+          </Link>
           {isMember && (
             <Link
               href={`/t/${team.slug}/${channel.slug}/about`}

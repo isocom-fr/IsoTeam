@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Search, X } from "lucide-react";
 import { renameConversation } from "@/lib/actions";
+import { DRAFTS_EVENT, draftText } from "@/lib/drafts";
 
 /** Nom d'une discussion de groupe, modifiable avec le crayon comme dans Teams. */
 export function GroupTitle({ conversationId, title, custom }: { conversationId: string; title: string; custom: string | null }) {
@@ -109,5 +110,27 @@ export function ConversationSearch({ conversationId }: { conversationId: string 
         </div>
       )}
     </div>
+  );
+}
+
+/** Aperçu dans la liste : « Brouillon : … » à la place du dernier message quand un brouillon existe sur cet appareil. */
+export function DraftPreview({ conversationId, children }: { conversationId: string; children: React.ReactNode }) {
+  const text = useSyncExternalStore(
+    (fn) => {
+      window.addEventListener(DRAFTS_EVENT, fn);
+      window.addEventListener("storage", fn);
+      return () => {
+        window.removeEventListener(DRAFTS_EVENT, fn);
+        window.removeEventListener("storage", fn);
+      };
+    },
+    () => draftText(`c:${conversationId}`),
+    () => "",
+  );
+  if (!text) return <>{children}</>;
+  return (
+    <span className="min-w-0 flex-1 truncate text-[12.5px] text-muted">
+      <span className="text-coral-700">Brouillon :</span> {text}
+    </span>
   );
 }

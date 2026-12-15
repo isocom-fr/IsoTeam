@@ -17,14 +17,16 @@ Tu m'aides à faire l'inventaire détaillé des fonctionnalités de Microsoft Te
 - Si une boîte de dialogue de confirmation risque de bloquer l'extension (suppression, par exemple), préviens-moi avant de cliquer.
 - Avant chaque grande partie : dis-moi ce que tu vas regarder. Si un écran ne correspond pas à ce qui est décrit ici (Teams change souvent), décris ce que tu vois et continue.
 
-## Ce qu'IsoTeams sait déjà faire (pour ne pas tout redécrire)
-- **Équipes et canaux** : publiques ou privées, rôles propriétaire et membre, canal Général, renommer, supprimer, et fusionner deux canaux (Teams ne sait pas le faire).
-- **Publications** : objet, réponses en fil, 6 réactions fixes, mentions @personne, émojis, GIF (KLIPY), pièces jointes, modifier ou supprimer.
-- **Conversations privées** : à deux ou en groupe, titre, participants, quitter, non-lus.
-- **Activité** : réponses, mentions, réactions. Plus recherche (messages, conversations, fichiers) et onglet Fichiers par canal et par équipe.
-- **Notifications par e-mail** : choix rapides, période de tranquillité, pas d'e-mail quand on est actif.
-- **Administration** : comptes, accès aux équipes, raccourcis de la barre latérale. Connexion Google Workspace.
-- **Pas encore** : réunions, appels, calendrier, présence et statut, mise en forme riche, annonces, messages épinglés ou enregistrés, confirmations de lecture, canaux privés dans une équipe, mode sombre, notifications sur le téléphone.
+## Ce qu'IsoTeams sait déjà faire (pour ne pas tout redécrire), état au 15 décembre 2026
+- **Équipes et canaux** : publiques ou privées, rôles propriétaire et membre, canal Général, renommer, supprimer, fusionner deux canaux (Teams ne sait pas le faire), favoris, canaux masqués, sourdine, suivre un canal, onglet Fichiers.
+- **Publications** : objet, réponses en fil, mise en forme riche, mentions @personne, @canal, @équipe et groupes, réactions avec n'importe quel émoji (une par personne), GIF, pièces jointes (coller ou glisser une image), priorité « Important », planifier une publication, menu complet d'un message (citer, transférer, enregistrer, rappel, épingler, non lu, traduire, créer une tâche, ne plus suivre).
+- **Conversations privées** : à deux, en groupe (nom et image) ou avec soi-même, pièces jointes, confirmations de lecture, « en train d'écrire », planifier un message, brouillons, épingler, masquer, sourdine, recherche dans la conversation.
+- **Présence et profil** : états de présence avec durée, message de statut, lieu du jour, photo, carte de profil au survol avec message rapide.
+- **Activité et recherche** : réponses, mentions, réactions, tâches, rappels ; recherche globale (messages, conversations, fichiers, tâches) et Ctrl+K.
+- **Notifications** : sur l'appareil (Web Push) et par e-mail avec les mêmes préférences, période de tranquillité, Ne pas déranger, son, résumé hebdomadaire.
+- **Tâches et agenda** : tableaux façon Planka, rappels d'échéance ; agenda Google en lecture seule, compteur de mails Gmail.
+- **Administration** : comptes, accès aux équipes, raccourcis, politique des notifications, fichiers. Connexion Google Workspace. Thème sombre.
+- **Pas encore** : réunions, appels, annonces, canaux privés dans une équipe, adresse e-mail par canal, filtres de recherche avancés.
 
 ## À explorer
 Pour chaque zone, note les fonctionnalités et options **visibles**, avec le chemin pour y accéder (ex. « … › Paramètres › Notifications »).

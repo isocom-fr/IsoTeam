@@ -65,6 +65,8 @@ model User {
   theme               String?
   /// Présence choisie : "busy", "dnd", "brb", "away", "offline" ; null = automatique (Disponible, Absent, Hors ligne selon l'activité)
   presence            String?
+  /// Fin de l'état choisi (null = jusqu'à changement) ; ensuite, retour à l'état automatique
+  presenceExpiresAt   DateTime?
   /// Prise en main affichée (null = à montrer à la prochaine connexion)
   onboardedAt         DateTime?
   /// Résumé hebdomadaire par e-mail le lundi matin, et date du dernier envoi
@@ -251,6 +253,10 @@ model ConversationMember {
   mutedAt        DateTime?
   /// En train d'écrire (mis à jour pendant la frappe)
   typingAt       DateTime?
+  /// Épinglée en haut de ma liste (ordre d'épinglage)
+  pinnedAt       DateTime?
+  /// Masquée de ma liste jusqu'au prochain message
+  hiddenAt       DateTime?
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 

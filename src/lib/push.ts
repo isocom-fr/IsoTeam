@@ -1,4 +1,5 @@
 import "server-only";
+import { chosenPresence } from "@/lib/presence";
 import webpush from "web-push";
 import { db } from "@/lib/db";
 import { badgeCount } from "@/lib/badge";
@@ -52,7 +53,7 @@ export async function sendPush(notes: PushNote[], opts: { force?: boolean } = {}
       .filter((u) => u.pushSubscriptions.length > 0 && wantsDevice(u, "push", policies))
       .filter((u) => opts.force || !((u.lastSeenAt && now.getTime() - u.lastSeenAt.getTime() < ACTIVE_WINDOW_MS) || isQuiet(now, u)))
       // « Ne pas déranger » : aucune notification système, comme dans Teams.
-      .filter((u) => u.presence !== "dnd")
+      .filter((u) => chosenPresence(u, now.getTime()) !== "dnd")
       .map((u) => [u.id, u]),
   );
   // Nombre de non-lus calculé une fois par personne, en parallèle (et non une personne après l'autre).

@@ -17,12 +17,13 @@ import { formatBytes, initials } from "@/lib/utils";
 import { IconSend, IconX } from "@/components/icons";
 import { GifPreview, type Gif } from "@/components/client/expression-picker";
 import { messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
-import { MoreMenu, QUOTE_EVENT } from "@/components/client/message-actions";
+import { editLastOwn, MoreMenu, QUOTE_EVENT } from "@/components/client/message-actions";
 import { PhotoUpload } from "@/components/client/photo-upload";
-import { ComposerActions } from "@/components/client/composer-bar";
+import { ComposerActions, useFileDrop } from "@/components/client/composer-bar";
 import { useTypingPing } from "@/components/client/lotb";
 import { ScheduleBanner } from "@/components/client/schedule";
-import { scheduleMessage } from "@/lib/lotb-actions";
+import { hideConversation, scheduleMessage, setConversationMuted, setConversationPinned } from "@/lib/lotb-actions";
+import { Bell, BellOff, EyeOff, Pin, PinOff } from "lucide-react";
 
 /** Sur mobile : liste OU conversation ouverte. Sur ordinateur : les deux côte à côte. */
 export function ConversationShell({ panel, children }: { panel: React.ReactNode; children: React.ReactNode }) {
@@ -74,7 +75,7 @@ export function ConversationListTools({ hasUnread, children }: { hasUnread: bool
 }
 
 /** Menu « … » d'une conversation dans la liste. */
-export function ConversationRowMenu({ conversationId, unread }: { conversationId: string; unread: boolean }) {
+export function ConversationRowMenu({ conversationId, unread, pinned = false, muted = false }: { conversationId: string; unread: boolean; pinned?: boolean; muted?: boolean }) {
   const [, start] = useTransition();
   return (
     <MoreMenu
@@ -83,6 +84,9 @@ export function ConversationRowMenu({ conversationId, unread }: { conversationId
         unread
           ? { label: "Marquer comme lu", onSelect: () => start(() => markConversationRead(conversationId)) }
           : { label: "Marquer comme non lu", onSelect: () => start(() => markConversationUnread(conversationId)) },
+        { label: pinned ? "Désépingler" : "Épingler", icon: pinned ? PinOff : Pin, onSelect: () => start(() => setConversationPinned(conversationId, !pinned)) },
+        { label: muted ? "Réactiver les notifications" : "Mettre en sourdine", icon: muted ? Bell : BellOff, onSelect: () => start(() => setConversationMuted(conversationId, !muted)) },
+        { label: "Masquer", icon: EyeOff, sep: true, onSelect: () => start(() => hideConversation(conversationId)) },
       ]}
     />
   );
@@ -102,6 +106,7 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
   const fileInput = useRef<HTMLInputElement>(null);
   const canSend = (!empty || !!gif || files.length > 0) && !pending;
   const ping = useTypingPing(conversationId);
+  const drop = useFileDrop((added) => setFiles((cur) => [...cur, ...added].slice(0, 10)));
   // « Répondre avec une citation » depuis le menu d'un message.
   useEffect(() => {
     const on = (ev: Event) => editor.current?.insertQuote((ev as CustomEvent<{ html: string }>).detail.html);
@@ -160,12 +165,13 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
   }
 
   return (
-    <div className={`rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${important ? "border-red-300" : "border-line"}`}>
+    <div {...drop.handlers} className={`rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${drop.dragging ? "border-navy ring-2 ring-navy/30" : important ? "border-red-300" : "border-line"}`}>
       {important && <p className="border-b border-red-100 bg-red-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
+      {drop.dragging && <p className="border-b border-line bg-navy-50 px-3 py-1 text-xs text-navy">Déposez les fichiers pour les joindre</p>}
       {scheduleAt && <ScheduleBanner at={scheduleAt} onCancel={() => setScheduleAt(null)} />}
       <div className={format ? "" : "flex items-end"}>
         <div className={format ? "" : "min-w-0 flex-1"}>
-          <RichEditor id={`chat-${conversationId}`} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={(e) => { setEmpty(e); if (!e) ping(); }} autoFocus toolbar={format} minHeight={format ? 64 : 40} />
+          <RichEditor id={`chat-${conversationId}`} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={(e) => { setEmpty(e); if (!e) ping(); }} autoFocus toolbar={format} minHeight={format ? 64 : 40} draftKey={`c:${conversationId}`} onArrowUpEmpty={() => editLastOwn("[data-conv-detail] [data-own]")} />
         </div>
         <ComposerActions
           format={format}

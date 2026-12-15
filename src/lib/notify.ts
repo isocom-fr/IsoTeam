@@ -16,7 +16,11 @@ function mail(r: Recipient, kind: string, subject: string, content: MailContent,
   return { userId: r.id, to: r.email, subject, kind, dedupeKey, href: content.href, ...renderMail(content) };
 }
 
-/** Un événement à signaler : e-mail (si la personne le veut) et notification système (filtrée dans sendPush). */
+/**
+ * Un événement à signaler : e-mail et notification système, selon les mêmes préférences par type (wants).
+ * Exception : un message privé déclenche toujours une notification système (l'e-mail reste limité à un toutes les 30 min).
+ * sendPush filtre ensuite l'appareil (canaux, période de tranquillité, Ne pas déranger).
+ */
 type Note = { mail?: QueuedMail; push?: PushNote };
 
 /** Notification système tirée du contenu de l'e-mail : même titre, extrait du message, même lien. */
@@ -129,7 +133,7 @@ export function notifyChannelMessage(messageId: string) {
       };
       out.push({
         mail: wants(u, "mention", policies) ? mail(u, "mention", `${tag(msg.important)}${author.name} vous a mentionné dans ${channel.name}`, { ...content, title: `${author.name} vous a mentionné` }, messageId) : undefined,
-        push: push(u, { ...content, intro: where }, `fil-${rootId}`),
+        push: wants(u, "mention", policies) ? push(u, { ...content, intro: where }, `fil-${rootId}`) : undefined,
       });
     }
 
@@ -153,7 +157,7 @@ export function notifyChannelMessage(messageId: string) {
         };
         out.push({
           mail: wants(u, "reply", policies) ? mail(u, "reply", `${tag(msg.important)}${author.name} a répondu ${own ? "à votre publication" : "à une conversation suivie"}`, content, messageId) : undefined,
-          push: push(u, { ...content, title: `${tag(msg.important)}${content.title}` }, `fil-${rootId}`),
+          push: wants(u, "reply", policies) ? push(u, { ...content, title: `${tag(msg.important)}${content.title}` }, `fil-${rootId}`) : undefined,
         });
       }
     }
@@ -225,7 +229,7 @@ export function notifyTeamAdded(userIds: string[], teamId: string, byUserId: str
         };
         return {
           mail: wants(u, "teamAdded", policies) ? mail(u, "team", `Vous avez été ajouté à l’équipe ${team.name}`, content, teamId) : undefined,
-          push: push(u, content, `team-${teamId}`),
+          push: wants(u, "teamAdded", policies) ? push(u, content, `team-${teamId}`) : undefined,
         };
       });
   });
@@ -259,7 +263,7 @@ export function mailTaskNotifications(ids: string[]) {
         };
         return {
           mail: wants(n.user, "task", policies) ? mail(n.user, "task", t.subject, content, n.id) : undefined,
-          push: push(n.user, { ...content, title: t.subject }, `carte-${n.cardId}`),
+          push: wants(n.user, "task", policies) ? push(n.user, { ...content, title: t.subject }, `carte-${n.cardId}`) : undefined,
         };
       });
   });

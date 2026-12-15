@@ -79,7 +79,7 @@ export function MessageItem({
     );
   const src = m.authorId === viewerId ? editSource(m) : null;
   return (
-    <div id={`msg-${m.id}`} className={`group/msg relative flex scroll-mt-24 gap-3 ${root ? "px-4 pb-3 pt-4 sm:px-5" : "px-4 py-2.5 sm:px-5"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
+    <div id={`msg-${m.id}`} data-thread-id={m.parentId ?? m.id} data-own={m.authorId === viewerId ? m.id : undefined} className={`group/msg relative flex scroll-mt-24 gap-3 ${root ? "px-4 pb-3 pt-4 sm:px-5" : "px-4 py-2.5 sm:px-5"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
       <Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={root ? 32 : 28} card />
       <EditableMessage
         id={m.id}
