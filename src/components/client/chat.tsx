@@ -22,7 +22,8 @@ import { PhotoUpload } from "@/components/client/photo-upload";
 import { ComposerActions, useFileDrop } from "@/components/client/composer-bar";
 import { useTypingPing } from "@/components/client/lotb";
 import { ScheduleBanner } from "@/components/client/schedule";
-import { scheduleMessage } from "@/lib/lotb-actions";
+import { hideConversation, scheduleMessage, setConversationMuted, setConversationPinned } from "@/lib/lotb-actions";
+import { Bell, BellOff, EyeOff, Pin, PinOff } from "lucide-react";
 
 /** Sur mobile : liste OU conversation ouverte. Sur ordinateur : les deux côte à côte. */
 export function ConversationShell({ panel, children }: { panel: React.ReactNode; children: React.ReactNode }) {
@@ -74,7 +75,7 @@ export function ConversationListTools({ hasUnread, children }: { hasUnread: bool
 }
 
 /** Menu « … » d'une conversation dans la liste. */
-export function ConversationRowMenu({ conversationId, unread }: { conversationId: string; unread: boolean }) {
+export function ConversationRowMenu({ conversationId, unread, pinned = false, muted = false }: { conversationId: string; unread: boolean; pinned?: boolean; muted?: boolean }) {
   const [, start] = useTransition();
   return (
     <MoreMenu
@@ -83,6 +84,9 @@ export function ConversationRowMenu({ conversationId, unread }: { conversationId
         unread
           ? { label: "Marquer comme lu", onSelect: () => start(() => markConversationRead(conversationId)) }
           : { label: "Marquer comme non lu", onSelect: () => start(() => markConversationUnread(conversationId)) },
+        { label: pinned ? "Désépingler" : "Épingler", icon: pinned ? PinOff : Pin, onSelect: () => start(() => setConversationPinned(conversationId, !pinned)) },
+        { label: muted ? "Réactiver les notifications" : "Mettre en sourdine", icon: muted ? Bell : BellOff, onSelect: () => start(() => setConversationMuted(conversationId, !muted)) },
+        { label: "Masquer", icon: EyeOff, sep: true, onSelect: () => start(() => hideConversation(conversationId)) },
       ]}
     />
   );

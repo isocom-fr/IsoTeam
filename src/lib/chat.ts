@@ -52,7 +52,15 @@ export async function listConversations(userId: string) {
     }),
     unreadByConversation(userId),
   ]);
-  return convs.map((c) => ({ ...c, unread: unread.get(c.id) ?? 0, last: c.messages[0] ?? null }));
+  const rows = convs.flatMap((c) => {
+    const me = c.members.find((m) => m.userId === userId);
+    // Masquée : absente tant qu'aucun message n'est arrivé depuis.
+    if (me?.hiddenAt && c.lastMessageAt <= me.hiddenAt) return [];
+    return [{ ...c, unread: unread.get(c.id) ?? 0, last: c.messages[0] ?? null, pinnedAt: me?.pinnedAt ?? null, mutedAt: me?.mutedAt ?? null }];
+  });
+  // Épinglées en haut, dans l'ordre d'épinglage ; puis les autres par activité.
+  const pinned = rows.filter((c) => c.pinnedAt).sort((a, b) => a.pinnedAt!.getTime() - b.pinnedAt!.getTime());
+  return [...pinned, ...rows.filter((c) => !c.pinnedAt)];
 }
 
 export async function getConversationForUser(id: string, userId: string) {

@@ -142,3 +142,19 @@ export async function cancelScheduled(id: string) {
   await db.scheduledMessage.deleteMany({ where: { id, authorId: user.id, OR: [{ sentAt: null }, { error: { not: null } }] } });
   revalidatePath("/", "layout");
 }
+
+/** Épingler / désépingler une conversation en haut de ma liste. */
+export async function setConversationPinned(conversationId: string, pinned: boolean) {
+  const user = await requireUser();
+  const r = await db.conversationMember.updateMany({ where: { conversationId, userId: user.id }, data: { pinnedAt: pinned ? new Date() : null } });
+  if (r.count === 0) throw new Error("Conversation introuvable.");
+  revalidatePath("/conversations", "layout");
+}
+
+/** Masquer une conversation de ma liste : elle revient au prochain message, ou en l'ouvrant (recherche, Ctrl+K). */
+export async function hideConversation(conversationId: string) {
+  const user = await requireUser();
+  const r = await db.conversationMember.updateMany({ where: { conversationId, userId: user.id }, data: { hiddenAt: new Date(), pinnedAt: null } });
+  if (r.count === 0) throw new Error("Conversation introuvable.");
+  revalidatePath("/conversations", "layout");
+}

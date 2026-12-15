@@ -43,6 +43,8 @@ export async function ConversationView({
 }) {
   const user = await requireUser();
   const conv = await getConversationForUser(id, user.id);
+  // Conversation masquée rouverte (recherche, Ctrl+K, lien) : elle revient dans la liste.
+  if (conv.members.some((m) => m.userId === user.id && m.hiddenAt)) await db.conversationMember.updateMany({ where: { conversationId: id, userId: user.id }, data: { hiddenAt: null } });
   // Message ciblé (recherche, rappel) plus ancien que les 200 derniers : on charge depuis lui.
   const focus = focusId ? await db.chatMessage.findFirst({ where: { id: focusId, conversationId: id }, select: { createdAt: true } }) : null;
   const [messages, users] = await Promise.all([
