@@ -35,7 +35,12 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | ActivityState | userId, key, read | lu / non lu d'une notification quand il diffère de User.activityReadAt |
 | MentionGroup / MentionGroupMember | handle (unique), name / groupId, userId | groupes de mention gérés par l'admin |
 | User (statut) | statusMessage, statusExpiresAt, workLocation, workLocationDay, activityReadAt | lieu valable pour un jour (heure de Paris) |
-| Reaction | messageId, userId, emoji | unique (messageId, userId, emoji) ; 6 émojis autorisés |
+| Reaction | messageId, userId, emoji | unique (messageId, userId, emoji) ; tout émoji Fluent connu, une réaction par personne et par message |
+| Message.lastActivityAt | date | publication racine : dernière réponse visible (ou création), tenue par un déclencheur Postgres sur les réponses ; index (channelId, parentId, lastActivityAt, id) |
+| searchText (Message, ChatMessage, File, ChatFile, TaskCard, TaskComment, TaskChecklistItem) | texte | colonne générée par Postgres (`isoteams_norm` : minuscules, sans accents) ; jamais écrite par l'application ; même table de correspondance que `lib/search-norm.ts` |
+| ConversationMember (lot B) | mutedAt, typingAt, pinnedAt, hiddenAt | sourdine, « en train d'écrire », épinglée, masquée jusqu'au prochain message |
+| User (lot B) | presence, presenceExpiresAt, onboardedAt, weeklyDigest | présence choisie et sa durée, prise en main, résumé du lundi |
+| Reminder, ThreadMute, ScheduledMessage, ChatFile | | « Rappelez-le moi », « Ne plus suivre », messages planifiés, pièces jointes des conversations |
 | AppLink | label, url, icon, iconUrl?, position, enabled | raccourcis externes, ouverts dans un nouvel onglet |
 | User.role / User.active | ADMIN/USER, actif | compte désactivé : connexion refusée, session coupée à la requête suivante |
 | Conversation | title?, isGroup, directKey (unique), lastMessageAt | directKey = ids triés : un seul 1:1 par paire |
@@ -55,9 +60,9 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 |---|---|
 | `/` | Page d'accueil |
 | `/login`, `/signup` | Authentification (mot de passe ou Google Workspace ; inscription fermée par défaut, aucun compte de démonstration) |
-| `/activite` | Flux d'activité : réponses, mentions, réactions (30 jours), filtres, fil ouvert à droite |
-| `/recherche?q=` | Recherche dans les messages, les conversations et les noms de fichiers |
-| `/conversations`, `/conversations/[id]` | Conversations privées : liste avec non-lus, bulles, réactions, modifier/supprimer, participants, renommer, quitter |
+| `/activite` | Flux d'activité : réponses, mentions, réactions, tâches, rappels (30 jours, « Plus anciens » jusqu'à 12 mois), filtres, fil ouvert à droite |
+| `/recherche?q=` | Recherche sans accents ni majuscules, tous les mots : messages de canal, conversations, fichiers, tâches ; « Plus de résultats » par section |
+| `/conversations`, `/conversations/[id]` | Conversations privées : liste par pages de 50 (épinglées et non lues toujours chargées) ; historique complet (50 messages puis les précédents au défilement, `?depuis=` / `?jusqua=`, fenêtre autour de `?m=`), trait « Nouveaux messages », recherche dans la conversation |
 | `/conversations/new?avec=` | Nouvelle conversation (sélecteur de personnes ; rouvre le 1:1 existant) |
 | `/admin` | Utilisateurs : recherche, filtres, statut |
 | `/admin/utilisateurs/nouveau`, `/admin/utilisateurs/[id]` | Création, profil, rôle, accès par équipe, mot de passe, désactivation |
@@ -125,6 +130,7 @@ Inventaire fait sur un compte d'une autre organisation, puis complété sur le c
 - Pièces jointes dans les conversations ; coller une image ou glisser des fichiers dans la zone de saisie ; brouillons gardés dans le navigateur.
 - Planifier un message (conversations et nouvelles publications) ; rappels d'échéance des cartes ; résumé hebdomadaire par e-mail. Réveil programmé : Cloud Scheduler appelle `/api/cron/tick` chaque minute.
 - Recherche rapide Ctrl+K ; recherche dans une conversation ; onglet Fichiers de chaque canal.
+- Lot A (15 décembre) : historique complet. Canal trié par dernière activité avec chargement des plus anciennes ; conversations et liste des conversations sans plafond ; trait « Nouveaux messages » et repère « Nouveau » ; recherche insensible aux accents avec pages de résultats ; Activité au-delà de 30 jours.
 - Discussions de groupe : nom modifiable et image ; conversation avec soi-même.
 - Prise en main à la première connexion ; son de notification.
 - Notifications sur le téléphone (Web Push) : mêmes préférences par type que les e-mails (les messages privés notifient toujours) ; « Ne pas déranger » diffère les e-mails et coupe les notifications système.
@@ -134,6 +140,7 @@ Inventaire fait sur un compte d'une autre organisation, puis complété sur le c
 - Adresse e-mail par canal (réception d'e-mails entrants).
 - Sauvegardes automatiques de la base Cloud SQL (réglage payant à valider).
 - Filtres de recherche (personne, canal ou conversation, date) ; planifier une réponse dans un fil.
+- Recherche très rapide sur de gros volumes : index trigrammes (`pg_trgm`), si le compte de l'application peut créer l'extension sur Cloud SQL (à vérifier avant).
 - Annonces en canal ; confirmations de lecture dans les canaux.
 
 **Écarté** : Loop, autocollants, clips vidéo ; réunion de canal (à revoir avec Google Meet).
@@ -147,6 +154,8 @@ Choix : les fonctions de Planka sont réécrites dans IsoTeams (une seule applic
 - **T4 (fait le 4 décembre 2026, import réel à lancer)** : script `npm run import:planka` (voir README, « Import depuis Planka 2.x ») : simulation par défaut, `--appliquer` pour écrire, `--fichiers` pour le dossier des pièces jointes ; relançable sans doublons (table ImportMap). Comptes rapprochés par e-mail, comptes inconnus créés désactivés ; cartes archivées et à la corbeille conservées ; notifications des 30 derniers jours avec leur état lu / non lu, les plus anciennes non reprises. Testé sur une base Planka fictive (schéma 2.x), pas encore sur le vrai dump.
 
 ## Prochaine étape envisagée : import depuis Microsoft Teams
+Ce que l'import pourra afficher depuis le lot A : tout l'historique d'un canal (publications triées par dernière activité, la date de création importée sert de point de départ grâce au déclencheur) et de chaque conversation, quel que soit le volume ; la recherche sans accents sur tout le contenu importé, sans traitement supplémentaire (colonnes calculées par Postgres). Mesures sur 300 000 messages de canal et 300 000 messages privés fictifs (Postgres 16 local) : page d'un canal 9 ms, page d'une conversation moins de 1 ms, recherche 40 à 95 ms.
+
 - Source retenue : **export du centre d'administration Teams** (archive ZIP de fichiers JSON), pas l'API Graph.
 - À recevoir d'abord : un échantillon (une équipe, une courte période) pour valider le format.
 - Principes : script lancé par un admin, relançable sans doublons (identifiant Teams conservé), personnes retrouvées par e-mail, anciens salariés importés en comptes désactivés, rapport d'import.

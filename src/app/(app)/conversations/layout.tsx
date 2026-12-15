@@ -1,59 +1,35 @@
 import Link from "next/link";
 import { Fragment, Suspense } from "react";
 import { requireUser } from "@/lib/session";
-import { conversationTitle, listConversations, otherMembers } from "@/lib/chat";
+import { conversationRowData, listConversations } from "@/lib/chat";
 import { Skeleton } from "@/components/ui";
-import { ConvAvatar } from "@/components/conv-avatar";
-import { DraftPreview } from "@/components/client/conversation-tools";
-import { ConversationListTools, ConversationRowMenu, ConversationShell, NewChatLink } from "@/components/client/chat";
-import { ChannelLink } from "@/components/client/nav";
-import { LocalTime } from "@/components/client/misc";
-import { plainText } from "@/lib/emojis";
+import { ConversationListTools, ConversationShell, NewChatLink } from "@/components/client/chat";
+import { ConversationRow, SectionTitle } from "@/components/conversation-row";
+import { MoreConversations } from "@/components/client/more-conversations";
 
 async function ConversationList() {
   const user = await requireUser();
-  const convs = await listConversations(user.id);
-  if (convs.length === 0)
+  const { rows, next } = await listConversations(user.id);
+  if (rows.length === 0)
     return (
       <p className="px-4 py-6 text-sm text-muted">
         Aucune conversation pour l’instant. <Link href="/conversations/new" className="text-navy underline">Démarrer une conversation</Link>
       </p>
     );
+  const data = rows.map((c) => conversationRowData(c, user.id));
+  const pinnedCount = data.filter((c) => c.pinned).length;
   return (
-    <ConversationListTools hasUnread={convs.some((c) => c.unread > 0)}>
-    <ul className="space-y-px px-2 pb-4">
-      {convs.map((c, i) => {
-        const others = otherMembers(c, user.id);
-        const preview = c.last ? `${c.last.author.id === user.id ? "Vous : " : c.isGroup ? `${c.last.author.name.split(" ")[0]} : ` : ""}${plainText(c.last.body)}` : "Aucun message";
-        const unread = c.unread > 0;
-        return (
+    <ConversationListTools hasUnread={data.some((c) => c.unread > 0)}>
+      <ul className="space-y-px px-2 pb-4">
+        {data.map((c, i) => (
           <Fragment key={c.id}>
-          {c.pinnedAt && i === 0 && <li aria-hidden className="px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted">Épinglées</li>}
-          {!c.pinnedAt && i > 0 && convs[i - 1].pinnedAt && <li aria-hidden className="px-2 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-muted">Conversations</li>}
-          <li data-unread={unread || undefined} className="group/row relative">
-            <ChannelLink href={`/conversations/${c.id}`} className="!items-start !gap-3 !py-2 pr-8">
-              <ConvAvatar isGroup={c.isGroup} others={others} photoId={c.photoAt ? `${c.id}?v=${c.photoAt.getTime()}` : null} />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-baseline gap-2">
-                  <span className={`min-w-0 flex-1 truncate ${unread ? "font-bold" : ""}`}>{conversationTitle(c, user.id)}</span>
-                  <span className="shrink-0 text-[11.5px] font-normal text-muted"><LocalTime iso={c.lastMessageAt.toISOString()} mode="list" /></span>
-                </span>
-                <span className="flex items-center gap-2">
-                  <DraftPreview conversationId={c.id}>
-                    <span className={`min-w-0 flex-1 truncate text-[12.5px] ${unread ? "font-semibold text-text" : "font-normal text-muted"}`}>{preview}</span>
-                  </DraftPreview>
-                  {unread && <span className="shrink-0 rounded-full bg-coral px-1.5 text-[11px] font-bold text-white" aria-label={`${c.unread} non lus`}>{c.unread}</span>}
-                </span>
-              </span>
-            </ChannelLink>
-            <div className="absolute right-1 top-1.5 opacity-100 sm:opacity-0 sm:group-hover/row:opacity-100 sm:focus-within:opacity-100 [&:has([aria-expanded=true])]:opacity-100">
-              <ConversationRowMenu conversationId={c.id} unread={unread} pinned={!!c.pinnedAt} muted={!!c.mutedAt} />
-            </div>
-          </li>
+            {c.pinned && i === 0 && <SectionTitle first>Épinglées</SectionTitle>}
+            {!c.pinned && i === pinnedCount && pinnedCount > 0 && <SectionTitle>Conversations</SectionTitle>}
+            <ConversationRow c={c} />
           </Fragment>
-        );
-      })}
-    </ul>
+        ))}
+        <MoreConversations next={next?.toISOString() ?? null} shown={data.map((c) => c.id)} />
+      </ul>
     </ConversationListTools>
   );
 }

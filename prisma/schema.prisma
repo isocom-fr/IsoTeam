@@ -176,6 +176,10 @@ model Message {
   /// Suppression annulable : le message est masqué, puis effacé définitivement après le délai d'annulation
   deletedAt   DateTime?
   deletedById String?
+  /// Publication racine : date de la dernière réponse visible (ou de création), tenue à jour par un déclencheur Postgres
+  lastActivityAt DateTime @default(now())
+  /// Texte normalisé pour la recherche (colonne générée par Postgres : ne jamais écrire)
+  searchText  String?
   channel     Channel     @relation(fields: [channelId], references: [id], onDelete: Cascade)
   author      User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
   parent      Message?    @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
@@ -187,6 +191,7 @@ model Message {
   threadMutes ThreadMute[]
 
   @@index([channelId, createdAt])
+  @@index([channelId, parentId, lastActivityAt, id])
   @@index([parentId])
 }
 
@@ -208,6 +213,8 @@ model File {
 
   @@index([teamId, createdAt])
   @@index([channelId, createdAt])
+  /// Texte normalisé pour la recherche (colonne générée par Postgres : ne jamais écrire)
+  searchText  String?
 }
 
 model Reaction {
@@ -285,6 +292,8 @@ model ChatMessage {
   files          ChatFile[]
 
   @@index([conversationId, createdAt])
+  /// Texte normalisé pour la recherche (colonne générée par Postgres : ne jamais écrire)
+  searchText  String?
 }
 
 model ChatReaction {
@@ -562,6 +571,8 @@ model TaskCard {
 
   @@index([listId, position])
   @@index([boardId])
+  /// Texte normalisé pour la recherche (colonne générée par Postgres : ne jamais écrire)
+  searchText  String?
 }
 
 model TaskLabel {
@@ -621,6 +632,8 @@ model TaskChecklistItem {
   assignee    User?         @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
 
   @@index([checklistId])
+  /// Texte normalisé pour la recherche (colonne générée par Postgres : ne jamais écrire)
+  searchText  String?
 }
 
 /// Pièce jointe : fichier stocké (storageKey) ou lien (url).
@@ -653,6 +666,8 @@ model TaskComment {
   notifications TaskNotification[]
 
   @@index([cardId, createdAt])
+  /// Texte normalisé pour la recherche (colonne générée par Postgres : ne jamais écrire)
+  searchText  String?
 }
 
 /// Historique d'une carte (« Actions » dans Planka) : createCard, moveCard, addMember, removeMember, setDue, completeDue, addAttachment, completeItem…
@@ -814,6 +829,8 @@ model ChatFile {
 
   @@index([conversationId, createdAt])
   @@index([messageId])
+  /// Texte normalisé pour la recherche (colonne générée par Postgres : ne jamais écrire)
+  searchText  String?
 }
 
 /// Message planifié (« Planifier un message ») : envoyé par le réveil programmé à sendAt.

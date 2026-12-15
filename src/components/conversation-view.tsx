@@ -19,7 +19,9 @@ import { ConvAvatar } from "@/components/conv-avatar";
 import { ChatComposer, MarkRead, ParticipantsMenu } from "@/components/client/chat";
 import { ChatBubble, DeletedNotice } from "@/components/client/message-actions";
 import { Reactions } from "@/components/client/reactions";
-import { AutoRefresh, LocalTime, ScrollToBottom } from "@/components/client/misc";
+import { AutoRefresh, LocalTime } from "@/components/client/misc";
+import { ConversationScroller, LoadMore, UnreadMarks } from "@/components/client/history";
+import { historyWindow, MAX_WINDOW } from "@/lib/history";
 
 const GROUP_MS = 5 * 60 * 1000;
 
@@ -33,11 +35,17 @@ export async function ConversationView({
   backLabel = "Retour aux conversations",
   focusId,
   openHref,
+  range = {},
+  linkBase,
 }: {
   id: string;
   backHref?: string;
   backLabel?: string;
   focusId?: string | null;
+  /** Fenêtre d'historique demandée par l'adresse : depuis / jusqu'à (dates ISO) */
+  range?: { depuis?: string; jusqua?: string };
+  /** Adresse de la vue (avec ses paramètres) à laquelle ajouter depuis / jusqua ; par défaut /conversations/<id> */
+  linkBase?: string;
   /** Lien « Ouvrir dans Messages » (affiché depuis les Notifications) */
   openHref?: string;
 }) {
@@ -45,13 +53,14 @@ export async function ConversationView({
   const conv = await getConversationForUser(id, user.id);
   // Conversation masquée rouverte (recherche, Ctrl+K, lien) : elle revient dans la liste.
   if (conv.members.some((m) => m.userId === user.id && m.hiddenAt)) await db.conversationMember.updateMany({ where: { conversationId: id, userId: user.id }, data: { hiddenAt: null } });
-  // Message ciblé (recherche, rappel) plus ancien que les 200 derniers : on charge depuis lui.
-  const focus = focusId ? await db.chatMessage.findFirst({ where: { id: focusId, conversationId: id }, select: { createdAt: true } }) : null;
+  const me = conv.members.find((m) => m.userId === user.id);
+  const visible = { conversationId: id, OR: [{ deletedAt: null }, { deletedById: user.id }] };
+  const fenetre = await historyWindow({ visible, userId: user.id, lastReadAt: me?.lastReadAt ?? null, focusId: focusId ?? null, range });
   const [messages, users] = await Promise.all([
     db.chatMessage.findMany({
-      where: { conversationId: id, OR: [{ deletedAt: null }, { deletedById: user.id }], ...(focus ? { createdAt: { gte: new Date(focus.createdAt.getTime() - 60 * 60_000) } } : {}) },
-      orderBy: { createdAt: "desc" },
-      take: focus ? 2000 : 200,
+      where: { ...visible, createdAt: { gte: fenetre.from, ...(fenetre.to ? { lte: fenetre.to } : {}) } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: MAX_WINDOW,
       include: {
         author: true,
         reactions: { include: { user: { select: { id: true, name: true } } } },
@@ -61,12 +70,15 @@ export async function ConversationView({
     }),
     db.user.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
   ]);
+  const base = linkBase ?? `/conversations/${id}`;
+  const withParams = (p: Record<string, string>) => `${base}${base.includes("?") ? "&" : "?"}${new URLSearchParams(p)}`;
+  const olderHref = fenetre.olderAnchor ? withParams({ depuis: fenetre.olderAnchor.toISOString(), ...(fenetre.to ? { jusqua: fenetre.to.toISOString() } : {}) }) : null;
+  const newerHref = fenetre.newerAnchor ? withParams({ depuis: fenetre.from.toISOString(), jusqua: fenetre.newerAnchor.toISOString() }) : null;
   const scheduled = await db.scheduledMessage.findMany({
     where: { conversationId: id, authorId: user.id, OR: [{ sentAt: null }, { error: { not: null } }] },
     orderBy: { sendAt: "asc" },
     take: 20,
   });
-  messages.reverse();
   const others = otherMembers(conv, user.id);
   const title = conversationTitle(conv, user.id);
   const otherUser = !conv.isGroup && others[0] ? conv.members.find((m) => m.userId === others[0].id)!.user : null;
@@ -74,7 +86,6 @@ export async function ConversationView({
   const subtitle = conv.isGroup
     ? `${conv.members.length} participants`
     : [otherUser && otherUser.id !== user.id ? PRESENCES[effectivePresence(otherUser)].label : null, otherStatus?.locationLabel, otherStatus?.message ? `« ${otherStatus.message} »` : null, others[0]?.title].filter(Boolean).join(" · ");
-  const me = conv.members.find((m) => m.userId === user.id);
   const typing = typingNames(conv.members, user.id);
   // Confirmations de lecture : qui a vu jusqu'où (seenAt ne recule jamais, même après « marquer comme non lu »).
   const readers = conv.members.filter((m) => m.userId !== user.id).map((m) => ({ name: m.user.name, seenAt: m.seenAt }));
@@ -109,6 +120,11 @@ export async function ConversationView({
       <PinnedBar items={pinned.map((p) => ({ id: p.id, href: `#msg-${p.id}`, author: p.author.name, text: plainText(p.body).slice(0, 140) }))} />
       <div data-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-paper">
         <div className="mx-auto flex max-w-[920px] flex-col px-3 py-4 sm:px-6">
+          {olderHref ? (
+            <LoadMore href={olderHref} label="Messages plus anciens" className="mb-2" />
+          ) : (
+            messages.length > 0 && <p className="py-2 text-center text-xs text-muted">Début de la conversation</p>
+          )}
           {messages.length === 0 && <p className="py-10 text-center text-sm text-muted">Aucun message. Écrivez le premier !</p>}
           {messages.map((m, i) => {
             const prev = messages[i - 1];
@@ -127,7 +143,7 @@ export async function ConversationView({
             const seen = mine ? seenBy(m.createdAt) : [];
             const allSeen = readers.length > 0 && seen.length === readers.length;
             return (
-              <div key={m.id} id={`msg-${m.id}`} data-own={mine && !m.deletedAt ? m.id : undefined} data-focus={focusId === m.id || undefined} className={`scroll-mt-16 rounded-lg transition-colors data-[focus]:bg-coral/10 data-[focus]:ring-2 data-[focus]:ring-coral/40 ${grouped ? "mt-0.5" : "mt-3"}`}>
+              <div key={m.id} id={`msg-${m.id}`} data-at={m.createdAt.getTime()} data-other={mine ? undefined : "1"} data-own={mine && !m.deletedAt ? m.id : undefined} data-focus={focusId === m.id || undefined} className={`scroll-mt-16 rounded-lg transition-colors data-[focus]:bg-coral/10 data-[focus]:ring-2 data-[focus]:ring-coral/40 ${grouped ? "mt-0.5" : "mt-3"}`}>
                 {newDay && (
                   <div className="my-3 flex items-center gap-3 text-xs text-muted">
                     <span className="h-px flex-1 bg-line" />{days[i]}<span className="h-px flex-1 bg-line" />
@@ -184,7 +200,14 @@ export async function ConversationView({
               </div>
             );
           })}
-          <ScrollToBottom dep={last?.id ?? "empty"} focusId={focusId ?? undefined} />
+          {newerHref && (
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              <LoadMore href={newerHref} label="Messages plus récents" auto={false} />
+              <Link href={base} className="rounded-md px-3 py-1.5 text-sm font-semibold text-navy hover:bg-black/5">Aller au plus récent</Link>
+            </div>
+          )}
+          <UnreadMarks key={conv.id} readAt={me?.lastReadAt?.toISOString() ?? null} mode="first" />
+          <ConversationScroller key={`${conv.id}:${focusId ?? ""}`} firstId={messages[0]?.id ?? "vide"} lastId={last?.id ?? "vide"} focusId={focusId} unreadId={fenetre.firstUnreadId} />
         </div>
       </div>
 

@@ -60,6 +60,7 @@ export function ConversationSearch({ conversationId }: { conversationId: string 
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Hit[] | null>(null);
+  const [more, setMore] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -75,8 +76,11 @@ export function ConversationSearch({ conversationId }: { conversationId: string 
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       fetch(`/api/conversations/${conversationId}/search?q=${encodeURIComponent(term)}`, { signal: ctrl.signal, cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : { results: [] }))
-        .then((d: { results: Hit[] }) => setHits(d.results))
+        .then((r) => (r.ok ? r.json() : { results: [], more: false }))
+        .then((d: { results: Hit[]; more: boolean }) => {
+          setHits(d.results);
+          setMore(d.more);
+        })
         .catch(() => {});
     }, 250);
     return () => { clearTimeout(t); ctrl.abort(); };
@@ -106,6 +110,24 @@ export function ConversationSearch({ conversationId }: { conversationId: string 
                 </button>
               </li>
             ))}
+            {shown && more && (
+              <li>
+                <button
+                  type="button"
+                  className="w-full rounded px-2 py-1.5 text-center text-sm font-semibold text-navy hover:bg-paper"
+                  onClick={async () => {
+                    const last = shown.at(-1);
+                    const r = await fetch(`/api/conversations/${conversationId}/search?q=${encodeURIComponent(q.trim())}&avant=${last?.id ?? ""}`, { cache: "no-store" });
+                    if (!r.ok) return;
+                    const d = (await r.json()) as { results: Hit[]; more: boolean };
+                    setHits([...(hits ?? []), ...d.results]);
+                    setMore(d.more);
+                  }}
+                >
+                  Plus de résultats
+                </button>
+              </li>
+            )}
           </ul>
         </div>
       )}

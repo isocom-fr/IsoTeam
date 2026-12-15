@@ -13,12 +13,25 @@ import { PinnedBar } from "@/components/pinned-bar";
 import { NewPostCard, ReplyBox } from "@/components/client/composer";
 import { AutoRefresh } from "@/components/client/misc";
 import { MarkChannelRead } from "@/components/client/channel-sidebar";
+import { LoadMore, UnreadMarks } from "@/components/client/history";
 
 const SHOWN_REPLIES = 2;
+/** Publications chargées à la fois ; les suivantes arrivent avec « Afficher les publications plus anciennes ». */
+const PAGE = 30;
+/** Plafond d'une fenêtre (sécurité) : au-delà, il faut passer par la recherche. */
+const MAX_WINDOW = 1500;
+
+function parseDate(v: unknown) {
+  const d = typeof v === "string" ? new Date(v) : null;
+  return d && !Number.isNaN(d.getTime()) ? d : null;
+}
 
 async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: string; channel: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { team: teamSlug, channel: channelSlug } = await params;
-  const merged = (await searchParams).fusion;
+  const sp = await searchParams;
+  const merged = sp.fusion;
+  // Fenêtre d'historique : les publications actives depuis « depuis » (sinon les PAGE plus actives).
+  const since = parseDate(sp.depuis);
   const user = await requireUser();
   const { team, channel, membership } = await getChannelForUser(teamSlug, channelSlug, user.id);
   const isOwner = membership?.role === "OWNER";
@@ -26,11 +39,16 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
   const include = messageInclude(user.id);
   const [{ members, groups, items: mentions }, roots, pinned, follow, state, scheduled] = await Promise.all([
     channelMentionItems(team.id),
+    // Triées par dernière activité (déclencheur Postgres sur les réponses), index (channelId, parentId, lastActivityAt).
     db.message.findMany({
-      where: { channelId: channel.id, parentId: null, ...visibleTo(user.id) },
-      orderBy: { createdAt: "desc" },
-      take: 60,
-      include: { ...include, replies: { where: visibleTo(user.id), orderBy: { createdAt: "asc" }, include } },
+      where: { channelId: channel.id, parentId: null, ...visibleTo(user.id), ...(since ? { lastActivityAt: { gte: since } } : {}) },
+      orderBy: [{ lastActivityAt: "desc" }, { id: "desc" }],
+      take: since ? MAX_WINDOW : PAGE,
+      include: {
+        ...include,
+        replies: { where: visibleTo(user.id), orderBy: { createdAt: "desc" }, take: SHOWN_REPLIES, include },
+        _count: { select: { replies: { where: visibleTo(user.id) } } },
+      },
     }),
     db.message.findMany({
       where: { channelId: channel.id, pinnedAt: { not: null }, deletedAt: null },
@@ -38,7 +56,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
       include: { author: { select: { name: true } } },
     }),
     db.channelFollow.findUnique({ where: { userId_channelId: { userId: user.id, channelId: channel.id } } }),
-    db.channelState.findUnique({ where: { userId_channelId: { userId: user.id, channelId: channel.id } }, select: { muted: true } }),
+    db.channelState.findUnique({ where: { userId_channelId: { userId: user.id, channelId: channel.id } }, select: { muted: true, lastReadAt: true } }),
     db.scheduledMessage.findMany({
       where: { channelId: channel.id, authorId: user.id, OR: [{ sentAt: null }, { error: { not: null } }] },
       orderBy: { sendAt: "asc" },
@@ -47,11 +65,27 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
   ]);
   const names = [...members.map((m) => m.name), "canal", "équipe", ...groups.map((g) => g.handle)];
   // Comme dans une messagerie d'équipe : la conversation la plus récemment active remonte en haut.
-  const threads = roots
-    .map((t) => ({ ...t, activity: (t.replies.at(-1)?.createdAt ?? t.createdAt).getTime() }))
-    .sort((a, b) => b.activity - a.activity)
-    .slice(0, 40);
+  const threads = roots.map((t) => ({ ...t, replies: [...t.replies].reverse(), activity: t.lastActivityAt.getTime() }));
   const base = `/t/${team.slug}/${channel.slug}`;
+  // Auteurs des réponses repliées (« Ouvrir 5 réponses de … ») : paires distinctes publication / auteur.
+  const folded = threads.filter((t) => t._count.replies > SHOWN_REPLIES).map((t) => t.id);
+  const authorPairs = folded.length
+    ? await db.message.groupBy({ by: ["parentId", "authorId"], where: { parentId: { in: folded }, ...visibleTo(user.id) } })
+    : [];
+  const authorNames = new Map(members.map((m) => [m.id, m.name.split(" ")[0]]));
+  const unknown = [...new Set(authorPairs.map((a) => a.authorId))].filter((id) => !authorNames.has(id));
+  if (unknown.length) for (const u of await db.user.findMany({ where: { id: { in: unknown } }, select: { id: true, name: true } })) authorNames.set(u.id, u.name.split(" ")[0]);
+  // Page suivante : l'ancre est l'activité de la PAGE-ième publication plus ancienne que la dernière affichée.
+  const oldest = threads.at(-1);
+  const older = oldest
+    ? await db.message.findMany({
+        where: { channelId: channel.id, parentId: null, ...visibleTo(user.id), lastActivityAt: { lt: oldest.lastActivityAt } },
+        orderBy: [{ lastActivityAt: "desc" }, { id: "desc" }],
+        take: PAGE,
+        select: { lastActivityAt: true },
+      })
+    : [];
+  const moreHref = older.length ? `${base}?${new URLSearchParams({ depuis: older.at(-1)!.lastActivityAt.toISOString() })}` : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -74,17 +108,17 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
             </EmptyState>
           ) : (
             threads.map((t) => {
-              const hidden = t.replies.length > SHOWN_REPLIES ? t.replies.slice(0, -SHOWN_REPLIES) : [];
-              const shown = t.replies.slice(-SHOWN_REPLIES);
-              const hiddenAuthors = [...new Set(hidden.map((r) => r.author.name.split(" ")[0]))];
+              const hiddenCount = Math.max(0, t._count.replies - SHOWN_REPLIES);
+              const shown = t.replies;
+              const hiddenAuthors = [...new Set(authorPairs.filter((a) => a.parentId === t.id).map((a) => authorNames.get(a.authorId) ?? "?"))];
               return (
-                <article key={t.id} className="overflow-hidden rounded-lg bg-white shadow-[0_1px_3px_rgba(0,0,0,0.1)]">
+                <article key={t.id} data-at={t.activity} className="rounded-lg bg-white shadow-[0_1px_3px_rgba(0,0,0,0.1)]">
                   <MessageItem m={t} viewerId={user.id} isOwner={isOwner} isMember={isMember} names={names} mentions={mentions} variant="root" />
                   {t.replies.length > 0 && !t.deletedAt && (
                     <div className="border-t border-line">
-                      {hidden.length > 0 && (
+                      {hiddenCount > 0 && (
                         <Link href={`${base}/fil/${t.id}`} className="block px-4 pt-2.5 text-[13px] font-semibold text-navy-600 hover:underline sm:px-5">
-                          Ouvrir {hidden.length} {hidden.length === 1 ? "réponse" : "réponses"} de {hiddenAuthors.slice(0, 3).join(", ")}
+                          Ouvrir {hiddenCount} {hiddenCount === 1 ? "réponse" : "réponses"} de {hiddenAuthors.slice(0, 3).join(", ")}
                           {hiddenAuthors.length > 3 ? " et d’autres" : ""}
                         </Link>
                       )}
@@ -100,6 +134,12 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
               );
             })
           )}
+          {moreHref ? (
+            <LoadMore href={moreHref} label="Afficher les publications plus anciennes" />
+          ) : (
+            threads.length > 0 && <p className="py-2 text-center text-xs text-muted">Début du canal</p>
+          )}
+          <UnreadMarks key={channel.id} readAt={state?.lastReadAt?.toISOString() ?? null} mode="all" />
         </div>
       </div>
       <AutoRefresh ms={5000} />
