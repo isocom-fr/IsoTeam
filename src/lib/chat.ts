@@ -3,6 +3,7 @@ import { plainText } from "@/lib/emojis";
 import { notFound } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { findGroupMentions } from "@/lib/notify";
 
 type MemberLite = { id: string; name: string; avatarColor: string; title?: string | null };
 
@@ -40,6 +41,18 @@ export async function unreadByConversation(userId: string) {
   return map;
 }
 
+/** Conversations où des messages non lus me mentionnent (@Prénom Nom). */
+export async function unreadMentionConversations(user: { id: string; name: string }) {
+  const rows = await db.$queryRaw<{ conversationId: string; body: string }[]>(Prisma.sql`
+    SELECT m."conversationId", m."body"
+    FROM "ChatMessage" m
+    JOIN "ConversationMember" cm ON cm."conversationId" = m."conversationId" AND cm."userId" = ${user.id}
+    WHERE m."authorId" <> ${user.id} AND m."createdAt" > cm."lastReadAt" AND m."deletedAt" IS NULL
+      AND m."body" ILIKE ${"%@" + user.name.replace(/[%_\\]/g, "") + "%"}
+    LIMIT 500`);
+  return new Set(rows.filter((r) => findGroupMentions(r.body, [user.name]).size > 0).map((r) => r.conversationId));
+}
+
 /** Conversations par page dans la liste. */
 export const LIST_PAGE = 50;
 
@@ -48,12 +61,13 @@ export const LIST_PAGE = 50;
  * Première page : on y ajoute toutes les épinglées et toutes les non lues, pour que l'ordre et le filtre « Non lus » soient justes.
  * Les conversations masquées n'apparaissent pas tant qu'aucun message n'est arrivé depuis.
  */
-export async function listConversations(userId: string, opts: { before?: Date } = {}) {
+export async function listConversations(user: { id: string; name: string }, opts: { before?: Date } = {}) {
+  const userId = user.id;
   const include = {
     members: { include: { user: { select: { id: true, name: true, avatarColor: true } } }, orderBy: { joinedAt: "asc" as const } },
     messages: { where: { deletedAt: null }, orderBy: { createdAt: "desc" as const }, take: 1, include: { author: { select: { id: true, name: true } } } },
   };
-  const [page, unread] = await Promise.all([
+  const [page, unread, mentioned] = await Promise.all([
     db.conversation.findMany({
       where: { members: { some: { userId } }, ...(opts.before ? { lastMessageAt: { lt: opts.before } } : {}) },
       orderBy: [{ lastMessageAt: "desc" }, { id: "desc" }],
@@ -61,6 +75,7 @@ export async function listConversations(userId: string, opts: { before?: Date } 
       include,
     }),
     unreadByConversation(userId),
+    unreadMentionConversations(user),
   ]);
   const hasMore = page.length > LIST_PAGE;
   const pageRows = page.slice(0, LIST_PAGE);
@@ -71,7 +86,11 @@ export async function listConversations(userId: string, opts: { before?: Date } 
     extra = await db.conversation.findMany({
       where: {
         id: { notIn: [...shown] },
-        OR: [{ id: { in: unreadIds } }, { members: { some: { userId, pinnedAt: { not: null } } } }],
+        // Non lues, épinglées, rangées dans une section ou en sourdine : toujours présentes, pour que les sections soient complètes.
+        OR: [
+          { id: { in: unreadIds } },
+          { members: { some: { userId, OR: [{ pinnedAt: { not: null } }, { sectionId: { not: null } }, { mutedAt: { not: null } }] } } },
+        ],
         members: { some: { userId } },
       },
       include,
@@ -81,7 +100,7 @@ export async function listConversations(userId: string, opts: { before?: Date } 
     const me = c.members.find((m) => m.userId === userId);
     // Masquée : absente tant qu'aucun message n'est arrivé depuis.
     if (me?.hiddenAt && c.lastMessageAt <= me.hiddenAt) return [];
-    return [{ ...c, unread: unread.get(c.id) ?? 0, last: c.messages[0] ?? null, pinnedAt: me?.pinnedAt ?? null, mutedAt: me?.mutedAt ?? null }];
+    return [{ ...c, unread: unread.get(c.id) ?? 0, mention: mentioned.has(c.id), last: c.messages[0] ?? null, pinnedAt: me?.pinnedAt ?? null, mutedAt: me?.mutedAt ?? null, sectionId: me?.sectionId ?? null }];
   });
   // Épinglées en haut, dans l'ordre d'épinglage ; puis les autres par activité.
   const pinned = rows.filter((c) => c.pinnedAt).sort((a, b) => a.pinnedAt!.getTime() - b.pinnedAt!.getTime());
@@ -103,8 +122,12 @@ export function conversationRowData(c: Awaited<ReturnType<typeof listConversatio
     preview,
     lastMessageAt: c.lastMessageAt.toISOString(),
     unread: c.unread,
+    mention: c.mention,
     pinned: !!c.pinnedAt,
     muted: !!c.mutedAt,
+    sectionId: c.sectionId,
+    /** Noms des participants, pour le filtre texte de la liste. */
+    names: c.members.map((m) => m.user.name).join(" "),
   };
 }
 
