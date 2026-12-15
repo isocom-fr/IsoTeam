@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ConversationRow, type ConversationRowData } from "@/components/conversation-row";
 
 /** Conversations suivantes, chargées par 50 quand on arrive en bas de la liste. */
-export function MoreConversations({ next, shown }: { next: string | null; shown: string[] }) {
+export function MoreConversations({ next, shown, preview, mutedApart }: { next: string | null; shown: string[]; preview: boolean; mutedApart: boolean }) {
   const [rows, setRows] = useState<ConversationRowData[]>([]);
   const [cursor, setCursor] = useState(next);
   const [loading, setLoading] = useState(false);
@@ -39,7 +39,8 @@ export function MoreConversations({ next, shown }: { next: string | null; shown:
   const set = new Set(shown);
   return (
     <>
-      {rows.filter((c) => !set.has(c.id)).map((c) => <ConversationRow key={c.id} c={c} />)}
+      {/* Les sections, épinglées et sourdines sont déjà sur la première page : ici, seulement la liste générale. */}
+      {rows.filter((c) => !set.has(c.id) && !c.pinned && !c.sectionId && !(mutedApart && c.muted)).map((c) => <ConversationRow key={c.id} c={c} preview={preview} />)}
       {cursor && <li ref={ref} className="px-2 py-3 text-center text-xs text-muted">{loading ? "Chargement…" : "…"}</li>}
     </>
   );

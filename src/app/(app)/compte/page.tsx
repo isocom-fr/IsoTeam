@@ -17,6 +17,7 @@ import { hasGmailScope } from "@/lib/gmail";
 import { connectGmail, disconnectGmail } from "@/lib/calendar-actions";
 import { ThemePicker } from "@/components/client/theme";
 import { MoreSettings } from "@/components/client/lotb";
+import { ListPrefs } from "@/components/client/list-prefs";
 
 async function Account() {
   const user = await requireUser();
@@ -53,6 +54,10 @@ async function Account() {
       <section id="apparence" className="card scroll-mt-4 space-y-3 p-5">
         <h2 className="font-semibold">Apparence</h2>
         <ThemePicker initial={user.theme} />
+      </section>
+      <section id="liste" className="card scroll-mt-4 space-y-3 p-5">
+        <h2 className="font-semibold">Liste des conversations</h2>
+        <ListPrefs mutedSection={user.listMutedSection} preview={user.listPreview} />
       </section>
       <section id="preferences" className="card scroll-mt-4 space-y-3 p-5">
         <h2 className="font-semibold">Son, résumé et prise en main</h2>

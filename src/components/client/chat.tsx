@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { createContext, useActionState, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSelectedLayoutSegment } from "next/navigation";
 import {
@@ -23,7 +23,9 @@ import { ComposerActions, useFileDrop } from "@/components/client/composer-bar";
 import { useTypingPing } from "@/components/client/lotb";
 import { ScheduleBanner } from "@/components/client/schedule";
 import { hideConversation, scheduleMessage, setConversationMuted, setConversationPinned } from "@/lib/lotb-actions";
-import { Bell, BellOff, EyeOff, Pin, PinOff } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, BellOff, EyeOff, FilePen, FolderInput, FolderMinus, FolderPlus, Pencil, Pin, PinOff, Settings2, Trash2 } from "lucide-react";
+import { createSection, deleteSection, moveConversationToSection, moveSection, renameSection } from "@/lib/list-actions";
+import { ListSearch, useDomFilter } from "@/components/client/list-filter";
 
 /** Sur mobile : liste OU conversation ouverte. Sur ordinateur : les deux côte à côte. */
 export function ConversationShell({ panel, children }: { panel: React.ReactNode; children: React.ReactNode }) {
@@ -52,31 +54,254 @@ export function MarkRead({ conversationId, lastId }: { conversationId: string; l
   return null;
 }
 
-/** Liste des conversations avec le filtre « Non lus » et « Tout marquer comme lu ». */
-export function ConversationListTools({ hasUnread, children }: { hasUnread: boolean; children: React.ReactNode }) {
-  const [unreadOnly, setUnreadOnly] = useState(false);
+/** Sections personnelles connues de la liste (pour le menu « Déplacer vers une section »). */
+export type ListSection = { id: string; name: string };
+const SectionsContext = createContext<ListSection[]>([]);
+type ListMode = "unread" | "mentions" | "muted" | null;
+const MODES: { key: Exclude<ListMode, null>; label: string; empty: string }[] = [
+  { key: "unread", label: "Non lus", empty: "Aucune conversation non lue." },
+  { key: "mentions", label: "@Mentions", empty: "Aucune mention non lue." },
+  { key: "muted", label: "En sourdine", empty: "Aucune conversation en sourdine." },
+];
+const DRAG_TYPE = "application/x-isoteams-conversation";
+
+/**
+ * Liste des conversations : filtres rapides (un seul actif), filtre texte (Ctrl+Maj+F), menu de la liste,
+ * glisser-déposer d'une conversation vers une section (ordinateur).
+ */
+export function ConversationListTools({ hasUnread, sections, children }: { hasUnread: boolean; sections: ListSection[]; children: React.ReactNode }) {
+  const [mode, setMode] = useState<ListMode>(null);
+  const [query, setQuery] = useState("");
+  const [creating, setCreating] = useState(false);
   const [pending, start] = useTransition();
+  const [empty, setEmpty] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+  useDomFilter(
+    root,
+    query,
+    (row) => (mode === "unread" ? row.hasAttribute("data-unread") : mode === "mentions" ? row.hasAttribute("data-mention") : mode === "muted" ? row.hasAttribute("data-muted") : true),
+    mode,
+  );
+  // Message « aucune conversation » quand le filtre ne laisse rien.
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const check = () => setEmpty((mode !== null || query.trim() !== "") && ![...el.querySelectorAll<HTMLElement>("[data-row]")].some((r) => !r.hidden));
+    const t = window.setTimeout(check, 0);
+    const obs = new MutationObserver(check);
+    obs.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    return () => {
+      window.clearTimeout(t);
+      obs.disconnect();
+    };
+  }, [mode, query]);
+
+  const dropZone = (e: React.DragEvent) => (e.target as HTMLElement).closest<HTMLElement>("[data-drop-section]");
   return (
-    <div data-unread-only={unreadOnly || undefined} className="group/list">
-      <div className="flex items-center gap-1.5 px-4 pb-2">
-        <button type="button" onClick={() => setUnreadOnly(!unreadOnly)} aria-pressed={unreadOnly} className={`rounded-full border px-3 py-1 text-xs transition ${unreadOnly ? "border-navy bg-navy text-white" : "border-line bg-white hover:bg-paper"}`}>
-          Non lus
-        </button>
-        {hasUnread && (
-          <button type="button" disabled={pending} onClick={() => start(() => markAllConversationsRead())} className="ml-auto text-xs text-navy hover:underline disabled:opacity-50">
-            Tout marquer comme lu
+    <SectionsContext.Provider value={sections}>
+      <ListSearch value={query} onChange={setQuery} placeholder="Filtrer par nom" />
+      <div className="flex flex-wrap items-center gap-1.5 px-4 pb-2">
+        {MODES.map((m) => (
+          <button
+            key={m.key}
+            type="button"
+            onClick={() => setMode(mode === m.key ? null : m.key)}
+            aria-pressed={mode === m.key}
+            className={`rounded-full border px-2.5 py-1 text-xs transition ${mode === m.key ? "border-navy bg-navy text-white" : "border-line bg-white hover:bg-paper"}`}
+          >
+            {m.label}
           </button>
-        )}
+        ))}
+        <span className="ml-auto flex items-center">
+          {hasUnread && (
+            <button type="button" disabled={pending} onClick={() => start(() => markAllConversationsRead())} className="mr-1 text-xs text-navy hover:underline disabled:opacity-50" title="Tout marquer comme lu">
+              Tout lu
+            </button>
+          )}
+          <MoreMenu
+            label="Options de la liste"
+            items={[
+              { label: "Nouvelle section", icon: FolderPlus, onSelect: () => setCreating(true) },
+              { label: "Brouillons", icon: FilePen, onSelect: () => router.push("/brouillons") },
+              { label: "Paramètres de la liste", icon: Settings2, onSelect: () => router.push("/compte#liste") },
+            ]}
+          />
+        </span>
       </div>
-      {unreadOnly && !hasUnread && <p className="px-4 py-6 text-sm text-muted">Aucune conversation non lue.</p>}
-      <div className="group-data-[unread-only]/list:[&_li:not([data-unread])]:hidden">{children}</div>
+      {creating && (
+        <SectionNameForm
+          initial=""
+          submitLabel="Créer"
+          onCancel={() => setCreating(false)}
+          onSubmit={async (name) => {
+            const r = await createSection(name);
+            if (!r.error) setCreating(false);
+            return r.error ?? null;
+          }}
+        />
+      )}
+      {empty && <p className="px-4 py-6 text-sm text-muted">{query.trim() ? "Aucune conversation ne correspond." : MODES.find((m) => m.key === mode)?.empty}</p>}
+      <div
+        ref={root}
+        className="[&_[data-drop-over]]:bg-navy/5 [&_[data-drop-over]]:outline-dashed [&_[data-drop-over]]:outline-1 [&_[data-drop-over]]:outline-navy/40"
+        onDragStart={(e) => {
+          const row = (e.target as HTMLElement).closest<HTMLElement>("[data-conv-id]");
+          if (row) e.dataTransfer.setData(DRAG_TYPE, row.dataset.convId!);
+        }}
+        onDragOver={(e) => {
+          const z = dropZone(e);
+          if (!z || !e.dataTransfer.types.includes(DRAG_TYPE)) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          root.current?.querySelectorAll("[data-drop-over]").forEach((x) => x !== z && x.removeAttribute("data-drop-over"));
+          z.setAttribute("data-drop-over", "");
+        }}
+        onDragLeave={(e) => {
+          const z = dropZone(e);
+          if (z && !z.contains(e.relatedTarget as Node)) z.removeAttribute("data-drop-over");
+        }}
+        onDrop={(e) => {
+          const z = dropZone(e);
+          root.current?.querySelectorAll("[data-drop-over]").forEach((x) => x.removeAttribute("data-drop-over"));
+          const id = e.dataTransfer.getData(DRAG_TYPE);
+          if (!z || !id) return;
+          e.preventDefault();
+          start(() => moveConversationToSection(id, z.dataset.dropSection || null));
+        }}
+      >
+        {children}
+      </div>
+    </SectionsContext.Provider>
+  );
+}
+
+const GROUPS_EVENT = "isoteams:list-groups";
+const subscribeGroups = (fn: () => void) => {
+  window.addEventListener(GROUPS_EVENT, fn);
+  return () => window.removeEventListener(GROUPS_EVENT, fn);
+};
+
+/**
+ * Groupe repliable de la liste (Épinglées, une section personnelle, Conversations, En sourdine).
+ * État replié gardé sur l'appareil ; ouvert de force pendant un filtre. dropSection : cible du glisser-déposer
+ * ("" = liste générale, sinon identifiant de section ; absent = pas de dépôt).
+ */
+export function ListGroup({ storageKey, title, dropSection, defaultOpen = true, children }: { storageKey: string; title: React.ReactNode; dropSection?: string; defaultOpen?: boolean; children: React.ReactNode }) {
+  const key = `isoteams:list-group:${storageKey}`;
+  const stored = useSyncExternalStore(
+    subscribeGroups,
+    () => {
+      try {
+        return localStorage.getItem(key);
+      } catch {
+        return null;
+      }
+    },
+    () => null,
+  );
+  const open = stored ? stored === "open" : defaultOpen;
+  const toggle = () => {
+    try {
+      localStorage.setItem(key, open ? "closed" : "open");
+    } catch {}
+    window.dispatchEvent(new Event(GROUPS_EVENT));
+  };
+  return (
+    <div data-group {...(dropSection !== undefined ? { "data-drop-section": dropSection } : {})} className="rounded-md">
+      <div className="flex items-center gap-1 px-2 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-muted">
+        <button type="button" onClick={toggle} aria-expanded={open} className="flex shrink-0 items-center rounded px-0.5 hover:text-text" aria-label={open ? "Replier" : "Déplier"}>
+          <span className={`inline-block w-2 transition ${open ? "rotate-90" : ""}`}>›</span>
+        </button>
+        <div className="min-w-0 flex-1 cursor-pointer" onClick={(e) => (e.target as HTMLElement).closest("button,input,form,[role=menu]") || toggle()}>{title}</div>
+      </div>
+      <ul data-body hidden={!open} className="space-y-px">{children}</ul>
     </div>
   );
 }
 
-/** Menu « … » d'une conversation dans la liste. */
-export function ConversationRowMenu({ conversationId, unread, pinned = false, muted = false }: { conversationId: string; unread: boolean; pinned?: boolean; muted?: boolean }) {
+/** Saisie du nom d'une section (création ou renommage). */
+export function SectionNameForm({ initial, submitLabel, onSubmit, onCancel }: { initial: string; submitLabel: string; onSubmit: (name: string) => Promise<string | null>; onCancel: () => void }) {
+  const [name, setName] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <form
+      className="mx-3 mb-2 space-y-1"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => setError(await onSubmit(name)));
+      }}
+    >
+      <div className="flex gap-1.5">
+        <input
+          autoFocus
+          value={name}
+          maxLength={40}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && onCancel()}
+          placeholder="Nom de la section"
+          aria-label="Nom de la section"
+          className="input h-8 min-w-0 flex-1 text-[13px]"
+        />
+        <button className="btn btn-primary h-8 px-3 text-xs" disabled={pending || !name.trim()}>{submitLabel}</button>
+        <button type="button" className="btn btn-ghost h-8 px-2 text-xs" onClick={onCancel}>Annuler</button>
+      </div>
+      {error && <p className="text-xs text-red-700">{error}</p>}
+    </form>
+  );
+}
+
+/** En-tête d'une section personnelle : nom, nombre de non-lus, menu (renommer, monter, descendre, supprimer). */
+export function SectionHeader({ id, name, count, first, last }: { id: string; name: string; count: number; first: boolean; last: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const [confirm, setConfirm] = useState(false);
   const [, start] = useTransition();
+  if (editing)
+    return (
+      <div className="normal-case tracking-normal">
+        <SectionNameForm
+          initial={name}
+          submitLabel="Renommer"
+          onCancel={() => setEditing(false)}
+          onSubmit={async (n) => {
+            const r = await renameSection(id, n);
+            if (!r.error) setEditing(false);
+            return r.error ?? null;
+          }}
+        />
+      </div>
+    );
+  return (
+    <span className="flex items-center gap-1">
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      {count > 0 && <span className="shrink-0 rounded-full bg-coral px-1.5 text-[10.5px] font-bold normal-case text-white">{count}</span>}
+      {confirm ? (
+        <span className="flex items-center gap-1 normal-case tracking-normal">
+          <button type="button" className="rounded px-1.5 text-[11px] text-red-700 hover:bg-red-50" onClick={() => start(() => deleteSection(id))}>Supprimer</button>
+          <button type="button" className="rounded px-1.5 text-[11px] hover:bg-paper" onClick={() => setConfirm(false)}>Annuler</button>
+        </span>
+      ) : (
+        <span className="normal-case tracking-normal">
+          <MoreMenu
+            label={`Options de la section ${name}`}
+            items={[
+              { label: "Renommer", icon: Pencil, onSelect: () => setEditing(true) },
+              { label: "Monter", icon: ArrowUp, hidden: first, onSelect: () => start(() => moveSection(id, "up")) },
+              { label: "Descendre", icon: ArrowDown, hidden: last, onSelect: () => start(() => moveSection(id, "down")) },
+              { label: "Supprimer la section", icon: Trash2, danger: true, sep: true, onSelect: () => setConfirm(true) },
+            ]}
+          />
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Menu « … » d'une conversation dans la liste. */
+export function ConversationRowMenu({ conversationId, unread, pinned = false, muted = false, sectionId = null }: { conversationId: string; unread: boolean; pinned?: boolean; muted?: boolean; sectionId?: string | null }) {
+  const [, start] = useTransition();
+  const sections = useContext(SectionsContext);
   return (
     <MoreMenu
       label="Options de la conversation"
@@ -86,6 +311,10 @@ export function ConversationRowMenu({ conversationId, unread, pinned = false, mu
           : { label: "Marquer comme non lu", onSelect: () => start(() => markConversationUnread(conversationId)) },
         { label: pinned ? "Désépingler" : "Épingler", icon: pinned ? PinOff : Pin, onSelect: () => start(() => setConversationPinned(conversationId, !pinned)) },
         { label: muted ? "Réactiver les notifications" : "Mettre en sourdine", icon: muted ? Bell : BellOff, onSelect: () => start(() => setConversationMuted(conversationId, !muted)) },
+        ...sections
+          .filter((s) => s.id !== sectionId)
+          .map((s, i) => ({ label: `Déplacer vers « ${s.name} »`, icon: FolderInput, sep: i === 0, onSelect: () => start(() => moveConversationToSection(conversationId, s.id)) })),
+        { label: "Retirer de la section", icon: FolderMinus, hidden: !sectionId, sep: sections.length <= 1, onSelect: () => start(() => moveConversationToSection(conversationId, null)) },
         { label: "Masquer", icon: EyeOff, sep: true, onSelect: () => start(() => hideConversation(conversationId)) },
       ]}
     />
