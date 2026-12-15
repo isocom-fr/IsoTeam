@@ -137,6 +137,8 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
             backHref={href(filtre)}
             backLabel="Retour aux notifications"
             openHref={`/conversations/${selectedConv.conversationId}`}
+            range={{ depuis: typeof sp.depuis === "string" ? sp.depuis : undefined, jusqua: typeof sp.jusqua === "string" ? sp.jusqua : undefined }}
+            linkBase={href(filtre, fil ?? undefined)}
           />
         ) : selected ? (
           <ThreadView threadId={selected} viewerId={user.id} backHref={href(filtre)} backLabel="Retour aux notifications" />
