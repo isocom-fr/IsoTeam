@@ -3,6 +3,10 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { markChannelRead, setChannelFavorite, setChannelHidden } from "@/lib/channel-actions";
+import { setTeamHidden } from "@/lib/list-actions";
+import { MoreMenu } from "@/components/client/message-actions";
+import { ListSearch, useDomFilter } from "@/components/client/list-filter";
+import { Eye, EyeOff, LayoutGrid } from "lucide-react";
 import { IconCheck, IconEye, IconEyeOff, IconLink, IconMore, IconStar } from "@/components/icons";
 
 /** Marque le canal ouvert comme lu, à l'ouverture puis à chaque nouveau message affiché. */
@@ -28,11 +32,12 @@ export function HiddenChannels({ count, children }: { count: number; children: R
   const [open, setOpen] = useState(false);
   return (
     <>
-      {open && children}
+      {/* Toujours rendus (masqués), pour que le filtre de la liste les trouve. */}
+      <div data-hidden-channels hidden={!open}>{children}</div>
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="block w-full rounded-md px-2 py-1 text-left text-[12.5px] text-navy-600 hover:bg-black/[0.04] hover:underline"
+        className="block w-full rounded-md px-2 py-1 text-left text-[12.5px] text-navy-600 hover:bg-black/[0.04] hover:underline [[data-filtering]_&]:hidden"
       >
         {open ? "Masquer les canaux masqués" : `Afficher tous les canaux (${count})`}
       </button>
@@ -139,5 +144,48 @@ export function ChannelRowMenu({
         </div>
       )}
     </div>
+  );
+}
+
+/** Filtre texte de la liste des équipes et canaux (Ctrl+Maj+F), insensible aux accents. */
+export function TeamsFilter({ children }: { children: React.ReactNode }) {
+  const [query, setQuery] = useState("");
+  const root = useRef<HTMLDivElement>(null);
+  const [none, setNone] = useState(false);
+  useDomFilter(root, query, () => true);
+  useEffect(() => {
+    const t = window.setTimeout(() => setNone(!!query.trim() && ![...(root.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])].some((r) => !r.hidden)), 0);
+    return () => window.clearTimeout(t);
+  }, [query]);
+  return (
+    <>
+      <ListSearch value={query} onChange={setQuery} placeholder="Filtrer les canaux" />
+      {none && <p className="px-4 pb-2 text-xs text-muted">Aucun canal ne correspond.</p>}
+      <div ref={root} className="contents">
+        {children}
+      </div>
+    </>
+  );
+}
+
+/** Menu « … » d'une équipe dans la liste : vue d'ensemble, masquer / afficher. */
+export function TeamMenu({ teamId, href, name, hidden }: { teamId: string; href: string; name: string; hidden: boolean }) {
+  const router = useRouter();
+  const [, start] = useTransition();
+  return (
+    <span
+      onClick={(e) => e.preventDefault()}
+      className="opacity-0 group-hover/sum:opacity-100 focus-within:opacity-100 [&:has([aria-expanded=true])]:opacity-100 max-md:opacity-100"
+    >
+      <MoreMenu
+        label={`Options de l’équipe ${name}`}
+        items={[
+          { label: "Vue d’ensemble, membres et fichiers", icon: LayoutGrid, onSelect: () => router.push(href) },
+          hidden
+            ? { label: "Afficher l’équipe", icon: Eye, onSelect: () => start(() => setTeamHidden(teamId, false)) }
+            : { label: "Masquer l’équipe", icon: EyeOff, onSelect: () => start(() => setTeamHidden(teamId, true)) },
+        ]}
+      />
+    </span>
   );
 }

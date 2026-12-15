@@ -40,6 +40,8 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | searchText (Message, ChatMessage, File, ChatFile, TaskCard, TaskComment, TaskChecklistItem) | texte | colonne générée par Postgres (`isoteams_norm` : minuscules, sans accents) ; jamais écrite par l'application ; même table de correspondance que `lib/search-norm.ts` |
 | ConversationMember (lot B) | mutedAt, typingAt, pinnedAt, hiddenAt | sourdine, « en train d'écrire », épinglée, masquée jusqu'au prochain message |
 | User (lot B) | presence, presenceExpiresAt, onboardedAt, weeklyDigest | présence choisie et sa durée, prise en main, résumé du lundi |
+| ConversationSection (lot C1) | userId, name, position | sections personnelles de la liste ; ConversationMember.sectionId (null = liste générale, section supprimée : retour à la liste générale) |
+| User / Membership (lot C1) | listMutedSection, listPreview ; Membership.hidden | section « En sourdine » et aperçu dans la liste ; équipe rangée dans « Équipes masquées » (les mentions notifient toujours) |
 | Reminder, ThreadMute, ScheduledMessage, ChatFile | | « Rappelez-le moi », « Ne plus suivre », messages planifiés, pièces jointes des conversations |
 | AppLink | label, url, icon, iconUrl?, position, enabled | raccourcis externes, ouverts dans un nouvel onglet |
 | User.role / User.active | ADMIN/USER, actif | compte désactivé : connexion refusée, session coupée à la requête suivante |
@@ -63,6 +65,7 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | `/activite` | Flux d'activité : réponses, mentions, réactions, tâches, rappels (30 jours, « Plus anciens » jusqu'à 12 mois), filtres, fil ouvert à droite |
 | `/recherche?q=` | Recherche sans accents ni majuscules, tous les mots : messages de canal, conversations, fichiers, tâches ; « Plus de résultats » par section |
 | `/conversations`, `/conversations/[id]` | Conversations privées : liste par pages de 50 (épinglées et non lues toujours chargées) ; historique complet (50 messages puis les précédents au défilement, `?depuis=` / `?jusqua=`, fenêtre autour de `?m=`), trait « Nouveaux messages », recherche dans la conversation |
+| `/brouillons` | Brouillons de cet appareil (gardés dans le navigateur) : destination, début du texte, ouverture, suppression |
 | `/conversations/new?avec=` | Nouvelle conversation (sélecteur de personnes ; rouvre le 1:1 existant) |
 | `/admin` | Utilisateurs : recherche, filtres, statut |
 | `/admin/utilisateurs/nouveau`, `/admin/utilisateurs/[id]` | Création, profil, rôle, accès par équipe, mot de passe, désactivation |
@@ -131,6 +134,7 @@ Inventaire fait sur un compte d'une autre organisation, puis complété sur le c
 - Planifier un message (conversations et nouvelles publications) ; rappels d'échéance des cartes ; résumé hebdomadaire par e-mail. Réveil programmé : Cloud Scheduler appelle `/api/cron/tick` chaque minute.
 - Recherche rapide Ctrl+K ; recherche dans une conversation ; onglet Fichiers de chaque canal.
 - Lot A (15 décembre) : historique complet. Canal trié par dernière activité avec chargement des plus anciennes ; conversations et liste des conversations sans plafond ; trait « Nouveaux messages » et repère « Nouveau » ; recherche insensible aux accents avec pages de résultats ; Activité au-delà de 30 jours.
+- Lot C1 (16 décembre) : liste des conversations avec filtres rapides Non lus / @Mentions / En sourdine, filtre par nom (Ctrl+Maj+F, aussi sur les canaux), sections personnelles (glisser-déposer, menu « Déplacer vers »), section « En sourdine », aperçu désactivable, vue Brouillons, équipes masquées.
 - Discussions de groupe : nom modifiable et image ; conversation avec soi-même.
 - Prise en main à la première connexion ; son de notification.
 - Notifications sur le téléphone (Web Push) : mêmes préférences par type que les e-mails (les messages privés notifient toujours) ; « Ne pas déranger » diffère les e-mails et coupe les notifications système.
