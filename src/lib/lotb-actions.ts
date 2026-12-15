@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
-import { CHOOSABLE, type PresenceDuration, type PresenceKey } from "@/lib/presence";
+import { CHOOSABLE, chosenPresence, type PresenceDuration, type PresenceKey } from "@/lib/presence";
+import { releaseDeferredMail } from "@/lib/mail/outbox";
 import { parisMidnight } from "@/lib/status";
 import { prepareContent } from "@/lib/rich";
 
@@ -21,7 +22,10 @@ export async function setPresence(value: string | null, duration: PresenceDurati
     : duration === "2h" ? new Date(now.getTime() + 2 * 3600_000)
     : duration === "today" ? parisMidnight(now, 1)
     : parisMidnight(now, 7 - Math.max(weekday, 0));
+  const wasDnd = chosenPresence(user) === "dnd";
   await db.user.update({ where: { id: user.id }, data: { presence, presenceExpiresAt: expires, lastSeenAt: now } });
+  // Sortie de « Ne pas déranger » : les e-mails mis en attente partent en récapitulatif.
+  if (wasDnd && presence !== "dnd") await releaseDeferredMail(user);
   revalidatePath("/", "layout");
 }
 
