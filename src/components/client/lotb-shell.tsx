@@ -4,11 +4,12 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, Hash, MessageCircle, Search, SquareKanban, User, Users, Bell } from "lucide-react";
 import { finishOnboarding } from "@/lib/lotb-actions";
+import { normSearch } from "@/lib/search-norm";
 import { purgeOldDrafts } from "@/lib/drafts";
 
 type QuickItem = { kind: "conversation" | "canal" | "personne"; label: string; hint: string; href: string };
 
-const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const norm = normSearch;
 
 /**
  * Recherche rapide façon Teams : Ctrl+K (ou Ctrl+E) ouvre la liste des conversations, canaux et personnes ;

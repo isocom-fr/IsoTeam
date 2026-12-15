@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
+import { searchWords } from "@/lib/search-norm";
 import { deleteFile } from "@/lib/actions";
 import { getChannelForUser, requireUser } from "@/lib/session";
 import { formatBytes } from "@/lib/utils";
@@ -23,7 +24,7 @@ async function Files({ params, searchParams }: PageProps<"/t/[team]/[channel]/fi
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
   const byName = sp.tri === "nom";
   const files = await db.file.findMany({
-    where: { channelId: channel.id, ...(q ? { name: { contains: q, mode: "insensitive" } } : {}) },
+    where: { channelId: channel.id, ...(q ? { AND: searchWords(q).map((w) => ({ searchText: { contains: w } })) } : {}) },
     orderBy: byName ? [{ name: "asc" }] : [{ createdAt: "desc" }],
     take: 500,
     include: { uploader: { select: { id: true, name: true } }, message: { select: { id: true, parentId: true, deletedAt: true } } },

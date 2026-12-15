@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { searchWords } from "@/lib/search-norm";
 import { requireAdmin } from "@/lib/session";
 import { formatBytes } from "@/lib/utils";
 import { EmptyState, PageSkeleton } from "@/components/ui";
@@ -63,7 +64,7 @@ async function AdminFiles({ searchParams }: { searchParams: PageProps<"/admin/fi
   const dir: "asc" | "desc" = str(sp.ordre) === "asc" ? "asc" : "desc";
 
   const where: Prisma.FileWhereInput = {
-    ...(q ? { name: { contains: q, mode: "insensitive" } } : {}),
+    ...(q ? { AND: searchWords(q).map((w) => ({ searchText: { contains: w } })) } : {}),
     ...typeWhere(type),
     ...(min ? { size: { gt: Number(min) * 1024 * 1024 } } : {}),
   };
