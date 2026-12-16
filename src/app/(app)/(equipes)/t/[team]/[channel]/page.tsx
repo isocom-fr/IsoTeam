@@ -13,7 +13,7 @@ import { PinnedBar } from "@/components/pinned-bar";
 import { NewPostCard, ReplyBox } from "@/components/client/composer";
 import { AutoRefresh } from "@/components/client/misc";
 import { MarkChannelRead } from "@/components/client/channel-sidebar";
-import { LoadMore, UnreadMarks } from "@/components/client/history";
+import { ConversationScroller, LoadMore, UnreadMarks } from "@/components/client/history";
 
 const SHOWN_REPLIES = 2;
 /** Publications chargées à la fois ; les suivantes arrivent avec « Afficher les publications plus anciennes ». */
@@ -85,6 +85,15 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
       })
     : [];
   const moreHref = older.length ? `${base}?${new URLSearchParams({ depuis: older.at(-1)!.lastActivityAt.toISOString() })}` : null;
+  // Réglage « plus anciennes d'abord » : même fenêtre (pagination du lot A), affichée du plus ancien au plus récent.
+  const oldestFirst = user.channelOldestFirst;
+  const ordered = oldestFirst ? [...threads].reverse() : threads;
+  const newPost = isMember && <NewPostCard channelId={channel.id} channelName={channelLabel(channel)} mentions={mentions} me={{ id: user.id, name: user.name, color: user.avatarColor }} />;
+  const older_ = moreHref ? (
+    <LoadMore href={moreHref} label="Afficher les publications plus anciennes" />
+  ) : (
+    threads.length > 0 && <p className="py-2 text-center text-xs text-muted">Début du canal</p>
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -92,7 +101,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
       <PinnedBar
         items={pinned.map((p) => ({ id: p.id, href: `${base}/fil/${p.id}`, author: p.author.name, text: p.subject || plainText(p.body).slice(0, 140) }))}
       />
-      <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-paper">
+      <div data-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-paper">
         <div className="mx-auto max-w-[920px] space-y-4 px-3 py-4 sm:px-6">
           {typeof merged === "string" && (
             <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
@@ -100,13 +109,13 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
             </p>
           )}
           <ScheduledList items={scheduled.map((x) => ({ id: x.id, sendAt: x.sendAt.toISOString(), text: x.subject || plainText(htmlToText(sanitizeRich(x.html))), error: x.error, html: sanitizeRich(x.html), important: x.important, subject: x.subject, conversationId: null, channelId: channel.id }))} />
-          {isMember && <NewPostCard channelId={channel.id} channelName={channelLabel(channel)} mentions={mentions} me={{ id: user.id, name: user.name, color: user.avatarColor }} />}
+          {oldestFirst ? older_ : newPost}
           {threads.length === 0 ? (
             <EmptyState title={`Bienvenue dans ${channelLabel(channel)}`}>
               {channel.description || "C’est le début du canal."} Lancez la première publication.
             </EmptyState>
           ) : (
-            threads.map((t) => {
+            ordered.map((t) => {
               const hiddenCount = Math.max(0, t._count.replies - SHOWN_REPLIES);
               const shown = t.replies;
               const hiddenAuthors = [...new Set(authorPairs.filter((a) => a.parentId === t.id).map((a) => authorNames.get(a.authorId) ?? "?"))];
@@ -133,12 +142,9 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
               );
             })
           )}
-          {moreHref ? (
-            <LoadMore href={moreHref} label="Afficher les publications plus anciennes" />
-          ) : (
-            threads.length > 0 && <p className="py-2 text-center text-xs text-muted">Début du canal</p>
-          )}
+          {oldestFirst ? newPost : older_}
           <UnreadMarks key={channel.id} readAt={state?.lastReadAt?.toISOString() ?? null} mode="all" />
+          {oldestFirst && <ConversationScroller key={channel.id} firstId={ordered[0]?.id ?? "vide"} lastId={ordered.at(-1)?.id ?? "vide"} />}
         </div>
       </div>
       <AutoRefresh ms={5000} />

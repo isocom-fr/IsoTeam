@@ -63,11 +63,11 @@ export async function moveConversationToSection(conversationId: string, sectionI
 }
 
 /** Réglages personnels de la liste des conversations. */
-export async function setListPref(field: "listMutedSection" | "listPreview", value: boolean) {
+export async function setListPref(field: "listMutedSection" | "listPreview" | "channelOldestFirst", value: boolean) {
   const user = await requireUser();
-  if (field !== "listMutedSection" && field !== "listPreview") return;
+  if (!["listMutedSection", "listPreview", "channelOldestFirst"].includes(field)) return;
   await db.user.update({ where: { id: user.id }, data: { [field]: value } });
-  refresh();
+  revalidatePath("/", "layout");
 }
 
 /** Range une équipe dans « Équipes masquées » (ou l'en sort). Les mentions continuent de notifier. */
