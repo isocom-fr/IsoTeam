@@ -20,6 +20,7 @@ import { getDevicePolicies, wantsDevice } from "@/lib/device-policy";
 import { gmailEnabled } from "@/lib/google-calendar";
 import { ThemeSync } from "@/components/client/theme";
 import { PresencePicker } from "@/components/client/lotb";
+import { Popover } from "@/components/client/menu";
 import { CommandPalette, DraftJanitor, Onboarding } from "@/components/client/lotb-shell";
 import { chosenPresence, effectivePresence } from "@/lib/presence";
 
@@ -84,11 +85,8 @@ async function UserMenu() {
   const { user, links } = await navData();
   const status = currentStatus(user);
   return (
-    <details className="relative">
-      <summary className="flex cursor-pointer list-none items-center rounded-full outline-none ring-white/60 focus-visible:ring-2 [&::-webkit-details-marker]:hidden" aria-label="Mon compte">
-        <span className="rounded-full ring-2 ring-white/70"><Avatar id={user.id} name={user.name} color={user.avatarColor} size={30} /></span>
-      </summary>
-      <div className="absolute right-0 top-11 z-50 w-72 rounded-lg border border-line bg-white p-3 text-text shadow-xl">
+    <Popover label="Mon compte" width={288} button={<span className="rounded-full ring-2 ring-white/70"><Avatar id={user.id} name={user.name} color={user.avatarColor} size={30} /></span>}>
+      <div>
         <div className="mb-2 flex items-center justify-between">
           <span className="font-display text-sm font-bold text-navy">ISOCOM</span>
           <LogoutForm />
@@ -101,7 +99,8 @@ async function UserMenu() {
             {user.title && <p className="truncate text-xs text-muted">{user.title}</p>}
           </div>
         </div>
-        <PresencePicker userId={user.id} chosen={chosenPresence(user)} current={effectivePresence(user)} until={chosenPresence(user) && user.presenceExpiresAt ? user.presenceExpiresAt.toISOString() : null} />
+        {/* La personne affiche ce menu : elle utilise IsoTeams en ce moment (son dernier signal peut dater de son arrivée). */}
+        <PresencePicker userId={user.id} chosen={chosenPresence(user)} current={effectivePresence({ ...user, lastSeenAt: new Date() })} until={chosenPresence(user) && user.presenceExpiresAt ? user.presenceExpiresAt.toISOString() : null} />
         <StatusForm
           message={status.message ?? ""}
           location={status.location ?? ""}
@@ -121,13 +120,13 @@ async function UserMenu() {
           </div>
         )}
       </div>
-    </details>
+    </Popover>
   );
 }
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
+    <div className="flex h-dvh flex-col overflow-clip">
       <Presence />
       <ServiceWorker />
       <Suspense fallback={null}>
@@ -171,7 +170,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <PushPrompt />
       </Suspense>
       <div className="flex min-h-0 flex-1">
-        <aside className="hidden w-[68px] shrink-0 flex-col items-center border-r border-line bg-[#ebebeb] md:flex">
+        <aside className="hidden min-h-0 w-[68px] shrink-0 flex-col items-center overflow-clip border-r border-line bg-[#ebebeb] md:flex">
           <Suspense fallback={null}>
             <Rail />
           </Suspense>

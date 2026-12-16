@@ -34,12 +34,21 @@ function safeNext(next: FormDataEntryValue | null) {
 
 /* ---------- Présence ---------- */
 
-/** Dernière activité visible dans l'application (voir le composant Presence). */
-export async function heartbeat() {
+/**
+ * Dernière activité dans l'application (voir le composant Presence).
+ * idle : onglet ouvert mais sans activité ; la personne passe « Absent » (activité datée d'un peu plus de 3 min)
+ * au lieu de « Hors ligne », sans jamais reculer une activité plus récente.
+ */
+export async function heartbeat(idle = false) {
   const session = await auth();
   const id = session?.user?.id;
   if (!id) return;
-  await db.user.updateMany({ where: { id, active: true }, data: { lastSeenAt: new Date() } });
+  if (!idle) {
+    await db.user.updateMany({ where: { id, active: true }, data: { lastSeenAt: new Date() } });
+    return;
+  }
+  const at = new Date(Date.now() - 3 * 60_000 - 1000);
+  await db.user.updateMany({ where: { id, active: true, OR: [{ lastSeenAt: null }, { lastSeenAt: { lt: at } }] }, data: { lastSeenAt: at } });
 }
 
 /* ---------- Auth ---------- */

@@ -164,7 +164,7 @@ export async function ConversationView({
                       </div>
                     ) : (
                       <>
-                        <ChatBubble id={m.id} conversationId={conv.id} source={mine ? editSource(m) : null} mine={mine} pinned={!!m.pinnedAt} saved={m.saved.length > 0} text={plainText(m.body)} author={m.author.name} date={m.createdAt.toISOString()}
+                        <ChatBubble id={m.id} conversationId={conv.id} source={mine ? editSource(m) : null} mine={mine} pinned={!!m.pinnedAt} saved={m.saved.length > 0} text={plainText(m.body)} author={m.author.name} date={m.createdAt.toISOString()} header={!grouped}
                           readBy={mine && conv.isGroup ? { names: seen.map((r) => r.name), total: readers.length } : undefined}
                           status={mine ? (
                             <span className="mb-0.5 shrink-0 text-muted" title={seen.length ? `Vu par ${seen.map((r) => r.name).join(", ")}` : "Envoyé"} aria-label={allSeen ? "Vu" : seen.length ? `Vu par ${seen.length}` : "Envoyé"}>

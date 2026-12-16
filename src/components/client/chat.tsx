@@ -1,5 +1,7 @@
 "use client";
 
+import { Avatar } from "@/components/ui";
+
 import { createContext, useActionState, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSelectedLayoutSegment } from "next/navigation";
@@ -13,7 +15,7 @@ import {
   sendChatMessage,
   startConversation,
 } from "@/lib/actions";
-import { formatBytes, initials } from "@/lib/utils";
+import { formatBytes } from "@/lib/utils";
 import { IconSend, IconX } from "@/components/icons";
 import { GifPreview, type Gif } from "@/components/client/expression-picker";
 import { messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
@@ -451,7 +453,7 @@ export type Person = { id: string; name: string; color: string; title: string | 
 function Chip({ p, onRemove }: { p: Person; onRemove: () => void }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-navy-50 py-0.5 pl-0.5 pr-2 text-sm text-navy">
-      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-semibold text-white" style={{ background: p.color }}>{initials(p.name)}</span>
+      <Avatar id={p.id} name={p.name} color={p.color} size={24} />
       {p.name}
       <button type="button" onClick={onRemove} aria-label={`Retirer ${p.name}`} className="text-navy/60 hover:text-navy"><IconX width={13} height={13} /></button>
     </span>
@@ -495,7 +497,7 @@ export function PeoplePicker({ people, selected, setSelected, autoFocus }: { peo
           {matches.map((p, i) => (
             <li key={p.id} role="option" aria-selected={i === active}>
               <button type="button" onMouseDown={(e) => { e.preventDefault(); add(p); }} className={`flex w-full items-center gap-3 px-3 py-2 text-left ${i === active ? "bg-navy-50" : "hover:bg-paper"}`}>
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold text-white" style={{ background: p.color }}>{initials(p.name)}</span>
+                <Avatar id={p.id} name={p.name} color={p.color} size={32} />
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium">{p.name}</span>
                   {p.title && <span className="block truncate text-xs text-muted">{p.title}</span>}
@@ -596,7 +598,7 @@ export function ParticipantsMenu({
         <ul className="max-h-48 space-y-1 overflow-y-auto">
           {members.map((m) => (
             <li key={m.id} className="flex items-center gap-2 text-sm">
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-semibold text-white" style={{ background: m.color }}>{initials(m.name)}</span>
+              <Avatar id={m.id} name={m.name} color={m.color} size={28} card />
               <span className="min-w-0 flex-1 truncate">{m.name}{m.title && <span className="text-muted"> · {m.title}</span>}</span>
             </li>
           ))}

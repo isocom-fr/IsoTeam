@@ -11,7 +11,9 @@ export async function GET(req: Request) {
   if (ids.length === 0) return NextResponse.json({});
   const users = await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, presence: true, presenceExpiresAt: true, lastSeenAt: true, active: true } });
   const now = Date.now();
-  return NextResponse.json(Object.fromEntries(users.map((u) => [u.id, u.active ? effectivePresence(u, now) : "offline"])), {
+  // La personne qui demande utilise IsoTeams en ce moment : sa propre pastille ne peut pas être « Hors ligne ».
+  const seen = (u: (typeof users)[number]) => (u.id === me.id ? { ...u, lastSeenAt: new Date(now) } : u);
+  return NextResponse.json(Object.fromEntries(users.map((u) => [u.id, u.active ? effectivePresence(seen(u), now) : "offline"])), {
     headers: { "Cache-Control": "no-store" },
   });
 }

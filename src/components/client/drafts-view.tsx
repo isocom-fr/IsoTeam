@@ -69,7 +69,7 @@ export function DraftsView() {
                 {i.subject && <strong>{i.subject} · </strong>}
                 {i.text || <span className="text-muted">(sans texte)</span>}
               </p>
-              <p className="mt-0.5 text-[11.5px] text-muted">Modifié le {new Date(i.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</p>
+              <p className="mt-0.5 text-[11.5px] text-muted">Modifié le {new Date(i.at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Paris" })}</p>
             </div>
             <button type="button" onClick={() => clearDraft(i.target)} className="rounded p-1.5 text-muted hover:bg-red-50 hover:text-red-700" aria-label="Supprimer ce brouillon" title="Supprimer ce brouillon">
               <IconTrash width={16} height={16} />

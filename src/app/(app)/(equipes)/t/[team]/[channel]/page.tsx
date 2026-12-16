@@ -101,7 +101,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
             </p>
           )}
           <ScheduledList items={scheduled.map((x) => ({ id: x.id, sendAt: x.sendAt.toISOString(), text: x.subject || plainText(htmlToText(sanitizeRich(x.html))), error: x.error }))} />
-          {isMember && <NewPostCard channelId={channel.id} channelName={channelLabel(channel)} mentions={mentions} me={{ name: user.name, color: user.avatarColor }} />}
+          {isMember && <NewPostCard channelId={channel.id} channelName={channelLabel(channel)} mentions={mentions} me={{ id: user.id, name: user.name, color: user.avatarColor }} />}
           {threads.length === 0 ? (
             <EmptyState title={`Bienvenue dans ${channelLabel(channel)}`}>
               {channel.description || "C’est le début du canal."} Lancez la première publication.

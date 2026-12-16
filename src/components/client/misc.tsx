@@ -1,23 +1,32 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { chatDate, listDate } from "@/lib/utils";
 import { heartbeat } from "@/lib/actions";
 
 /**
  * Signale au serveur que la personne utilise IsoTeams (onglet visible + clavier, souris ou toucher
- * dans les 2 dernières minutes), au plus une fois par minute. Sert à ne pas envoyer d'e-mail inutile.
+ * dans les 2 dernières minutes), au plus une fois par minute. Sert à la présence et à ne pas envoyer d'e-mail inutile.
+ * Onglet ouvert mais inactif : signal « inactif » toutes les 5 minutes (présence Absent).
  */
 export function Presence() {
   useEffect(() => {
     let lastInput = Date.now();
     let lastBeat = 0;
+    let lastIdleBeat = 0;
     const beat = () => {
       const now = Date.now();
-      if (document.visibilityState !== "visible" || now - lastInput > 2 * 60_000 || now - lastBeat < 60_000) return;
-      lastBeat = now;
-      heartbeat().catch(() => {});
+      if (document.visibilityState === "visible" && now - lastInput <= 2 * 60_000) {
+        if (now - lastBeat < 60_000) return;
+        lastBeat = now;
+        heartbeat().catch(() => {});
+        return;
+      }
+      // IsoTeams ouvert sans activité (ou en arrière-plan) : « Absent » plutôt que « Hors ligne », toutes les 5 min.
+      if (now - lastIdleBeat < 5 * 60_000) return;
+      lastIdleBeat = now;
+      heartbeat(true).catch(() => {});
     };
     const onInput = () => {
       lastInput = Date.now();
@@ -94,13 +103,8 @@ export function ScrollToBottom({ dep, focusId }: { dep: string; focusId?: string
   return <div ref={ref} />;
 }
 
-/** Affiche une date dans le fuseau du navigateur (le serveur rend en UTC). */
-const noopSubscribe = () => () => {};
-
+/** Affiche une date en heure de Paris, identique sur le serveur et dans le navigateur. */
 export function LocalTime({ iso, mode = "chat" }: { iso: string; mode?: "chat" | "list" | "time" | "datetime" }) {
-  // Premier rendu identique au serveur, puis nouveau rendu dans le fuseau du navigateur
-  // (sans cela, le texte UTC du serveur restait affiché après l'hydratation).
-  useSyncExternalStore(noopSubscribe, () => true, () => false);
   const d = new Date(iso);
   const text =
     mode === "chat"
@@ -108,10 +112,10 @@ export function LocalTime({ iso, mode = "chat" }: { iso: string; mode?: "chat" |
       : mode === "list"
         ? listDate(d)
         : mode === "time"
-          ? d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
-          : d.toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" });
+          ? d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })
+          : d.toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Paris" });
   return (
-    <time dateTime={iso} title={d.toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })} suppressHydrationWarning>
+    <time dateTime={iso} title={d.toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short", timeZone: "Europe/Paris" })} suppressHydrationWarning>
       {text}
     </time>
   );

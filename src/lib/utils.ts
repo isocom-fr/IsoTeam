@@ -29,6 +29,29 @@ export function formatBytes(bytes: number) {
 
 const rtf = new Intl.RelativeTimeFormat("fr", { numeric: "auto" });
 
+/** Toutes les dates affichées sont en heure de Paris, côté serveur (UTC) comme côté navigateur. */
+export const TIME_ZONE = "Europe/Paris";
+const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("fr-FR", { timeZone: TIME_ZONE, ...o });
+const F_TIME = fmt({ hour: "2-digit", minute: "2-digit" });
+const F_WEEKDAY = fmt({ weekday: "long" });
+const F_DAYMONTH = fmt({ day: "2-digit", month: "2-digit" });
+const F_DATE = fmt({ day: "2-digit", month: "2-digit", year: "numeric" });
+const F_SHORT = fmt({ day: "numeric", month: "short", year: "numeric" });
+const F_LONGDAY = fmt({ weekday: "long", day: "numeric", month: "long" });
+const F_PARTS = fmt({ year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** Jour calendaire à Paris, sous forme de nombre de jours (pour comparer « aujourd'hui », « hier »…). */
+export function parisDayNumber(date: Date) {
+  const p = Object.fromEntries(F_PARTS.formatToParts(date).map((x) => [x.type, x.value]));
+  return Math.round(Date.UTC(+p.year, +p.month - 1, +p.day) / 86400000);
+}
+const parisYear = (date: Date) => F_PARTS.formatToParts(date).find((x) => x.type === "year")!.value;
+
+/** Formatage en heure de Paris avec des options libres (toLocaleString de remplacement). */
+export function formatParis(date: Date, o: Intl.DateTimeFormatOptions) {
+  return fmt(o).format(date);
+}
+
 export function timeAgo(date: Date, now = new Date()) {
   const diff = (date.getTime() - now.getTime()) / 1000;
   const abs = Math.abs(diff);
@@ -36,21 +59,19 @@ export function timeAgo(date: Date, now = new Date()) {
   if (abs < 3600) return rtf.format(Math.round(diff / 60), "minute");
   if (abs < 86400) return rtf.format(Math.round(diff / 3600), "hour");
   if (abs < 86400 * 7) return rtf.format(Math.round(diff / 86400), "day");
-  return date.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+  return F_SHORT.format(date);
 }
 
 export function formatTime(date: Date) {
-  return date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  return F_TIME.format(date);
 }
 
 export function dayLabel(date: Date, now = new Date()) {
-  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const n = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const days = Math.round((n.getTime() - d.getTime()) / 86400000);
+  const days = parisDayNumber(now) - parisDayNumber(date);
   if (days === 0) return "Aujourd’hui";
   if (days === 1) return "Hier";
-  if (days < 7) return date.toLocaleDateString("fr-FR", { weekday: "long" });
-  return date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  if (days < 7) return F_WEEKDAY.format(date);
+  return F_LONGDAY.format(date);
 }
 
 export type FileKind = "image" | "pdf" | "text" | "sheet" | "slides" | "archive" | "other";
@@ -68,24 +89,20 @@ export function fileKind(mime: string, name: string): FileKind {
 
 export const TEAM_COLORS = ["#1E304F", "#F2535F", "#E7711B", "#2A4470", "#B9403B", "#3E7C6B", "#7A4E9C", "#2B6CB0"];
 
-/** Format court façon messagerie : "12:16" aujourd'hui, "lundi 16:30" cette semaine, "26/11 11:13" sinon. */
+/** Format court façon messagerie : "12:16" aujourd'hui, "lundi 16:30" cette semaine, "26/11 11:13" sinon (heure de Paris). */
 export function chatDate(date: Date, now = new Date()) {
-  const time = date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-  const d0 = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  const n0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const days = Math.round((n0 - d0) / 86400000);
+  const time = F_TIME.format(date);
+  const days = parisDayNumber(now) - parisDayNumber(date);
   if (days === 0) return time;
   if (days === 1) return `hier ${time}`;
-  if (days < 7) return `${date.toLocaleDateString("fr-FR", { weekday: "long" })} ${time}`;
-  if (date.getFullYear() === now.getFullYear()) return `${date.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })} ${time}`;
-  return date.toLocaleDateString("fr-FR");
+  if (days < 7) return `${F_WEEKDAY.format(date)} ${time}`;
+  if (parisYear(date) === parisYear(now)) return `${F_DAYMONTH.format(date)} ${time}`;
+  return F_DATE.format(date);
 }
 
-/** Date courte pour les listes : "12:16" aujourd'hui, "02/12" sinon, "13/05/2025" une autre année. */
+/** Date courte pour les listes : "12:16" aujourd'hui, "02/12" sinon, "13/05/2025" une autre année (heure de Paris). */
 export function listDate(date: Date, now = new Date()) {
-  const sameDay = date.toDateString() === now.toDateString();
-  if (sameDay) return date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-  if (date.getFullYear() === now.getFullYear()) return date.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" });
-  return date.toLocaleDateString("fr-FR");
+  if (parisDayNumber(date) === parisDayNumber(now)) return F_TIME.format(date);
+  if (parisYear(date) === parisYear(now)) return F_DAYMONTH.format(date);
+  return F_DATE.format(date);
 }
-
