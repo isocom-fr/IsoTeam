@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { logTeamEvents } from "@/lib/team-events";
 import { fromHHMM } from "@/lib/mail/quiet";
 import { notifyTeamAdded } from "@/lib/notify";
 import { requireAdmin, requireUser } from "@/lib/session";
@@ -107,6 +108,7 @@ export async function adminSetUserAccess(userId: string, _: FormState, formData:
   const problems: string[] = [];
   const ops = [];
   const added: string[] = [];
+  const events: Parameters<typeof logTeamEvents>[0] = [];
   for (const t of teams) {
     const current = t.memberships.find((m) => m.userId === userId);
     const next = wanted.get(t.id) ?? null;
@@ -116,14 +118,21 @@ export async function adminSetUserAccess(userId: string, _: FormState, formData:
       problems.push(t.name);
       continue;
     }
-    if (!next) ops.push(db.membership.delete({ where: { id: current!.id } }));
-    else if (current) ops.push(db.membership.update({ where: { id: current.id }, data: { role: next } }));
-    else {
+    if (!next) {
+      ops.push(db.membership.delete({ where: { id: current!.id } }));
+      events.push({ teamId: t.id, actorId: admin.id, targetId: userId, kind: "removed" });
+    } else if (current) {
+      ops.push(db.membership.update({ where: { id: current.id }, data: { role: next } }));
+      events.push({ teamId: t.id, actorId: admin.id, targetId: userId, kind: next === "OWNER" ? "owner" : "member" });
+    } else {
       ops.push(db.membership.create({ data: { userId, teamId: t.id, role: next } }));
       added.push(t.id);
+      events.push({ teamId: t.id, actorId: admin.id, targetId: userId, kind: "added" });
+      if (next === "OWNER") events.push({ teamId: t.id, actorId: admin.id, targetId: userId, kind: "owner" });
     }
   }
   await db.$transaction(ops);
+  await logTeamEvents(events);
   for (const teamId of added) notifyTeamAdded([userId], teamId, admin.id);
   done();
   if (problems.length) return { error: `Accès enregistrés, sauf pour ${problems.join(", ")} : une équipe doit garder au moins un propriétaire.` };
@@ -138,13 +147,15 @@ export async function adminAddTeamMembers(teamId: string, _: FormState, formData
   if (ids.length === 0) return { error: "Choisissez au moins une personne." };
   const already = new Set((await db.membership.findMany({ where: { teamId, userId: { in: ids } }, select: { userId: true } })).map((m) => m.userId));
   await db.membership.createMany({ data: ids.map((userId) => ({ userId, teamId, role })), skipDuplicates: true });
-  notifyTeamAdded(ids.filter((id) => !already.has(id)), teamId, admin.id);
+  const fresh = ids.filter((id) => !already.has(id));
+  await logTeamEvents(fresh.flatMap((id) => [{ teamId, actorId: admin.id, targetId: id, kind: "added" as const }, ...(role === "OWNER" ? [{ teamId, actorId: admin.id, targetId: id, kind: "owner" as const }] : [])]));
+  notifyTeamAdded(fresh, teamId, admin.id);
   done();
   return { ok: `${ids.length} personne(s) ajoutée(s).` };
 }
 
 export async function adminSetTeamRole(membershipId: string, role: "OWNER" | "MEMBER" | "NONE") {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const m = await db.membership.findUniqueOrThrow({ where: { id: membershipId } });
   if (m.role === "OWNER" && role !== "OWNER") {
     const owners = await db.membership.count({ where: { teamId: m.teamId, role: "OWNER" } });
@@ -152,6 +163,7 @@ export async function adminSetTeamRole(membershipId: string, role: "OWNER" | "ME
   }
   if (role === "NONE") await db.membership.delete({ where: { id: membershipId } });
   else await db.membership.update({ where: { id: membershipId }, data: { role } });
+  if (role !== m.role) await logTeamEvents([{ teamId: m.teamId, actorId: admin.id, targetId: m.userId, kind: role === "NONE" ? "removed" : role === "OWNER" ? "owner" : "member" }]);
   done();
 }
 

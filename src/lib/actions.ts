@@ -12,6 +12,7 @@ import { requireConversationMember } from "@/lib/chat";
 import { notifyChannelMessage, notifyChatMessage, notifyTeamAdded } from "@/lib/notify";
 import { getStorage } from "@/lib/storage";
 import { canWrite, policyError } from "@/lib/channel-policy";
+import { logTeamEvents } from "@/lib/team-events";
 import { announcementData, createCrossPosts, indexLinks } from "@/lib/post-extras";
 import { prepareContent } from "@/lib/rich";
 import { purgeDeleted, undoDeadline } from "@/lib/deletion";
@@ -168,6 +169,7 @@ export async function joinTeam(teamId: string) {
     create: { userId: user.id, teamId },
     update: {},
   });
+  await logTeamEvents([{ teamId, actorId: user.id, targetId: user.id, kind: "joined" }]);
   refreshAll();
   redirect(`/t/${team.slug}/general`);
 }
@@ -180,6 +182,7 @@ export async function leaveTeam(teamId: string) {
     if (owners <= 1) throw new Error("Nommez un autre propriétaire avant de quitter l’équipe.");
   }
   await db.membership.delete({ where: { id: m.id } });
+  await logTeamEvents([{ teamId, actorId: user.id, targetId: user.id, kind: "left" }]);
   refreshAll();
   redirect("/teams");
 }
@@ -192,6 +195,7 @@ export async function addMember(teamId: string, _: FormState, formData: FormData
   const exists = await db.membership.findUnique({ where: { userId_teamId: { userId: target.id, teamId } } });
   if (exists) return { error: `${target.name} fait déjà partie de l’équipe.` };
   await db.membership.create({ data: { userId: target.id, teamId } });
+  await logTeamEvents([{ teamId, actorId: owner.id, targetId: target.id, kind: "added" }]);
   notifyTeamAdded([target.id], teamId, owner.id);
   refreshAll();
   return { ok: `${target.name} ajouté(e) à l’équipe.` };
@@ -199,12 +203,13 @@ export async function addMember(teamId: string, _: FormState, formData: FormData
 
 export async function setMemberRole(membershipId: string, role: "OWNER" | "MEMBER") {
   const m = await db.membership.findUniqueOrThrow({ where: { id: membershipId } });
-  await requireOwner(m.teamId);
+  const actor = await requireOwner(m.teamId);
   if (role === "MEMBER" && m.role === "OWNER") {
     const owners = await db.membership.count({ where: { teamId: m.teamId, role: "OWNER" } });
     if (owners <= 1) throw new Error("Une équipe doit garder au moins un propriétaire.");
   }
   await db.membership.update({ where: { id: membershipId }, data: { role } });
+  if (role !== m.role) await logTeamEvents([{ teamId: m.teamId, actorId: actor.id, targetId: m.userId, kind: role === "OWNER" ? "owner" : "member" }]);
   refreshAll();
 }
 
@@ -213,6 +218,7 @@ export async function removeMember(membershipId: string) {
   const user = await requireOwner(m.teamId);
   if (m.userId === user.id) throw new Error("Utilisez « Quitter l’équipe » pour vous retirer.");
   await db.membership.delete({ where: { id: membershipId } });
+  await logTeamEvents([{ teamId: m.teamId, actorId: user.id, targetId: m.userId, kind: "removed" }]);
   refreshAll();
 }
 

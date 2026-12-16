@@ -8,6 +8,7 @@ import { Avatar, PageSkeleton, TeamBadge } from "@/components/ui";
 import { ActionForm, ConfirmAction, SubmitButton } from "@/components/client/forms";
 import { TeamFields } from "@/components/team-fields";
 import { MobileBack } from "@/components/team-bits";
+import { LocalTime } from "@/components/client/misc";
 
 async function Settings({ params }: { params: Promise<{ team: string }> }) {
   const { team: slug } = await params;
@@ -15,11 +16,38 @@ async function Settings({ params }: { params: Promise<{ team: string }> }) {
   const { team, membership } = await getTeamForUser(slug, user.id);
   if (!membership) notFound();
   const isOwner = membership.role === "OWNER";
-  const members = await db.membership.findMany({
-    where: { teamId: team.id },
-    include: { user: true },
-    orderBy: [{ role: "asc" }, { joinedAt: "asc" }],
-  });
+  const [members, events] = await Promise.all([
+    db.membership.findMany({
+      where: { teamId: team.id },
+      include: { user: true },
+      orderBy: [{ role: "asc" }, { joinedAt: "asc" }],
+    }),
+    // Journal des membres (lot C3), 200 derniers événements.
+    db.teamEvent.findMany({
+      where: { teamId: team.id },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+      include: { actor: { select: { name: true } }, target: { select: { name: true } } },
+    }),
+  ]);
+  const eventText = (e: (typeof events)[number]) => {
+    const who = e.target?.name ?? "Une personne";
+    const by = e.actor?.name ?? "Une personne";
+    switch (e.kind) {
+      case "added":
+        return `${by} a ajouté ${who}`;
+      case "removed":
+        return `${by} a retiré ${who}`;
+      case "left":
+        return `${who} a quitté l’équipe`;
+      case "joined":
+        return `${who} a rejoint l’équipe`;
+      case "owner":
+        return `${by} a nommé ${who} propriétaire`;
+      default:
+        return `${by} a nommé ${who} membre`;
+    }
+  };
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6 p-4 sm:p-8">
@@ -78,6 +106,24 @@ async function Settings({ params }: { params: Promise<{ team: string }> }) {
           ))}
         </ul>
       </section>
+
+      <details id="historique" className="card p-5 sm:p-6">
+        <summary className="cursor-pointer font-display text-lg font-bold text-ink">
+          Historique <span className="text-sm font-normal text-muted">(ajouts, retraits, rôles)</span>
+        </summary>
+        {events.length === 0 ? (
+          <p className="mt-3 text-sm text-muted">Aucun changement enregistré depuis la mise en place de l’historique (16 décembre 2026).</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-line text-sm">
+            {events.map((e) => (
+              <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-3 py-2">
+                <span>{eventText(e)}</span>
+                <span className="text-xs text-muted"><LocalTime iso={e.createdAt.toISOString()} mode="datetime" /></span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
 
       <section className="card flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
         <div>
