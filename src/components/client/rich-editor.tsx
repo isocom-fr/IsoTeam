@@ -1,5 +1,7 @@
 "use client";
 
+import { Avatar } from "@/components/ui";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EditorContent, Extension, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -9,7 +11,6 @@ import { BackgroundColor, Color, FontSize, TextStyle } from "@tiptap/extension-t
 import { ALargeSmall, Baseline, Bold, Ellipsis, Highlighter, Italic, Link2, List, ListOrdered, Quote, RemoveFormatting, SquareCode, Strikethrough, Trash2, Type, Underline, type LucideIcon } from "lucide-react";
 import { FONT_COLORS, FONT_SIZES, HIGHLIGHTS } from "@/lib/rich-styles";
 import { clearDraft, loadDraft, saveDraft } from "@/lib/drafts";
-import { initials } from "@/lib/utils";
 
 import type { MentionItem, RichEditorHandle } from "@/components/client/rich-editor-bits";
 
@@ -228,9 +229,11 @@ export function RichEditor({
                 onMouseDown={(e) => { e.preventDefault(); suggest.command({ id: m.id, label: m.label }); }}
                 className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm ${i === suggest.index ? "bg-navy-50" : "hover:bg-paper"}`}
               >
-                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-white" style={{ background: m.color ?? "#1e304f" }}>
-                  {m.color ? initials(m.label) : "@"}
-                </span>
+                {m.color ? (
+                  <Avatar id={m.id} name={m.label} color={m.color} size={24} />
+                ) : (
+                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-navy text-[10px] font-semibold text-white">@</span>
+                )}
                 <span className="min-w-0 flex-1 truncate">{m.label}</span>
                 {m.hint && <span className="shrink-0 text-xs text-muted">{m.hint}</span>}
               </button>

@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { Skeleton, TeamBadge } from "@/components/ui";
-import { IconAt, IconCompass, IconLock, IconMore, IconPlus, IconThread } from "@/components/icons";
+import { IconAt, IconCompass, IconLock, IconPlus, IconThread } from "@/components/icons";
 import { ChannelLink } from "@/components/client/nav";
 import { LocalTime } from "@/components/client/misc";
 import { ChannelRowMenu, HiddenChannels, TeamMenu, TeamsFilter } from "@/components/client/channel-sidebar";

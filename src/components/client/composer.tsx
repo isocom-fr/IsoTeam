@@ -1,9 +1,11 @@
 "use client";
 
+import { Avatar } from "@/components/ui";
+
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { postMessage } from "@/lib/actions";
-import { formatBytes, initials } from "@/lib/utils";
+import { formatBytes } from "@/lib/utils";
 import { IconX } from "@/components/icons";
 import { GifPreview, type Gif } from "@/components/client/expression-picker";
 import { ComposerActions, useFileDrop } from "@/components/client/composer-bar";
@@ -184,13 +186,13 @@ export function Composer({
 }
 
 /** Carte "Publier dans le canal" en haut de l'onglet Publications. */
-export function NewPostCard({ channelId, channelName, mentions, me }: { channelId: string; channelName: string; mentions: MentionItem[]; me: { name: string; color: string } }) {
+export function NewPostCard({ channelId, channelName, mentions, me }: { channelId: string; channelName: string; mentions: MentionItem[]; me: { id?: string; name: string; color: string } }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="rounded-lg bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.1)]">
       {!open ? (
         <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 rounded-md px-1 py-1 text-left">
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white" style={{ background: me.color }}>{initials(me.name)}</span>
+          <Avatar id={me.id} name={me.name} color={me.color} size={32} />
           <span className="flex-1 rounded-md border border-line px-3 py-2 text-sm text-muted hover:border-navy/40">Publier dans le canal {channelName}</span>
         </button>
       ) : (
