@@ -17,8 +17,31 @@ export function emojiFile(e: string) {
   return FILE.get(e) ?? FILE.get(strip(e)) ?? null;
 }
 
-/** Émoji du catalogue (utilisé pour valider les réactions côté serveur). */
-export const isKnownEmoji = (e: string) => emojiFile(e) !== null;
+/** Teintes de peau proposées (modificateurs Unicode), dans l'ordre de Teams. */
+export const SKIN_TONES = [
+  { id: "", label: "Par défaut", mod: "" },
+  { id: "1", label: "Claire", mod: "\u{1F3FB}" },
+  { id: "2", label: "Moyennement claire", mod: "\u{1F3FC}" },
+  { id: "3", label: "Intermédiaire", mod: "\u{1F3FD}" },
+  { id: "4", label: "Moyennement foncée", mod: "\u{1F3FE}" },
+  { id: "5", label: "Foncée", mod: "\u{1F3FF}" },
+] as const;
+const TONE_RE = /[\u{1F3FB}-\u{1F3FF}]/gu;
+/** Émojis de mains et de personnes qui acceptent une teinte de peau (un seul caractère de base). */
+const TONABLE = new Set(
+  EMOJI_CATEGORIES.filter((c) => c.id === "gestes" || c.id === "personnes")
+    .flatMap((c) => c.items.map(([e]) => strip(e)))
+    .filter((e) => [...e].length === 1 && !["🦾", "🦿", "🧠", "🫀", "🫁", "🦷", "🦴", "👀", "👁", "👅", "👄", "🫦"].includes(e)),
+);
+/** Applique la teinte de peau choisie aux émojis qui en ont (les autres sont rendus tels quels). */
+export function withSkinTone(e: string, tone: string | null | undefined) {
+  const mod = SKIN_TONES.find((t) => t.id === (tone ?? ""))?.mod ?? "";
+  const base = strip(e.replace(TONE_RE, ""));
+  return mod && TONABLE.has(base) ? base + mod : e;
+}
+
+/** Émoji du catalogue, avec ou sans teinte de peau (utilisé pour valider les réactions côté serveur). */
+export const isKnownEmoji = (e: string) => emojiFile(e) !== null || emojiFile(e.replace(TONE_RE, "")) !== null;
 
 const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 

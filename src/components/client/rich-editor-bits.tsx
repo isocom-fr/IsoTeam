@@ -16,6 +16,8 @@ export type RichEditorHandle = {
   focus: () => void;
   getHTML: () => string;
   isEmpty: () => boolean;
+  /** Remplace tout le contenu (modification d'un message planifié). */
+  setContent: (html: string) => void;
 };
 
 /** Bouton « Mise en forme » (affiche ou masque la barre), comme dans Teams. */

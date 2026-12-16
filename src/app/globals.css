@@ -81,6 +81,7 @@ body {
 
 /* Messages en mise en forme riche (affichage et éditeur) */
 .rich > * + *, .rich li > * + * { margin-top: 0.35em; }
+.rich h1 { @apply font-display text-[20px] font-bold; }
 .rich h2 { @apply font-display text-[17px] font-semibold; }
 .rich h3 { @apply font-display text-[15px] font-semibold; }
 .rich ul { @apply list-disc pl-5; }
@@ -92,6 +93,19 @@ body {
 .rich code { @apply rounded bg-black/[0.06] px-1 py-px font-mono text-[12.5px]; }
 .rich pre { @apply overflow-x-auto rounded-md bg-black/[0.06] p-2 font-mono text-[12.5px]; }
 .rich pre code { @apply bg-transparent p-0; }
+.rich pre { position: relative; }
+.rich hr { @apply my-2 border-0 border-t border-line; }
+.rich sup, .rich sub { font-size: 0.75em; line-height: 0; }
+/* Tableaux : seul le tableau défile horizontalement sur téléphone. */
+.rich table { @apply my-1 block max-w-full overflow-x-auto border-collapse text-[13px]; }
+.rich th, .rich td { @apply min-w-[60px] border border-line px-2 py-1 align-top; }
+.rich th { @apply bg-black/[0.04] text-left font-semibold; }
+.rich td > p, .rich th > p { margin: 0; }
+.rich-input .selectedCell { @apply bg-navy-50; }
+/* Bouton « Copier » des blocs de code (ajouté par CodeCopy). */
+.rich pre .code-copy { @apply absolute right-1 top-1 rounded border border-line bg-white px-1.5 py-0.5 font-sans text-[11px] text-muted opacity-0 transition hover:text-text; }
+.rich pre:hover .code-copy, .rich pre .code-copy:focus { opacity: 1; }
+@media (hover: none) { .rich pre .code-copy { opacity: 1; } }
 .rich a { @apply text-navy-600 underline underline-offset-2; }
 .rich span[data-type="mention"] { @apply font-semibold text-coral-700; }
 .rich img { @apply my-1 block max-h-60 max-w-full rounded-md sm:max-w-xs; }

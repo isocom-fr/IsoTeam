@@ -155,23 +155,7 @@ export function MoreMenu({ items, align = "right", label = "Autres options" }: {
       </button>
       {open && (
         <ul ref={list} role="menu" aria-label={label} style={style} onKeyDown={(e) => onMenuKeys(e, () => close())} className="z-50 overflow-y-auto rounded-lg border border-line bg-white py-1 text-sm shadow-xl">
-          {shown.map((i, n) => (
-            <li key={`${n}-${i.label}`} role="none" className={i.sep ? "mt-1 border-t border-line pt-1" : ""}>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false);
-                  i.onSelect();
-                }}
-                className={`flex w-full items-center gap-3 px-3 py-2 text-left outline-none focus-visible:bg-paper ${i.danger ? "text-red-700 hover:bg-red-50" : "hover:bg-paper"}`}
-              >
-                {i.icon ? <i.icon size={16} strokeWidth={2} className={i.danger ? "" : "text-muted"} aria-hidden /> : <span className="w-4" />}
-                <span className="flex-1">{i.label}</span>
-                {i.kbd && <kbd className="font-sans text-xs text-muted">{i.kbd}</kbd>}
-              </button>
-            </li>
-          ))}
+          <MenuItems items={shown} onPicked={(i) => { setOpen(false); i.onSelect(); }} />
         </ul>
       )}
     </div>
@@ -216,6 +200,75 @@ export function Popover({ button, label, width = 288, align = "right", children 
           {children}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Liste d'actions d'un menu (partagée par « … » et le clic droit). */
+function MenuItems({ items, onPicked }: { items: MenuItem[]; onPicked: (i: MenuItem) => void }) {
+  return (
+    <>
+      {items.map((i, n) => (
+        <li key={`${n}-${i.label}`} role="none" className={i.sep ? "mt-1 border-t border-line pt-1" : ""}>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => onPicked(i)}
+            className={`flex w-full items-center gap-3 px-3 py-2 text-left outline-none focus-visible:bg-paper ${i.danger ? "text-red-700 hover:bg-red-50" : "hover:bg-paper"}`}
+          >
+            {i.icon ? <i.icon size={16} strokeWidth={2} className={i.danger ? "" : "text-muted"} aria-hidden /> : <span className="w-4" />}
+            <span className="flex-1">{i.label}</span>
+            {i.kbd && <kbd className="font-sans text-xs text-muted">{i.kbd}</kbd>}
+          </button>
+        </li>
+      ))}
+    </>
+  );
+}
+
+/**
+ * Menu ouvert au clic droit, à la position du pointeur (dans l'écran), avec un en-tête facultatif
+ * (rangée de réactions rapides). Mêmes règles que « … » : Échap, clic extérieur, défilement, clavier, raccourcis.
+ */
+export function ContextMenu({ at, items, header, onClose, label = "Actions" }: { at: { x: number; y: number }; items: MenuItem[]; header?: React.ReactNode; onClose: () => void; label?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [style, setStyle] = useState<React.CSSProperties>({ position: "fixed", left: at.x, top: at.y, visibility: "hidden" });
+  useDismiss(true, onClose, ref);
+  const shown = items.filter((i) => !i.hidden);
+  const shownRef = useRef(shown);
+  useEffect(() => {
+    shownRef.current = shown;
+  });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const w = el.offsetWidth;
+    const h = el.scrollHeight;
+    const left = Math.max(8, Math.min(at.x, window.innerWidth - w - 8));
+    const top = at.y + h + 8 > window.innerHeight ? Math.max(8, at.y - h) : at.y;
+    // Mesure puis placement avant l'affichage.
+    setStyle({ position: "fixed", left, top, maxHeight: window.innerHeight - 16 });
+    el.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
+  }, [at.x, at.y]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const key = e.key === "Delete" ? "Suppr" : e.key.toUpperCase();
+      const hit = shownRef.current.find((i) => i.kbd === key);
+      if (!hit) return;
+      e.preventDefault();
+      onClose();
+      hit.onSelect();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div ref={ref} role="menu" aria-label={label} style={style} onKeyDown={(e) => onMenuKeys(e, onClose)} className="z-50 w-72 overflow-y-auto rounded-lg border border-line bg-white py-1 text-sm shadow-xl">
+      {header}
+      <ul role="none">
+        <MenuItems items={shown} onPicked={(i) => { onClose(); i.onSelect(); }} />
+      </ul>
     </div>
   );
 }

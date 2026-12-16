@@ -8,7 +8,15 @@ import StarterKit from "@tiptap/starter-kit";
 import Mention from "@tiptap/extension-mention";
 import { Placeholder } from "@tiptap/extensions";
 import { BackgroundColor, Color, FontSize, TextStyle } from "@tiptap/extension-text-style";
-import { ALargeSmall, Baseline, Bold, Ellipsis, Highlighter, Italic, Link2, List, ListOrdered, Quote, RemoveFormatting, SquareCode, Strikethrough, Trash2, Type, Underline, type LucideIcon } from "lucide-react";
+import { TableKit } from "@tiptap/extension-table";
+import Subscript from "@tiptap/extension-subscript";
+import Superscript from "@tiptap/extension-superscript";
+import { Suggestion } from "@tiptap/suggestion";
+import { PluginKey } from "@tiptap/pm/state";
+import { emojiSuggestions } from "@/lib/emoji-codes";
+import { Emoji } from "@/components/emoji";
+import { usePrefs } from "@/components/client/prefs";
+import { ALargeSmall, Baseline, Bold, Ellipsis, Heading1, Heading2, Heading3, Highlighter, IndentDecrease, IndentIncrease, Italic, Link2, List, ListOrdered, Minus, Quote, RemoveFormatting, SquareCode, Strikethrough, Subscript as SubIcon, Superscript as SupIcon, Table as TableIcon, Trash2, Underline, type LucideIcon } from "lucide-react";
 import { FONT_COLORS, FONT_SIZES, HIGHLIGHTS } from "@/lib/rich-styles";
 import { clearDraft, loadDraft, saveDraft } from "@/lib/drafts";
 
@@ -18,6 +26,8 @@ export type { MentionItem, RichEditorHandle };
 export { FormatToggle, ImportantToggle, messageHtml } from "@/components/client/rich-editor-bits";
 
 type Suggest = { items: MentionItem[]; index: number; command: (item: { id: string; label: string }) => void };
+type EmojiItem = { emoji: string; label: string };
+type EmojiSuggest = { items: EmojiItem[]; index: number; command: (item: EmojiItem) => void };
 
 function matches(items: MentionItem[], query: string) {
   const q = query.toLowerCase();
@@ -28,7 +38,9 @@ function matches(items: MentionItem[], query: string) {
 
 /**
  * Éditeur de message riche (gras, italique, listes, citations, liens…) avec suggestions @mention.
- * Entrée envoie, Maj+Entrée va à la ligne ; dans une liste, Entrée crée un nouvel élément (Ctrl+Entrée envoie).
+ * Entrée envoie, Maj+Entrée va à la ligne (ou l'inverse : réglage « Entrée passe à la ligne, Ctrl+Entrée envoie ») ;
+ * dans une liste, un tableau ou un bloc de code, Entrée crée une nouvelle ligne (Ctrl+Entrée envoie).
+ * « : » suivi de 2 lettres propose des émojis ; tableaux, titres, exposant, indice, ligne horizontale, retrait.
  * Le HTML produit est nettoyé côté serveur avant d'être enregistré : rien de ce qui vient d'ici n'est pris tel quel.
  */
 export function RichEditor({
@@ -63,6 +75,11 @@ export function RichEditor({
 }) {
   const [suggest, setSuggest] = useState<Suggest | null>(null);
   const suggestRef = useRef<Suggest | null>(null);
+  const [emojiSuggest, setEmojiSuggest] = useState<EmojiSuggest | null>(null);
+  const emojiRef = useRef<EmojiSuggest | null>(null);
+  const prefs = usePrefs();
+  const enterSendsRef = useRef(prefs.enterSends);
+  const [tableMenu, setTableMenu] = useState<{ x: number; y: number } | null>(null);
   const itemsRef = useRef(items);
   const submitRef = useRef(onSubmit);
   const emptyRef = useRef(onEmptyChange);
@@ -74,6 +91,7 @@ export function RichEditor({
     submitRef.current = onSubmit;
     emptyRef.current = onEmptyChange;
     arrowUpRef.current = onArrowUpEmpty;
+    enterSendsRef.current = prefs.enterSends;
   });
 
   /* eslint-disable react-hooks/refs -- les refs ne sont lues que dans les rappels de tiptap (frappe, suggestions), jamais pendant le rendu */
@@ -85,11 +103,15 @@ export function RichEditor({
       addKeyboardShortcuts() {
         return {
           Enter: ({ editor }) => {
-            if (suggestRef.current?.items.length) return false;
-            if (editor.isActive("listItem") || editor.isActive("codeBlock")) return false;
+            if (suggestRef.current?.items.length || emojiRef.current?.items.length) return false;
+            if (!enterSendsRef.current) return false;
+            if (editor.isActive("listItem") || editor.isActive("codeBlock") || editor.isActive("table")) return false;
             submitRef.current();
             return true;
           },
+          // Entrée passe à la ligne (réglage) : Maj+Entrée garde son comportement, Ctrl+Entrée envoie.
+          "Mod-Alt-=": ({ editor }) => editor.isActive("table") && editor.chain().focus().addRowAfter().run(),
+          "Mod-Alt--": ({ editor }) => editor.isActive("table") && editor.chain().focus().deleteRow().run(),
           "Mod-Enter": () => {
             submitRef.current();
             return true;
@@ -108,10 +130,56 @@ export function RichEditor({
     };
     const update = (p: { items: MentionItem[]; command: Suggest["command"] }) =>
       show(p.items.length ? { items: p.items, index: 0, command: p.command } : null);
+    const showEmoji = (next: EmojiSuggest | null) => {
+      emojiRef.current = next;
+      setEmojiSuggest(next);
+    };
+    const updateEmoji = (p: { items: EmojiItem[]; command: EmojiSuggest["command"] }) =>
+      showEmoji(p.items.length ? { items: p.items, index: 0, command: p.command } : null);
+    /** « : » suivi d'au moins 2 lettres : suggestions d'émojis (mots-clés français et codes anglais usuels). */
+    const EmojiCodes = Extension.create({
+      name: "emojiCodes",
+      addProseMirrorPlugins() {
+        return [
+          Suggestion<EmojiItem, EmojiItem>({
+            editor: this.editor,
+            pluginKey: new PluginKey("emojiCodes"),
+            char: ":",
+            allowSpaces: false,
+            items: ({ query }) => (query.length >= 2 ? emojiSuggestions(query, 7) : []),
+            command: ({ editor, range, props }) => {
+              editor.chain().focus().insertContentAt(range, props.emoji + " ").run();
+            },
+            render: () => ({
+              onStart: updateEmoji,
+              onUpdate: updateEmoji,
+              onExit: () => showEmoji(null),
+              onKeyDown: ({ event }) => {
+                const s = emojiRef.current;
+                if (!s?.items.length) return false;
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  const n = s.items.length;
+                  showEmoji({ ...s, index: (s.index + (event.key === "ArrowDown" ? 1 : n - 1)) % n });
+                  return true;
+                }
+                if (event.key === "Enter" || event.key === "Tab") {
+                  s.command(s.items[s.index]);
+                  return true;
+                }
+                if (event.key === "Escape") {
+                  showEmoji(null);
+                  return true;
+                }
+                return false;
+              },
+            }),
+          }),
+        ];
+      },
+    });
     return [
       StarterKit.configure({
-        heading: { levels: [2, 3] },
-        horizontalRule: false,
+        heading: { levels: [1, 2, 3] },
         link: { openOnClick: false, autolink: true, defaultProtocol: "https", protocols: ["http", "https", "mailto"] },
       }),
       Placeholder.configure({ placeholder }),
@@ -119,6 +187,11 @@ export function RichEditor({
       Color,
       BackgroundColor,
       FontSize,
+      // Exposant Ctrl+Maj+=, indice Ctrl+= (raccourcis de Teams).
+      Superscript.extend({ addKeyboardShortcuts: () => ({ "Mod-Shift-=": ({ editor }) => editor.commands.toggleSuperscript(), "Mod-+": ({ editor }) => editor.commands.toggleSuperscript() }) }),
+      Subscript.extend({ addKeyboardShortcuts: () => ({ "Mod-=": ({ editor }) => editor.commands.toggleSubscript() }) }),
+      TableKit.configure({ table: { resizable: false } }),
+      EmojiCodes,
       Mention.configure({
         suggestion: {
           char: "@",
@@ -211,15 +284,44 @@ export function RichEditor({
       focus: () => editor.commands.focus("end"),
       getHTML: () => (editor.isEmpty ? "" : editor.getHTML()),
       isEmpty: () => editor.isEmpty,
+      setContent: (html) => {
+        editor.chain().setContent(html).focus("end").run();
+        emptyRef.current?.(editor.isEmpty);
+      },
     };
     return () => { handleRef.current = null; };
   }, [editor, handleRef]);
 
   return (
-    <div className="relative">
+    <div
+      className="relative"
+      onContextMenu={(e) => {
+        // Clic droit dans un tableau : lignes et colonnes.
+        if (!editor || !(e.target as HTMLElement).closest(".rich-input td, .rich-input th")) return;
+        e.preventDefault();
+        setTableMenu({ x: e.clientX, y: e.clientY });
+      }}
+    >
       {toolbar && editor && <Toolbar editor={editor} />}
       {/* La zone s'agrandit quand la mise en forme est affichée, comme dans Teams. */}
       {editor ? <EditorContent editor={editor} className="[&_.rich-input]:min-h-[var(--mh)]" style={{ "--mh": `${minHeight}px` } as React.CSSProperties} /> : <div className="px-3 py-2.5 text-[14px] text-muted/80" style={{ minHeight }}>{placeholder}</div>}
+      {tableMenu && editor && <TableMenu editor={editor} at={tableMenu} onClose={() => setTableMenu(null)} />}
+      {emojiSuggest && emojiSuggest.items.length > 0 && (
+        <ul role="listbox" aria-label="Émojis" className="absolute bottom-full left-2 z-40 mb-1 w-72 overflow-hidden rounded-md border border-line bg-white py-1 shadow-lg">
+          {emojiSuggest.items.map((m, i) => (
+            <li key={m.emoji + m.label} role="option" aria-selected={i === emojiSuggest.index}>
+              <button
+                type="button"
+                onMouseDown={(e) => { e.preventDefault(); emojiSuggest.command(m); }}
+                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm ${i === emojiSuggest.index ? "bg-navy-50" : "hover:bg-paper"}`}
+              >
+                <Emoji e={m.emoji} size={20} />
+                <span className="min-w-0 flex-1 truncate">{m.label}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {suggest && suggest.items.length > 0 && (
         <ul role="listbox" aria-label="Mentions" className="absolute bottom-full left-2 z-40 mb-1 w-72 overflow-hidden rounded-md border border-line bg-white py-1 shadow-lg">
           {suggest.items.map((m, i) => (
@@ -241,6 +343,76 @@ export function RichEditor({
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/** Menu du clic droit dans un tableau (position du pointeur). */
+function TableMenu({ editor, at, onClose }: { editor: Editor; at: { x: number; y: number }; onClose: () => void }) {
+  const ref = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onClose, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onClose, true);
+    };
+  }, [onClose]);
+  const items: [string, () => boolean, string?][] = [
+    ["Insérer une ligne au-dessus", () => editor.chain().focus().addRowBefore().run()],
+    ["Insérer une ligne en dessous", () => editor.chain().focus().addRowAfter().run(), "Ctrl+Alt+="],
+    ["Insérer une colonne à gauche", () => editor.chain().focus().addColumnBefore().run()],
+    ["Insérer une colonne à droite", () => editor.chain().focus().addColumnAfter().run()],
+    ["Supprimer la ligne", () => editor.chain().focus().deleteRow().run(), "Ctrl+Alt+-"],
+    ["Supprimer la colonne", () => editor.chain().focus().deleteColumn().run()],
+    ["Supprimer le tableau", () => editor.chain().focus().deleteTable().run()],
+  ];
+  const w = 260;
+  const left = Math.min(at.x, window.innerWidth - w - 8);
+  const top = Math.min(at.y, window.innerHeight - items.length * 36 - 16);
+  return (
+    <ul ref={ref} role="menu" aria-label="Tableau" style={{ position: "fixed", left, top, width: w }} className="z-50 rounded-lg border border-line bg-white py-1 text-sm shadow-xl">
+      {items.map(([label, run, kbd], i) => (
+        <li key={label} role="none" className={i === 4 ? "mt-1 border-t border-line pt-1" : ""}>
+          <button type="button" role="menuitem" className={`flex w-full items-center px-3 py-1.5 text-left hover:bg-paper ${i === 6 ? "text-red-700" : ""}`} onMouseDown={(e) => { e.preventDefault(); run(); onClose(); }}>
+            <span className="flex-1">{label}</span>
+            {kbd && <kbd className="font-sans text-xs text-muted">{kbd}</kbd>}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Choix des dimensions d'un tableau (lignes × colonnes), comme dans Teams. */
+function TableGrid({ onPick }: { onPick: (rows: number, cols: number) => void }) {
+  const [hover, setHover] = useState<[number, number]>([0, 0]);
+  const N = 8;
+  return (
+    <div className="w-[196px]">
+      <div className="grid grid-cols-8 gap-1" onMouseLeave={() => setHover([0, 0])}>
+        {Array.from({ length: N * N }, (_, i) => {
+          const r = Math.floor(i / N) + 1;
+          const c = (i % N) + 1;
+          const on = r <= hover[0] && c <= hover[1];
+          return (
+            <button
+              key={i}
+              type="button"
+              aria-label={`${r} × ${c}`}
+              className={`h-5 w-5 rounded-sm border ${on ? "border-navy bg-navy-50" : "border-line"}`}
+              onMouseEnter={() => setHover([r, c])}
+              onFocus={() => setHover([r, c])}
+              onMouseDown={(e) => { e.preventDefault(); onPick(r, c); }}
+            />
+          );
+        })}
+      </div>
+      <p className="mt-1.5 text-center text-xs text-muted">{hover[0] ? `${hover[0]} ligne${hover[0] > 1 ? "s" : ""} × ${hover[1]} colonne${hover[1] > 1 ? "s" : ""}` : "Insérer un tableau"}</p>
     </div>
   );
 }
@@ -361,13 +533,35 @@ function Toolbar({ editor }: { editor: Editor }) {
       <button type="button" title="Code" aria-label="Code" aria-pressed={!!active?.code} className={btn} onMouseDown={press(() => (editor.state.selection.empty ? editor.chain().focus().toggleCodeBlock().run() : editor.chain().focus().toggleCode().run()))}>
         <SquareCode size={18} strokeWidth={1.75} aria-hidden />
       </button>
+      <Drop label="Insérer un tableau" icon={TableIcon}>
+        {(close) => <TableGrid onPick={(r, c) => { editor.chain().focus().insertTable({ rows: r, cols: c, withHeaderRow: r > 1 }).run(); close(); }} />}
+      </Drop>
       <Drop label="Plus d'options" icon={Ellipsis}>
-        {(close) => (
-          <ul className="w-56 text-sm">
-            <li><button type="button" className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-paper" onMouseDown={press(() => { editor.chain().focus().toggleHeading({ level: 3 }).run(); close(); })}><Type size={16} aria-hidden />Titre</button></li>
-            <li><button type="button" className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-paper" onMouseDown={press(() => { editor.chain().focus().unsetAllMarks().clearNodes().run(); close(); })}><RemoveFormatting size={16} aria-hidden />Effacer la mise en forme</button></li>
-          </ul>
-        )}
+        {(close) => {
+          const opt = (label: string, Icon: LucideIcon, run: () => void, kbd?: string) => (
+            <li key={label}>
+              <button type="button" className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-paper" onMouseDown={press(() => { run(); close(); })}>
+                <Icon size={16} aria-hidden />
+                <span className="flex-1 text-left">{label}</span>
+                {kbd && <kbd className="font-sans text-xs text-muted">{kbd}</kbd>}
+              </button>
+            </li>
+          );
+          const c = () => editor.chain().focus();
+          return (
+            <ul className="w-64 text-sm">
+              {opt("Titre 1", Heading1, () => c().toggleHeading({ level: 1 }).run())}
+              {opt("Titre 2", Heading2, () => c().toggleHeading({ level: 2 }).run())}
+              {opt("Titre 3", Heading3, () => c().toggleHeading({ level: 3 }).run())}
+              {opt("Exposant", SupIcon, () => c().toggleSuperscript().run(), "Ctrl+Maj+=")}
+              {opt("Indice", SubIcon, () => c().toggleSubscript().run(), "Ctrl+=")}
+              {opt("Ligne horizontale", Minus, () => c().setHorizontalRule().run())}
+              {opt("Augmenter le retrait", IndentIncrease, () => c().sinkListItem("listItem").run(), "Tab")}
+              {opt("Diminuer le retrait", IndentDecrease, () => c().liftListItem("listItem").run(), "Maj+Tab")}
+              {opt("Effacer la mise en forme", RemoveFormatting, () => c().unsetAllMarks().clearNodes().run())}
+            </ul>
+          );
+        }}
       </Drop>
       <button type="button" title="Ignorer le brouillon" aria-label="Ignorer le brouillon" className={`${btn} ml-auto`} onMouseDown={press(() => editor.chain().clearContent(true).focus().run())}>
         <Trash2 size={18} strokeWidth={1.75} aria-hidden />

@@ -5,7 +5,7 @@ import { LogoMark } from "@/components/logo";
 import { Avatar } from "@/components/ui";
 import { IconSearch } from "@/components/icons";
 import { AppLinksGrid, MobileNav, RailNav } from "@/components/client/nav";
-import { Presence } from "@/components/client/misc";
+import { Presence, CodeCopy } from "@/components/client/misc";
 import { unreadByConversation } from "@/lib/chat";
 import { loadActivity } from "@/lib/activity";
 import { currentStatus, STATUS_DURATIONS, WORK_LOCATIONS } from "@/lib/status";
@@ -21,6 +21,9 @@ import { gmailEnabled } from "@/lib/google-calendar";
 import { ThemeSync } from "@/components/client/theme";
 import { PresencePicker } from "@/components/client/lotb";
 import { Popover } from "@/components/client/menu";
+import { PrefsSync } from "@/components/client/prefs";
+import { ReplyShortcuts } from "@/components/client/message-shortcuts";
+import { SelectionBar } from "@/components/client/selection";
 import { CommandPalette, DraftJanitor, Onboarding } from "@/components/client/lotb-shell";
 import { chosenPresence, effectivePresence } from "@/lib/presence";
 
@@ -76,6 +79,11 @@ async function FirstRun() {
 }
 
 /** Apparence enregistrée dans le compte, recopiée sur l'appareil. */
+async function Prefs() {
+  const { user } = await navData();
+  return <PrefsSync prefs={{ enterSends: user.enterSends, quickReactions: user.quickReactions, skinTone: user.skinTone, rightClickActions: user.rightClickActions }} />;
+}
+
 async function Theme() {
   const { user } = await navData();
   return <ThemeSync theme={user.theme} />;
@@ -128,12 +136,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-dvh flex-col overflow-clip">
       <Presence />
+      <CodeCopy />
+      <ReplyShortcuts />
+      <SelectionBar />
       <ServiceWorker />
       <Suspense fallback={null}>
         <Badge />
       </Suspense>
       <Suspense fallback={null}>
         <Theme />
+      </Suspense>
+      <Suspense fallback={null}>
+        <Prefs />
       </Suspense>
       <Suspense fallback={null}>
         <FirstRun />

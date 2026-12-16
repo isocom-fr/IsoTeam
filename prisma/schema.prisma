@@ -72,6 +72,11 @@ model User {
   /// Liste des conversations : section « En sourdine » en bas, aperçu du dernier message
   listMutedSection    Boolean                @default(true)
   listPreview         Boolean                @default(true)
+  /// Rédaction (lot C2) : Entrée envoie (sinon Ctrl+Entrée), réactions rapides et teinte de peau, actions au clic droit
+  enterSends          Boolean                @default(true)
+  quickReactions      String[]               @default([])
+  skinTone            String?
+  rightClickActions   Boolean                @default(false)
   /// Résumé hebdomadaire par e-mail le lundi matin, et date du dernier envoi
   weeklyDigest        Boolean                @default(true)
   weeklyDigestAt      DateTime?

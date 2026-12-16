@@ -1,5 +1,7 @@
 "use client";
 
+import { QUOTE_EVENT, REPLY_EVENT } from "@/components/client/message-shortcuts";
+
 import { Avatar } from "@/components/ui";
 
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -10,8 +12,8 @@ import { IconX } from "@/components/icons";
 import { GifPreview, type Gif } from "@/components/client/expression-picker";
 import { ComposerActions, useFileDrop } from "@/components/client/composer-bar";
 import { editLastOwn } from "@/components/client/message-actions";
-import { ScheduleBanner } from "@/components/client/schedule";
-import { scheduleMessage } from "@/lib/lotb-actions";
+import { ScheduleBanner, useScheduledEdit } from "@/components/client/schedule";
+import { cancelScheduled, scheduleMessage } from "@/lib/lotb-actions";
 import { loadDraft, saveDraft } from "@/lib/drafts";
 import { messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
 
@@ -58,10 +60,28 @@ export function Composer({
     if (d?.subject) setSubject(d.subject);
   }, [draftKey, withSubject]);
   const drop = useFileDrop((added) => setFiles((cur) => [...cur, ...added].slice(0, 10)));
+  // Citation dans la réponse de ce fil (Alt+R sur un message du canal).
+  useEffect(() => {
+    if (!parentId) return;
+    const on = (ev: Event) => {
+      const d = (ev as CustomEvent<{ html: string; threadId?: string }>).detail;
+      if (d.threadId === parentId) editor.current?.insertQuote(d.html);
+    };
+    window.addEventListener(QUOTE_EVENT, on);
+    return () => window.removeEventListener(QUOTE_EVENT, on);
+  }, [parentId]);
   const changeSubject = (v: string) => {
     setSubject(v);
     saveDraft(draftKey, { subject: v });
   };
+  // « Modifier » une publication planifiée (nouvelle publication du canal seulement).
+  const sched = useScheduledEdit(parentId ? {} : { channelId }, (d) => {
+    editor.current?.setContent(d.html);
+    setEmpty(false);
+    setImportant(d.important);
+    if (withSubject) changeSubject(d.subject ?? "");
+    setScheduleAt(new Date(d.sendAt) > new Date(Date.now() + 60_000) ? new Date(d.sendAt) : null);
+  });
 
   function send() {
     if (!canSend) return;
@@ -70,8 +90,9 @@ export function Composer({
     if (scheduleAt) {
       if (files.length) return setError("Les pièces jointes ne peuvent pas être planifiées. Retirez-les ou publiez maintenant.");
       startTransition(async () => {
-        const res = await scheduleMessage({ channelId }, { html, sendAt: scheduleAt.toISOString(), important, subject });
+        const res = await scheduleMessage({ channelId }, { html, sendAt: scheduleAt.toISOString(), important, subject, replaceId: sched.editingId });
         if (res.error) return setError(res.error);
+        sched.done();
         editor.current?.clear();
         setEmpty(true);
         setImportant(false);
@@ -104,6 +125,11 @@ export function Composer({
           if (parentId) fd.set("parentId", parentId);
           const res = await postMessage(channelId, undefined, fd);
           if (res?.error) throw new Error(res.error);
+        }
+        // Publication planifiée modifiée puis publiée tout de suite : l'ancienne planification est annulée.
+        if (sched.editingId) {
+          void cancelScheduled(sched.editingId);
+          sched.done();
         }
         editor.current?.clear();
         setEmpty(true);
@@ -210,6 +236,14 @@ export function NewPostCard({ channelId, channelName, mentions, me }: { channelI
 
 export function ReplyBox({ channelId, parentId, mentions }: { channelId: string; parentId: string; mentions: MentionItem[] }) {
   const [open, setOpen] = useState(false);
+  // Alt+Maj+R (répondre au dernier message reçu) ou Alt+R (citer) : ouvre la zone de réponse de ce fil.
+  useEffect(() => {
+    const on = (ev: Event) => {
+      if ((ev as CustomEvent<{ threadId: string }>).detail.threadId === parentId) setOpen(true);
+    };
+    window.addEventListener(REPLY_EVENT, on);
+    return () => window.removeEventListener(REPLY_EVENT, on);
+  }, [parentId]);
   if (!open)
     return (
       <button type="button" onClick={() => setOpen(true)} className="flex items-center gap-2 px-4 py-2.5 text-[13px] font-semibold text-navy hover:underline">

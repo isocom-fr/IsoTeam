@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { X } from "lucide-react";
-import { cancelScheduled } from "@/lib/lotb-actions";
+import { cancelScheduled, sendScheduledNow } from "@/lib/lotb-actions";
 
 /** Pictogramme « Planifier un message » de Teams : avion en papier et petite horloge. */
 export function ScheduleIcon({ size = 18, className = "" }: { size?: number; className?: string }) {
@@ -69,24 +69,83 @@ export function ScheduleBanner({ at, onCancel }: { at: Date; onCancel: () => voi
   );
 }
 
-/** Messages planifiés de la personne (avant envoi), avec « Annuler ». */
-export function ScheduledList({ items }: { items: { id: string; sendAt: string; text: string; error: string | null }[] }) {
-  const [, start] = useTransition();
+/** « Modifier » un message planifié : la zone de saisie de la conversation ou du canal reprend le texte et la date. */
+export const EDIT_SCHEDULED_EVENT = "isoteams:edit-scheduled";
+export type EditScheduledDetail = { id: string; html: string; sendAt: string; important: boolean; subject: string | null; conversationId: string | null; channelId: string | null };
+
+/** Écoute « Modifier » pour une cible (conversation ou canal) ; renvoie l'identifiant du message planifié en cours de modification. */
+export function useScheduledEdit(target: { conversationId?: string; channelId?: string }, apply: (d: EditScheduledDetail) => void) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const applyRef = useRef(apply);
+  useEffect(() => {
+    applyRef.current = apply;
+  });
+  const { conversationId, channelId } = target;
+  useEffect(() => {
+    const on = (ev: Event) => {
+      const d = (ev as CustomEvent<EditScheduledDetail>).detail;
+      if ((conversationId && d.conversationId === conversationId) || (channelId && d.channelId === channelId)) {
+        setEditingId(d.id);
+        applyRef.current(d);
+      }
+    };
+    window.addEventListener(EDIT_SCHEDULED_EVENT, on);
+    return () => window.removeEventListener(EDIT_SCHEDULED_EVENT, on);
+  }, [conversationId, channelId]);
+  return { editingId, done: () => setEditingId(null) };
+}
+
+type ScheduledItem = { id: string; sendAt: string; text: string; error: string | null; html: string; important: boolean; subject: string | null; conversationId: string | null; channelId: string | null };
+
+/** Messages planifiés de la personne (avant envoi) : « Modifier », « Envoyer maintenant », « Annuler ». */
+export function ScheduledList({ items }: { items: ScheduledItem[] }) {
+  const [pending, start] = useTransition();
   const [gone, setGone] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const shown = items.filter((i) => !gone.includes(i.id));
   if (shown.length === 0) return null;
+  const link = "shrink-0 text-navy hover:underline disabled:opacity-50";
   return (
     <div className="mb-2 space-y-1">
       {shown.map((i) => (
-        <div key={i.id} className="flex items-center gap-2 rounded-md border border-dashed border-navy/30 bg-white px-3 py-1.5 text-xs">
+        <div key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-dashed border-navy/30 bg-white px-3 py-1.5 text-xs">
           <ScheduleIcon size={14} className="shrink-0 text-navy" />
           <span className="shrink-0 font-medium text-navy">{i.error ? "Non envoyé" : `Planifié ${scheduleLabel(new Date(i.sendAt))}`}</span>
           <span className="min-w-0 flex-1 truncate text-muted">{i.error ?? i.text}</span>
-          <button type="button" className="shrink-0 text-navy hover:underline" onClick={() => { setGone([...gone, i.id]); start(() => cancelScheduled(i.id)); }}>
+          {!i.error && (
+            <>
+              <button
+                type="button"
+                className={link}
+                onClick={() => {
+                  setGone([...gone, i.id]);
+                  window.dispatchEvent(new CustomEvent<EditScheduledDetail>(EDIT_SCHEDULED_EVENT, { detail: { id: i.id, html: i.html, sendAt: i.sendAt, important: i.important, subject: i.subject, conversationId: i.conversationId, channelId: i.channelId } }));
+                }}
+              >
+                Modifier
+              </button>
+              <button
+                type="button"
+                className={link}
+                disabled={pending}
+                onClick={() =>
+                  start(async () => {
+                    const r = await sendScheduledNow(i.id);
+                    if (r.error) setError(r.error);
+                    else setGone((g) => [...g, i.id]);
+                  })
+                }
+              >
+                Envoyer maintenant
+              </button>
+            </>
+          )}
+          <button type="button" className={link} onClick={() => { setGone([...gone, i.id]); start(() => cancelScheduled(i.id)); }}>
             {i.error ? "Retirer" : "Annuler"}
           </button>
         </div>
       ))}
+      {error && <p className="text-xs text-red-700">{error}</p>}
     </div>
   );
 }

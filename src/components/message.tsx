@@ -96,6 +96,8 @@ export function MessageItem({
         mine={m.authorId === viewerId}
         followable={root && isMember}
         following={!m.threadMutes?.length}
+        author={m.author.name}
+        date={m.createdAt.toISOString()}
         meta={
           <p className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
             {m.author.id ? <ProfileCardTrigger id={m.author.id} inline>{m.author.name}</ProfileCardTrigger> : <span className="font-semibold">{m.author.name}</span>}

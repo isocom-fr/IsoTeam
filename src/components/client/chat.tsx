@@ -20,11 +20,12 @@ import { IconSend, IconX } from "@/components/icons";
 import { GifPreview, type Gif } from "@/components/client/expression-picker";
 import { messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
 import { editLastOwn, MoreMenu, QUOTE_EVENT } from "@/components/client/message-actions";
+import { FOCUS_COMPOSER_EVENT } from "@/components/client/message-shortcuts";
 import { PhotoUpload } from "@/components/client/photo-upload";
 import { ComposerActions, useFileDrop } from "@/components/client/composer-bar";
 import { useTypingPing } from "@/components/client/lotb";
-import { ScheduleBanner } from "@/components/client/schedule";
-import { hideConversation, scheduleMessage, setConversationMuted, setConversationPinned } from "@/lib/lotb-actions";
+import { ScheduleBanner, useScheduledEdit } from "@/components/client/schedule";
+import { cancelScheduled, hideConversation, scheduleMessage, setConversationMuted, setConversationPinned } from "@/lib/lotb-actions";
 import { ArrowDown, ArrowUp, Bell, BellOff, EyeOff, FilePen, FolderInput, FolderMinus, FolderPlus, Pencil, Pin, PinOff, Settings2, Trash2 } from "lucide-react";
 import { createSection, deleteSection, moveConversationToSection, moveSection, renameSection } from "@/lib/list-actions";
 import { ListSearch, useDomFilter } from "@/components/client/list-filter";
@@ -331,6 +332,13 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
   const [important, setImportant] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [scheduleAt, setScheduleAt] = useState<Date | null>(null);
+  // « Modifier » un message planifié : texte et date reviennent ici, l'envoi remplace l'ancien.
+  const sched = useScheduledEdit({ conversationId }, (d) => {
+    editor.current?.setContent(d.html);
+    setEmpty(false);
+    setImportant(d.important);
+    setScheduleAt(new Date(d.sendAt) > new Date(Date.now() + 60_000) ? new Date(d.sendAt) : null);
+  });
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const editor = useRef<RichEditorHandle>(null);
@@ -340,9 +348,17 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
   const drop = useFileDrop((added) => setFiles((cur) => [...cur, ...added].slice(0, 10)));
   // « Répondre avec une citation » depuis le menu d'un message.
   useEffect(() => {
-    const on = (ev: Event) => editor.current?.insertQuote((ev as CustomEvent<{ html: string }>).detail.html);
+    const on = (ev: Event) => {
+      const d = (ev as CustomEvent<{ html: string; threadId?: string }>).detail;
+      if (!d.threadId) editor.current?.insertQuote(d.html);
+    };
+    const focus = () => editor.current?.focus();
     window.addEventListener(QUOTE_EVENT, on);
-    return () => window.removeEventListener(QUOTE_EVENT, on);
+    window.addEventListener(FOCUS_COMPOSER_EVENT, focus);
+    return () => {
+      window.removeEventListener(QUOTE_EVENT, on);
+      window.removeEventListener(FOCUS_COMPOSER_EVENT, focus);
+    };
   }, []);
 
   function reset() {
@@ -361,9 +377,12 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
     if (scheduleAt) {
       if (files.length) return setError("Les pièces jointes ne peuvent pas être planifiées. Retirez-les ou envoyez maintenant.");
       start(async () => {
-        const res = await scheduleMessage({ conversationId }, { html, sendAt: scheduleAt.toISOString(), important });
+        const res = await scheduleMessage({ conversationId }, { html, sendAt: scheduleAt.toISOString(), important, replaceId: sched.editingId });
         if (res.error) setError(res.error);
-        else reset();
+        else {
+          reset();
+          sched.done();
+        }
       });
       return;
     }
@@ -377,6 +396,10 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
         const res = await fetch("/api/chat-upload", { method: "POST", body: fd });
         if (!res.ok) setError((await res.json().catch(() => ({}))).error ?? "L’envoi a échoué.");
         else {
+          if (sched.editingId) {
+            void cancelScheduled(sched.editingId);
+            sched.done();
+          }
           reset();
           router.refresh();
         }
@@ -384,6 +407,12 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
       return;
     }
     const before = { gif, important };
+    // Message planifié modifié puis envoyé tout de suite : l'ancienne planification est annulée.
+    if (sched.editingId) {
+      const old = sched.editingId;
+      sched.done();
+      void cancelScheduled(old);
+    }
     reset();
     start(async () => {
       const res = await sendChatMessage(conversationId, html, before.important);
