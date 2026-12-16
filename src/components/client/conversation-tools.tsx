@@ -52,10 +52,20 @@ export function GroupTitle({ conversationId, title, custom }: { conversationId: 
   );
 }
 
-type Hit = { id: string; author: string; at: string; text: string };
+type Hit = { id: string; author: string; at: string; text: string; href: string };
 
 /** Loupe de l'en-tête : recherche dans le contenu de la conversation, clic = aller au message. */
 export function ConversationSearch({ conversationId }: { conversationId: string }) {
+  return <ScopedSearch endpoint={`/api/conversations/${conversationId}/search`} label="Rechercher dans cette conversation" />;
+}
+
+/** Recherche dans un canal (lot C4) : publications et réponses, saut au message dans son fil. */
+export function ChannelSearch({ channelId }: { channelId: string }) {
+  return <ScopedSearch endpoint={`/api/channels/${channelId}/search`} label="Rechercher dans ce canal" />;
+}
+
+/** Loupe de recherche limitée à une conversation ou à un canal (l'API renvoie l'adresse de chaque résultat). */
+function ScopedSearch({ endpoint, label }: { endpoint: string; label: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -75,7 +85,7 @@ export function ConversationSearch({ conversationId }: { conversationId: string 
     if (!open || term.length < 2) return;
     const ctrl = new AbortController();
     const t = setTimeout(() => {
-      fetch(`/api/conversations/${conversationId}/search?q=${encodeURIComponent(term)}`, { signal: ctrl.signal, cache: "no-store" })
+      fetch(`${endpoint}?q=${encodeURIComponent(term)}`, { signal: ctrl.signal, cache: "no-store" })
         .then((r) => (r.ok ? r.json() : { results: [], more: false }))
         .then((d: { results: Hit[]; more: boolean }) => {
           setHits(d.results);
@@ -84,17 +94,17 @@ export function ConversationSearch({ conversationId }: { conversationId: string 
         .catch(() => {});
     }, 250);
     return () => { clearTimeout(t); ctrl.abort(); };
-  }, [q, open, conversationId]);
+  }, [q, open, endpoint]);
   const shown = q.trim().length >= 2 ? hits : null;
   const fmt = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
   return (
     <div ref={ref} className="relative">
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text" aria-label="Rechercher dans la conversation" title="Rechercher dans la conversation">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text" aria-label={label} title={label}>
         <Search size={18} strokeWidth={1.75} aria-hidden />
       </button>
       {open && (
         <div className="absolute right-0 top-10 z-40 w-[min(24rem,calc(100vw-2rem))] rounded-lg border border-line bg-white p-2 shadow-xl">
-          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher dans cette conversation" aria-label="Rechercher dans cette conversation" className="input w-full" />
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={label} aria-label={label} className="input w-full" />
           <ul className="mt-2 max-h-80 overflow-y-auto">
             {q.trim().length < 2 && <li className="px-2 py-2 text-xs text-muted">Tapez au moins 2 caractères.</li>}
             {shown?.length === 0 && <li className="px-2 py-2 text-xs text-muted">Aucun résultat.</li>}
@@ -102,7 +112,7 @@ export function ConversationSearch({ conversationId }: { conversationId: string 
               <li key={h.id}>
                 <button
                   type="button"
-                  onClick={() => { setOpen(false); router.push(`/conversations/${conversationId}?m=${h.id}`); }}
+                  onClick={() => { setOpen(false); router.push(h.href); }}
                   className="block w-full rounded px-2 py-1.5 text-left hover:bg-paper"
                 >
                   <span className="flex justify-between gap-2 text-xs text-muted"><span className="truncate font-semibold text-text">{h.author}</span><span className="shrink-0">{fmt.format(new Date(h.at))}</span></span>
@@ -117,7 +127,7 @@ export function ConversationSearch({ conversationId }: { conversationId: string 
                   className="w-full rounded px-2 py-1.5 text-center text-sm font-semibold text-navy hover:bg-paper"
                   onClick={async () => {
                     const last = shown.at(-1);
-                    const r = await fetch(`/api/conversations/${conversationId}/search?q=${encodeURIComponent(q.trim())}&avant=${last?.id ?? ""}`, { cache: "no-store" });
+                    const r = await fetch(`${endpoint}?q=${encodeURIComponent(q.trim())}&avant=${last?.id ?? ""}`, { cache: "no-store" });
                     if (!r.ok) return;
                     const d = (await r.json()) as { results: Hit[]; more: boolean };
                     setHits([...(hits ?? []), ...d.results]);

@@ -3,6 +3,7 @@ import { TeamBadge } from "@/components/ui";
 import { IconSettings } from "@/components/icons";
 import { MobileBack, JoinBanner } from "@/components/team-bits";
 import { ChannelNotifMenu } from "@/components/client/follow-channel";
+import { ChannelSearch } from "@/components/client/conversation-tools";
 import { Files } from "lucide-react";
 
 export function channelLabel(c: { name: string; isDefault?: boolean }) {
@@ -38,6 +39,7 @@ export function ChannelHeader({
           </div>
         </div>
         <div className="ml-auto flex items-center gap-1">
+          <ChannelSearch channelId={channel.id} />
           {actions}
           {isMember && notifLevel !== undefined && <ChannelNotifMenu channelId={channel.id} level={notifLevel} />}
           <Link

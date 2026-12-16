@@ -32,7 +32,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/conversations/[i
     take: 31,
   });
   return NextResponse.json(
-    { results: rows.slice(0, 30).map((r) => ({ id: r.id, author: r.author.name, at: r.createdAt.toISOString(), text: plainText(r.body).slice(0, 200) })), more: rows.length > 30 },
+    { results: rows.slice(0, 30).map((r) => ({ id: r.id, author: r.author.name, at: r.createdAt.toISOString(), text: plainText(r.body).slice(0, 200), href: `/conversations/${id}?m=${r.id}` })), more: rows.length > 30 },
     { headers: { "Cache-Control": "no-store" } },
   );
 }
