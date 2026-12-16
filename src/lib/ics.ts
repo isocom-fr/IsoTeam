@@ -207,7 +207,9 @@ export function expandIcs(events: IcsEvent[], from: Date, to: Date): Occurrence[
     }
     const interval = Math.max(1, Number(r.INTERVAL) || 1);
     const count = r.COUNT ? Number(r.COUNT) : Infinity;
-    const until = r.UNTIL ? Date.parse(parseIcsDate(r.UNTIL)?.iso ?? "") : Infinity;
+    // UNTIL en date seule (AAAAMMJJ) : le jour entier est inclus (RFC 5545), donc jusqu'à la fin de ce jour.
+    const untilDate = r.UNTIL ? parseIcsDate(r.UNTIL) : null;
+    const until = untilDate ? Date.parse(untilDate.iso) + (untilDate.allDay ? 86400_000 - 1 : 0) : Infinity;
     const byDay = freq === "WEEKLY" && r.BYDAY ? r.BYDAY.split(",").map((d) => DAYS.indexOf(d.slice(-2))).filter((d) => d >= 0) : null;
     const ex = new Set(e.exdates.map((x) => Date.parse(x)));
     const base = parisParts(s0);
