@@ -75,6 +75,13 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
   const authorNames = new Map(members.map((m) => [m.id, m.name.split(" ")[0]]));
   const unknown = [...new Set(authorPairs.map((a) => a.authorId))].filter((id) => !authorNames.has(id));
   if (unknown.length) for (const u of await db.user.findMany({ where: { id: { in: unknown } }, select: { id: true, name: true } })) authorNames.set(u.id, u.name.split(" ")[0]);
+  // Publications dans plusieurs canaux : « Publié aussi dans … ».
+  const crossIds = [...new Set(threads.map((t) => t.crossPostId).filter((x): x is string => !!x))];
+  const copies = crossIds.length
+    ? await db.message.findMany({ where: { crossPostId: { in: crossIds }, deletedAt: null }, select: { id: true, crossPostId: true, channel: { select: { name: true, isDefault: true, team: { select: { name: true } } } } } })
+    : [];
+  const alsoIn = (t: { id: string; crossPostId: string | null }) =>
+    t.crossPostId ? copies.filter((c) => c.crossPostId === t.crossPostId && c.id !== t.id).map((c) => `${c.channel.team.name} › ${channelLabel(c.channel)}`) : [];
   // Page suivante : l'ancre est l'activité de la PAGE-ième publication plus ancienne que la dernière affichée.
   const oldest = threads.at(-1);
   const older = oldest
@@ -126,7 +133,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
               const hiddenAuthors = [...new Set(authorPairs.filter((a) => a.parentId === t.id).map((a) => authorNames.get(a.authorId) ?? "?"))];
               return (
                 <article key={t.id} data-at={t.activity} className="rounded-lg bg-white shadow-[0_1px_3px_rgba(0,0,0,0.1)]">
-                  <MessageItem m={t} viewerId={user.id} isOwner={isOwner} isMember={isMember} names={names} mentions={mentions} variant="root" />
+                  <MessageItem m={t} viewerId={user.id} isOwner={isOwner} isMember={isMember} names={names} mentions={mentions} variant="root" alsoIn={alsoIn(t)} />
                   {t.replies.length > 0 && !t.deletedAt && (
                     <div className="border-t border-line">
                       {hiddenCount > 0 && (

@@ -128,13 +128,16 @@ export function notifyChannelMessage(messageId: string) {
       done.add(u.id);
       const content = {
         title: `${tag(msg.important)}${author.name} vous a mentionné`,
-        intro: `Dans ${where}${msg.subject ? `, « ${msg.subject} »` : ""} :`,
+        intro: `Dans ${where}${msg.headline || msg.subject ? `, « ${msg.headline ?? msg.subject} »` : ""} :`,
         quote: plainText(msg.body),
         cta: "Ouvrir la conversation",
         href,
       };
       out.push({
-        mail: wants(u, "mention", policies) ? mail(u, "mention", `${tag(msg.important)}${author.name} vous a mentionné dans ${channel.name}`, { ...content, title: `${author.name} vous a mentionné` }, messageId) : undefined,
+        // Annonce : l'objet de l'e-mail reprend son titre.
+        mail: wants(u, "mention", policies)
+          ? mail(u, "mention", msg.headline ? `${tag(msg.important)}Annonce de ${author.name} : ${msg.headline}` : `${tag(msg.important)}${author.name} vous a mentionné dans ${channel.name}`, { ...content, title: msg.headline ?? `${author.name} vous a mentionné` }, messageId)
+          : undefined,
         push: wants(u, "mention", policies) ? push(u, { ...content, intro: where }, `fil-${rootId}`) : undefined,
       });
     }

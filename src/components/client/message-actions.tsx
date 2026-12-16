@@ -282,6 +282,7 @@ export function EditableMessage({
   following = true,
   author = "",
   date,
+  hasCopies = false,
 }: {
   id: string;
   source: EditSource;
@@ -302,6 +303,8 @@ export function EditableMessage({
   /** Auteur et date, pour citer le message (Alt+R). */
   author?: string;
   date?: string;
+  /** Publication dans plusieurs canaux (par moi) : modifier ou supprimer peut s'appliquer aux copies. */
+  hasCopies?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [forwarding, setForwarding] = useState(false);
@@ -311,6 +314,7 @@ export function EditableMessage({
   const openEdit = useCallback(() => setEditing(true), []);
   useEditLast(id, canEdit, openEdit);
   const [subj, setSubj] = useState(subject ?? "");
+  const [applyCopies, setApplyCopies] = useState(true);
   const router = useRouter();
   const [, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -327,7 +331,8 @@ export function EditableMessage({
               { label: "Copier le texte", icon: Copy, hidden: !text && !subject, onSelect: () => void navigator.clipboard?.writeText([subject, text].filter(Boolean).join("\n\n")) },
               { label: saved ? "Retirer des éléments enregistrés" : "Enregistrer ce message", icon: saved ? BookmarkMinus : Bookmark, kbd: "S", onSelect: () => run(() => toggleSaved("message", id)) },
               { label: "Rappelez-le moi", icon: AlarmClock, hidden: !canReact, onSelect: () => setReminding(true) },
-              { label: "Supprimer", icon: Trash2, danger: true, kbd: "Suppr", hidden: !canDelete, onSelect: () => run(() => deleteMessage(id)) },
+              { label: hasCopies ? "Supprimer dans ce canal" : "Supprimer", icon: Trash2, danger: true, kbd: "Suppr", hidden: !canDelete, onSelect: () => run(() => deleteMessage(id)) },
+              { label: "Supprimer partout (toutes les copies)", icon: Trash2, danger: true, hidden: !hasCopies, onSelect: () => run(() => deleteMessage(id, true)) },
               { label: pinned ? "Désépingler" : "Épingler pour tout le monde", icon: pinned ? PinOff : Pin, kbd: "P", onSelect: () => run(() => pinMessage(id, !pinned)), hidden: !canPin },
               { label: following ? "Ne plus suivre la conversation" : "Suivre la conversation", icon: following ? BellOff : Bell, hidden: !followable, onSelect: () => run(() => setThreadFollow(id, !following)) },
               { label: "Marquer comme non lu", icon: EyeOff, kbd: "U", sep: true, hidden: mine || !canReact, onSelect: () => run(() => markChannelMessageUnread(id)) },
@@ -359,8 +364,14 @@ export function EditableMessage({
       {forwarding && <ForwardDialog source={{ kind: "message", id }} onClose={() => setForwarding(false)} />}
       {reminding && <div className="relative"><ReminderPicker kind="message" id={id} onClose={() => setReminding(false)} /></div>}
       {editing && source ? (
-        <EditBox id={id} source={source} mentions={mentions} onCancel={() => setEditing(false)} onSave={(html) => editMessage(id, html, isRoot ? subj : undefined)}>
+        <EditBox id={id} source={source} mentions={mentions} onCancel={() => setEditing(false)} onSave={(html) => editMessage(id, html, isRoot ? subj : undefined, hasCopies && applyCopies)}>
           {isRoot && <input className="input font-semibold" value={subj} onChange={(e) => setSubj(e.target.value)} placeholder="Objet (facultatif)" aria-label="Objet" />}
+          {hasCopies && (
+            <label className="flex items-center gap-2 text-xs">
+              <input type="checkbox" checked={applyCopies} onChange={(e) => setApplyCopies(e.target.checked)} />
+              Appliquer aussi aux copies dans les autres canaux
+            </label>
+          )}
         </EditBox>
       ) : (
         children

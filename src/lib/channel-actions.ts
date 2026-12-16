@@ -78,3 +78,16 @@ export async function setChannelPolicy(channelId: string, postPolicy: string, re
   revalidatePath("/", "layout");
   return {};
 }
+
+/** « Publier dans plusieurs canaux » : autres canaux où la personne a le droit de publier. */
+export async function crossPostTargets(channelId: string) {
+  const user = await requireUser();
+  const channels = await db.channel.findMany({
+    where: { id: { not: channelId }, team: { memberships: { some: { userId: user.id } } } },
+    select: { id: true, name: true, isDefault: true, postPolicy: true, team: { select: { name: true, memberships: { where: { userId: user.id }, select: { role: true } } } } },
+    orderBy: [{ team: { name: "asc" } }, { isDefault: "desc" }, { name: "asc" }],
+  });
+  return channels
+    .filter((c) => c.postPolicy !== "owners" || c.team.memberships[0]?.role === "OWNER")
+    .map((c) => ({ id: c.id, label: c.isDefault ? "Général" : c.name, team: c.team.name }));
+}

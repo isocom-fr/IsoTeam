@@ -12,6 +12,7 @@ import { requireConversationMember } from "@/lib/chat";
 import { notifyChannelMessage, notifyChatMessage, notifyTeamAdded } from "@/lib/notify";
 import { getStorage } from "@/lib/storage";
 import { canWrite, policyError } from "@/lib/channel-policy";
+import { announcementData, createCrossPosts, indexLinks } from "@/lib/post-extras";
 import { prepareContent } from "@/lib/rich";
 import { purgeDeleted, undoDeadline } from "@/lib/deletion";
 import { parisDay, statusExpiry, WORK_LOCATIONS } from "@/lib/status";
@@ -339,35 +340,52 @@ export async function postMessage(channelId: string, _: FormState, formData: For
   // Canal modéré : contrôle côté serveur, pas seulement dans l'interface.
   const membership = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: channel.teamId } }, select: { role: true } });
   if (!canWrite(channel, membership?.role, !!parentId)) return { error: policyError(!!parentId) };
-  const created = await db.message.create({ data: { channelId, authorId: user.id, body, html, parentId, subject, important } });
+  // Annonce (publications seulement) : titre, sous-titre, bandeau.
+  const ann = parentId ? { kind: "post" as const } : await announcementData(formData, channelId, user.id);
+  if ("error" in ann) return { error: ann.error };
+  const created = await db.message.create({ data: { channelId, authorId: user.id, body, html, parentId, subject, important, ...ann } });
+  await indexLinks(created);
   notifyChannelMessage(created.id);
+  // Publier dans plusieurs canaux : copies reliées (réponses séparées).
+  if (!parentId) {
+    const also = String(formData.get("alsoIn") ?? "").split(",").filter(Boolean);
+    if (also.length) await createCrossPosts(created, also, user.id);
+  }
   refreshAll();
   return { ok: "sent" };
 }
 
 /** Modifie un message ; `html` vient de l'éditeur riche et est nettoyé côté serveur. */
-export async function editMessage(messageId: string, html: string, subject?: string): Promise<FormState> {
+export async function editMessage(messageId: string, html: string, subject?: string, applyToCopies = false): Promise<FormState> {
   const user = await requireUser();
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId } });
   if (msg.authorId !== user.id || msg.deletedAt) throw new Error("Vous ne pouvez modifier que vos propres messages.");
   const content = prepareContent({ html });
   if ("error" in content) return content;
   if (!content.body && !subject?.trim() && !msg.subject) return { error: "Le message ne peut pas être vide." };
-  await db.message.update({
-    where: { id: messageId },
-    data: { ...content, editedAt: new Date(), ...(subject !== undefined && !msg.parentId ? { subject: subject.trim().slice(0, 200) || null } : {}) },
-  });
+  const data = { ...content, editedAt: new Date(), ...(subject !== undefined && !msg.parentId ? { subject: subject.trim().slice(0, 200) || null } : {}) };
+  // Publication dans plusieurs canaux : appliquer aussi aux copies (mêmes auteur et crossPostId).
+  const ids = applyToCopies && msg.crossPostId
+    ? (await db.message.findMany({ where: { crossPostId: msg.crossPostId, authorId: user.id, deletedAt: null }, select: { id: true } })).map((m) => m.id)
+    : [messageId];
+  for (const id of ids) {
+    const updated = await db.message.update({ where: { id }, data });
+    await indexLinks(updated);
+  }
   refreshAll();
   return { ok: "saved" };
 }
 
 /** Suppression annulable : le message disparaît pour tout le monde, son auteur de la suppression peut l'annuler pendant 10 minutes. */
-export async function deleteMessage(messageId: string) {
+export async function deleteMessage(messageId: string, applyToCopies = false) {
   const user = await requireUser();
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId }, include: { channel: true } });
   const m = await requireMember(msg.channel.teamId, user.id);
   if (msg.authorId !== user.id && m.role !== "OWNER") throw new Error("Vous ne pouvez pas supprimer ce message.");
   if (!msg.deletedAt) await db.message.update({ where: { id: messageId }, data: { deletedAt: new Date(), deletedById: user.id, pinnedAt: null, pinnedById: null } });
+  // Copies d'une publication dans plusieurs canaux : seulement celles de l'auteur.
+  if (applyToCopies && msg.crossPostId && msg.authorId === user.id)
+    await db.message.updateMany({ where: { crossPostId: msg.crossPostId, authorId: user.id, deletedAt: null, id: { not: messageId } }, data: { deletedAt: new Date(), deletedById: user.id, pinnedAt: null, pinnedById: null } });
   await purgeDeleted();
   refreshAll();
 }
@@ -379,6 +397,10 @@ export async function undoDeleteMessage(messageId: string) {
     data: { deletedAt: null, deletedById: null },
   });
   if (res.count === 0) throw new Error("Le délai d’annulation est dépassé.");
+  // Copies supprimées en même temps (publication dans plusieurs canaux).
+  const msg = await db.message.findUnique({ where: { id: messageId }, select: { crossPostId: true } });
+  if (msg?.crossPostId)
+    await db.message.updateMany({ where: { crossPostId: msg.crossPostId, deletedById: user.id, deletedAt: { gt: undoDeadline() } }, data: { deletedAt: null, deletedById: null } });
   refreshAll();
 }
 
