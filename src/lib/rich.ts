@@ -8,18 +8,34 @@ export const MAX_HTML = 20000;
 
 const MENTION_ID_RE = /^(?:[a-z0-9]{6,40}|@canal|@equipe|group:[a-z0-9]{6,40})$/;
 
+/** colspan / rowspan : entiers de 2 à 20, sinon retirés. */
+function spans(a: sanitizeHtml.Attributes): sanitizeHtml.Attributes {
+  const out: sanitizeHtml.Attributes = {};
+  for (const k of ["colspan", "rowspan"]) {
+    const n = Number(a[k]);
+    if (Number.isInteger(n) && n > 1 && n <= 20) out[k] = String(n);
+  }
+  return out;
+}
+
 /**
  * Liste blanche stricte : tout ce qui n'y figure pas est retiré (balises, attributs, styles, scripts).
  * Liens : http, https et mailto seulement, ouverts dans un nouvel onglet.
  * Images : uniquement les GIF servis par KLIPY. Mentions : <span data-type="mention">.
  */
 const OPTIONS: sanitizeHtml.IOptions = {
-  allowedTags: ["p", "br", "strong", "b", "em", "i", "u", "s", "strike", "code", "pre", "blockquote", "ul", "ol", "li", "a", "h2", "h3", "span", "img"],
+  allowedTags: [
+    "p", "br", "strong", "b", "em", "i", "u", "s", "strike", "code", "pre", "blockquote", "ul", "ol", "li", "a", "h1", "h2", "h3", "span", "img",
+    "sup", "sub", "hr", "table", "thead", "tbody", "tr", "th", "td",
+  ],
   allowedAttributes: {
     a: ["href", "target", "rel"],
     span: ["data-type", "data-id", "data-label", "style"],
     img: ["src", "alt"],
     ol: ["start"],
+    // Cellules fusionnées par l'éditeur (nombres seulement, vérifiés plus bas) ; aucun style libre.
+    th: ["colspan", "rowspan"],
+    td: ["colspan", "rowspan"],
   },
   // Mise en forme de l'éditeur : seulement les couleurs et tailles de la barre (voir rich-styles).
   allowedStyles: { span: { color: [COLOR_RE], "background-color": [HIGHLIGHT_RE], "font-size": [SIZE_RE] } },
@@ -42,6 +58,8 @@ const OPTIONS: sanitizeHtml.IOptions = {
       // dernier nom transformé, et un autre nom cassait la fermeture des mentions qui suivaient.
       return { tagName, attribs: {} };
     },
+    th: (tagName, attribs) => ({ tagName, attribs: spans(attribs) }),
+    td: (tagName, attribs) => ({ tagName, attribs: spans(attribs) }),
     ol: (tagName, attribs): sanitizeHtml.Tag => {
       const start = Number(attribs.start);
       const kept: sanitizeHtml.Attributes = Number.isInteger(start) && start > 1 && start < 10000 ? { start: String(start) } : {};
@@ -78,7 +96,12 @@ export function htmlToText(clean: string) {
     .replace(/<img[^>]*\ssrc="([^"]*)"[^>]*>/gi, (_, src: string) => `\n${src}\n`)
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<li[^>]*>/gi, "• ")
-    .replace(/<\/(p|li|h2|h3|blockquote|pre)>/gi, "\n")
+    // Tableaux : une ligne par rangée, cellules séparées par « | » (recherche et e-mails).
+    .replace(/<\/p>\s*<\/(td|th)>/gi, "</$1>")
+    .replace(/<\/(td|th)>\s*(?=<(td|th)\b)/gi, " | ")
+    .replace(/<\/tr>/gi, "\n")
+    .replace(/<hr\s*\/?>/gi, "\n———\n")
+    .replace(/<\/(p|li|h1|h2|h3|blockquote|pre)>/gi, "\n")
     .replace(/<[^>]+>/g, "");
   return decode(text)
     .replace(/[ \t]+\n/g, "\n")
