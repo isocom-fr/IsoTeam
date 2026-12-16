@@ -5,6 +5,7 @@ import { CircleAlert, Paperclip, Plus, SendHorizontal } from "lucide-react";
 import { ScheduleIcon, ScheduleDialog } from "@/components/client/schedule";
 import { ExpressionButton, type Gif } from "@/components/client/expression-picker";
 import { FormatToggle } from "@/components/client/rich-editor-bits";
+import { usePrefs } from "@/components/client/prefs";
 
 const iconBtn = "rounded p-1.5 text-muted hover:bg-black/5 hover:text-text aria-expanded:bg-navy-50 aria-expanded:text-navy";
 
@@ -152,4 +153,14 @@ export function useFileDrop(add: (files: File[]) => void) {
       },
     },
   };
+}
+
+/** Aide de saisie sous la zone active (lot D3), selon le réglage « Entrée envoie le message ». */
+export function ComposerHint() {
+  const { enterSends } = usePrefs();
+  return (
+    <p className="hidden px-3 pb-1 text-right text-[11px] text-muted group-focus-within/composer:block" aria-hidden>
+      {enterSends ? "Maj+Entrée commence une nouvelle ligne." : "Ctrl+Entrée envoie le message."}
+    </p>
+  );
 }
