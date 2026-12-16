@@ -319,6 +319,7 @@ export function ChatBubble({
   date,
   status,
   readBy,
+  header = false,
 }: {
   id: string;
   conversationId: string;
@@ -334,6 +335,8 @@ export function ChatBubble({
   status?: React.ReactNode;
   /** Discussion de groupe : qui a lu ce message. */
   readBy?: { names: string[]; total: number };
+  /** Ligne « Nom heure » affichée au-dessus de la bulle : la barre de survol se place au-dessus d'elle. */
+  header?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [forwarding, setForwarding] = useState(false);
@@ -362,7 +365,8 @@ export function ChatBubble({
     <div className={`group/bubble flex items-end gap-1.5 ${mine ? "justify-end" : ""}`}>
       <div className={`relative flex min-w-0 items-start gap-1 ${mine ? "flex-row-reverse" : ""}`}>
         {children}
-        <div className={`flex shrink-0 items-center opacity-100 transition sm:absolute sm:-top-6 sm:z-20 sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/bubble:opacity-100 [&:has([aria-expanded=true])]:opacity-100 ${mine ? "sm:right-1" : "sm:left-1"}`}>
+        {/* Barre de survol au-dessus de la bulle, alignée à droite, sans masquer le nom ni l'heure (ligne au-dessus de la bulle). */}
+        <div className={`flex shrink-0 items-center opacity-100 transition sm:absolute sm:bottom-full sm:right-0 sm:z-20 sm:pointer-events-none sm:opacity-0 sm:focus-within:pointer-events-auto sm:focus-within:opacity-100 sm:group-hover/bubble:pointer-events-auto sm:group-hover/bubble:opacity-100 [&:has([aria-expanded=true])]:pointer-events-auto [&:has([aria-expanded=true])]:opacity-100 ${header ? "sm:pb-5" : "sm:pb-0.5"}`}>
           <MessageToolbar
             messageId={id}
             canReact
