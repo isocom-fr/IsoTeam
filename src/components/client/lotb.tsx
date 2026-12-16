@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Bell, BellOff, ChevronDown } from "lucide-react";
 import { CHOOSABLE, PRESENCE_DURATIONS, PRESENCES, type PresenceDuration, type PresenceKey } from "@/lib/presence";
 import { PresenceIcon, refreshPresence } from "@/components/client/presence";
-import { createReminder, restartOnboarding, setChannelMuted, setConversationMuted, setNotifPause, setNotifSound, setPresence, setTyping, setWeeklyDigest, type ReminderWhen } from "@/lib/lotb-actions";
+import { createReminder, restartOnboarding, setChannelMuted, setConversationMuted, setNotifPause, setNotifSound, setPresence, setTyping, setWeeklyDigest } from "@/lib/lotb-actions";
+import { laterTodayAvailable, reminderHint, remindTime, type ReminderWhen } from "@/lib/reminder-times";
 import { SOUND_KEY, soundEnabled } from "@/components/client/tab-badge";
 import { playSound, SOUNDS } from "@/components/client/sounds";
 
@@ -49,20 +50,39 @@ export function useTypingPing(conversationId: string) {
   };
 }
 
-const CHOICES: [ReminderWhen, string][] = [
-  ["20m", "Dans 20 minutes"],
-  ["1h", "Dans 1 heure"],
-  ["3h", "Dans 3 heures"],
-  ["tomorrow", "Demain à 9 h"],
-  ["monday", "Lundi prochain à 9 h"],
-];
+/** Choix proposés par « Rappelez-le moi », avec l'heure calculée (menu du message et fenêtre). */
+export function reminderChoices(now = new Date()): { when: ReminderWhen; label: string; hint: string }[] {
+  const list: [ReminderWhen, string][] = [
+    ["20m", "Dans 20 minutes"],
+    ...(laterTodayAvailable(now) ? [["later", "Plus tard aujourd’hui"] as [ReminderWhen, string]] : []),
+    ["tomorrow", "Demain 9:00"],
+    ["monday", "Semaine prochaine lun. 9:00"],
+  ];
+  return list.map(([when, label]) => ({ when, label, hint: reminderHint(remindTime(when, now), now) }));
+}
 
-/** Choix de l'heure de « Rappelez-le moi ». */
-export function ReminderPicker({ kind, id, align = "right", onClose }: { kind: "message" | "chat"; id: string; align?: "left" | "right"; onClose: () => void }) {
+const doneLabel = (iso: string) => new Date(iso).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+
+/** Valeur par défaut du champ « Personnalisé » : demain 9:00, en heure locale du navigateur. */
+function defaultLocal() {
+  const d = remindTime("tomorrow");
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** Rappel créé depuis le menu (sans fenêtre) : message de confirmation bref. */
+export async function remindFromMenu(kind: "message" | "chat", id: string, when: ReminderWhen) {
+  const r = await createReminder(kind, id, when);
+  return `Rappel prévu ${doneLabel(r.remindAt)}.`;
+}
+
+/** Choix de l'heure de « Rappelez-le moi » (fenêtre « Personnalisé » : date et heure libres). */
+export function ReminderPicker({ kind, id, align = "right", onClose, custom = false }: { kind: "message" | "chat"; id: string; align?: "left" | "right"; onClose: () => void; custom?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [at, setAt] = useState(defaultLocal);
   useEffect(() => {
     const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -75,31 +95,36 @@ export function ReminderPicker({ kind, id, align = "right", onClose }: { kind: "
     const t = setTimeout(onClose, 1800);
     return () => clearTimeout(t);
   }, [done, onClose]);
+  const create = (when: ReminderWhen | { at: string }) =>
+    start(async () => {
+      try {
+        const r = await createReminder(kind, id, when);
+        setDone(doneLabel(r.remindAt));
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Rappel impossible.");
+      }
+    });
   return (
-    <div ref={ref} role="dialog" aria-label="Rappelez-le moi" className={`absolute top-full z-40 mt-1 w-60 rounded-lg border border-line bg-white py-1 text-sm shadow-xl ${align === "right" ? "right-0" : "left-0"}`}>
+    <div ref={ref} role="dialog" aria-label="Rappelez-le moi" className={`absolute top-full z-40 mt-1 w-64 rounded-lg border border-line bg-white py-1 text-sm shadow-xl ${align === "right" ? "right-0" : "left-0"}`}>
       <p className="px-3 py-1.5 text-xs font-semibold text-muted">Rappelez-le moi</p>
       {done ? (
         <p className="px-3 py-2 text-navy">Rappel prévu {done}.</p>
+      ) : custom ? (
+        <form
+          className="space-y-2 px-3 pb-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            create({ at: new Date(at).toISOString() });
+          }}
+        >
+          <input type="datetime-local" required value={at} onChange={(e) => setAt(e.target.value)} className="input h-9 text-sm" aria-label="Date et heure du rappel" />
+          <button className="btn btn-primary w-full" disabled={pending}>Programmer le rappel</button>
+        </form>
       ) : (
-        CHOICES.map(([when, label]) => (
-          <button
-            key={when}
-            type="button"
-            disabled={pending}
-            className="block w-full px-3 py-2 text-left hover:bg-paper"
-            onClick={() =>
-              start(async () => {
-                try {
-                  const r = await createReminder(kind, id, when);
-                  const d = new Date(r.remindAt);
-                  setDone(d.toLocaleString("fr-FR", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(/^/, "le "));
-                } catch (e) {
-                  setError(e instanceof Error ? e.message : "Rappel impossible.");
-                }
-              })
-            }
-          >
-            {label}
+        reminderChoices().map((c) => (
+          <button key={c.when} type="button" disabled={pending} className="flex w-full justify-between px-3 py-2 text-left hover:bg-paper" onClick={() => create(c.when)}>
+            <span>{c.label}</span>
+            <span className="text-xs text-muted">{c.hint}</span>
           </button>
         ))
       )}
