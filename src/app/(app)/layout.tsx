@@ -23,6 +23,7 @@ import { PresencePicker } from "@/components/client/lotb";
 import { Popover } from "@/components/client/menu";
 import { PrefsSync } from "@/components/client/prefs";
 import { ReplyShortcuts } from "@/components/client/message-shortcuts";
+import { SelectionBar } from "@/components/client/selection";
 import { CommandPalette, DraftJanitor, Onboarding } from "@/components/client/lotb-shell";
 import { chosenPresence, effectivePresence } from "@/lib/presence";
 
@@ -137,6 +138,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <Presence />
       <CodeCopy />
       <ReplyShortcuts />
+      <SelectionBar />
       <ServiceWorker />
       <Suspense fallback={null}>
         <Badge />

@@ -8,7 +8,8 @@ const ICON = { channel: Hash, conversation: MessageCircle, user: User };
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** « Transférer » : choisir un canal, une conversation ou une personne, ajouter un mot, envoyer. */
-export function ForwardDialog({ source, onClose }: { source: ForwardSource; onClose: () => void }) {
+export function ForwardDialog({ source, onClose }: { source: ForwardSource | ForwardSource[]; onClose: () => void }) {
+  const count = Array.isArray(source) ? source.length : 1;
   const [targets, setTargets] = useState<ForwardTarget[] | null>(null);
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<ForwardTarget | null>(null);
@@ -31,13 +32,13 @@ export function ForwardDialog({ source, onClose }: { source: ForwardSource; onCl
 
   return (
     <div className="fixed inset-0 z-[60] flex items-start justify-center bg-black/40 p-4 pt-[12vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="Transférer le message" className="w-full max-w-md overflow-hidden rounded-xl border border-line bg-white shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label={count > 1 ? `Transférer ${count} messages` : "Transférer le message"} className="w-full max-w-md overflow-hidden rounded-xl border border-line bg-white shadow-2xl">
         <div className="border-b border-line px-4 py-3">
-          <h2 className="font-display text-base font-semibold text-navy">Transférer le message</h2>
+          <h2 className="font-display text-base font-semibold text-navy">{count > 1 ? `Transférer ${count} messages` : "Transférer le message"}</h2>
         </div>
         {done ? (
           <div className="space-y-3 p-4">
-            <p className="text-sm">Message transféré à <b>{picked?.label}</b>.</p>
+            <p className="text-sm">{count > 1 ? `${count} messages transférés` : "Message transféré"} à <b>{picked?.label}</b>.</p>
             <div className="flex justify-end"><button type="button" className="btn btn-primary" onClick={onClose}>Fermer</button></div>
           </div>
         ) : (

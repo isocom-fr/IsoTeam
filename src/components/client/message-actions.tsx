@@ -14,12 +14,13 @@ import {
   undoDeleteMessage,
 } from "@/lib/actions";
 import { useRouter } from "next/navigation";
-import { AlarmClock, Bell, BellOff, Bookmark, BookmarkMinus, Copy, Eye, EyeOff, Forward, Quote, Languages, Link2, ListTodo, Mail, Pencil, Pin, PinOff, SmilePlus, Trash2 } from "lucide-react";
+import { AlarmClock, Bell, BellOff, Bookmark, BookmarkMinus, CheckSquare, Copy, Eye, EyeOff, Forward, Quote, Languages, Link2, ListTodo, Mail, Pencil, Pin, PinOff, SmilePlus, Trash2 } from "lucide-react";
 import { markChannelMessageUnread } from "@/lib/forward-actions";
 import { quoteMessage, registerMessage } from "@/components/client/message-shortcuts";
 import { useQuickReactions, usePrefs } from "@/components/client/prefs";
 import { QuickReactionsEditor } from "@/components/client/compose-prefs";
 import { ContextMenu } from "@/components/client/menu";
+import { SelectBox, startSelection } from "@/components/client/selection";
 import { Emoji } from "@/components/emoji";
 import { EmojiPanel, pushRecentEmoji } from "@/components/client/emoji-panel";
 import { REACT_EVENT, type ReactEventDetail } from "@/components/client/reactions";
@@ -321,6 +322,7 @@ export function EditableMessage({
   const items: MenuItem[] = [
 
               { label: "Transférer", icon: Forward, kbd: "F", onSelect: () => setForwarding(true) },
+              { label: "Sélectionner", icon: CheckSquare, onSelect: () => startSelection("message", id) },
               { label: copied ? "Lien copié" : "Copier le lien", icon: Link2, onSelect: () => { void navigator.clipboard?.writeText(messageLink(id)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); } },
               { label: "Copier le texte", icon: Copy, hidden: !text && !subject, onSelect: () => void navigator.clipboard?.writeText([subject, text].filter(Boolean).join("\n\n")) },
               { label: saved ? "Retirer des éléments enregistrés" : "Enregistrer ce message", icon: saved ? BookmarkMinus : Bookmark, kbd: "S", onSelect: () => run(() => toggleSaved("message", id)) },
@@ -339,7 +341,10 @@ export function EditableMessage({
     <div className="min-w-0 flex-1" onContextMenu={rc.onContextMenu}>
       {rc.menu}
       <div className="flex items-start justify-between gap-2">
-        {meta}
+        <span className="flex min-w-0 items-start gap-2">
+          <span className="pt-0.5"><SelectBox kind="message" id={id} /></span>
+          {meta}
+        </span>
         <div className={`${rc.rightClickActions ? "sm:hidden" : ""} opacity-100 transition sm:absolute sm:-top-4 sm:right-3 sm:z-20 sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/msg:opacity-100 [&:has([aria-expanded=true])]:opacity-100`}>
           <MessageToolbar
             messageId={id}
@@ -425,6 +430,7 @@ export function ChatBubble({
 
               { label: "Répondre avec une citation", icon: Quote, kbd: "Q", hidden: !text, onSelect: () => quoteMessage(author, text, date) },
               { label: "Transférer", icon: Forward, kbd: "F", onSelect: () => setForwarding(true) },
+              { label: "Sélectionner", icon: CheckSquare, onSelect: () => startSelection("chat", id) },
               { label: copied ? "Lien copié" : "Copier le lien", icon: Link2, onSelect: () => { void navigator.clipboard?.writeText(messageLink(id)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); } },
               { label: "Copier le texte", icon: Copy, hidden: !text, onSelect: () => void navigator.clipboard?.writeText(text) },
               { label: saved ? "Retirer des éléments enregistrés" : "Enregistrer ce message", icon: saved ? BookmarkMinus : Bookmark, kbd: "S", onSelect: () => run(() => toggleSaved("chat", id)) },
@@ -443,6 +449,7 @@ export function ChatBubble({
     {(rc) => (
     <div className={`group/bubble flex items-end gap-1.5 ${mine ? "justify-end" : ""}`} onContextMenu={rc.onContextMenu}>
       {rc.menu}
+      <span className="self-center"><SelectBox kind="chat" id={id} /></span>
       <div className={`relative flex min-w-0 items-start gap-1 ${mine ? "flex-row-reverse" : ""}`}>
         {children}
         {/* Barre de survol au-dessus de la bulle, alignée à droite, sans masquer le nom ni l'heure (ligne au-dessus de la bulle). */}

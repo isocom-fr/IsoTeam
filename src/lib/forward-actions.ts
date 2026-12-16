@@ -45,22 +45,35 @@ async function source(userId: string, s: ForwardSource) {
     });
     if (!m) throw new Error("Ce message n’existe plus.");
     await requireMember(m.channel.teamId, userId);
-    return { author: m.author.name, where: `${m.channel.team.name} › ${m.channel.isDefault ? "Général" : m.channel.name}`, subject: m.subject, html: m.html, body: m.body };
+    return { author: m.author.name, where: `${m.channel.team.name} › ${m.channel.isDefault ? "Général" : m.channel.name}`, subject: m.subject, html: m.html, body: m.body, at: m.createdAt };
   }
   const m = await db.chatMessage.findFirst({ where: { id: s.id, deletedAt: null }, include: { author: { select: { name: true } } } });
   if (!m) throw new Error("Ce message n’existe plus.");
   await requireConversationMember(m.conversationId, userId);
-  return { author: m.author.name, where: "Conversation", subject: null, html: m.html, body: m.body };
+  return { author: m.author.name, where: "Conversation", subject: null, html: m.html, body: m.body, at: m.createdAt };
 }
 
-/** Transfère un message (publication ou conversation) vers un canal, une conversation ou une personne. */
-export async function forwardMessage(src: ForwardSource, target: { type: ForwardTarget["type"]; id: string }, comment: string) {
+const whenFr = (d: Date) => d.toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(",", "");
+
+/**
+ * Transfère un message, ou jusqu'à 5 messages sélectionnés (un seul message regroupant les extraits cités,
+ * dans l'ordre, avec auteur et date), vers un canal, une conversation ou une personne.
+ */
+export async function forwardMessage(srcs: ForwardSource | ForwardSource[], target: { type: ForwardTarget["type"]; id: string }, comment: string) {
   const user = await requireUser();
-  const s = await source(user.id, src);
-  const original = s.html ?? s.body.split("\n").map((l) => `<p>${esc(l)}</p>`).join("");
+  const list = (Array.isArray(srcs) ? srcs : [srcs]).slice(0, 5);
+  if (list.length === 0) throw new Error("Aucun message sélectionné.");
+  const many = list.length > 1;
+  const all = await Promise.all(list.map((x) => source(user.id, x)));
+  const s = all[0];
   const intro = comment.trim() ? comment.trim().split("\n").map((l) => `<p>${esc(l)}</p>`).join("") : "";
+  const block = (m: (typeof all)[number]) => {
+    const original = m.html ?? m.body.split("\n").map((l) => `<p>${esc(l)}</p>`).join("");
+    const head = many ? `${esc(m.author)}</strong> · ${whenFr(m.at)}` : `Transféré · ${esc(m.author)}</strong> (${esc(m.where)})`;
+    return `<blockquote><p><strong>${head}</p>${m.subject ? `<p><strong>${esc(m.subject)}</strong></p>` : ""}${original}</blockquote>`;
+  };
   const content = prepareContent({
-    html: `${intro}<blockquote><p><strong>Transféré · ${esc(s.author)}</strong> (${esc(s.where)})</p>${s.subject ? `<p><strong>${esc(s.subject)}</strong></p>` : ""}${original}</blockquote>`,
+    html: `${intro}${many ? `<p><strong>Transféré · ${list.length} messages</strong> (${esc(s.where)})</p>` : ""}${all.map(block).join("")}`,
   });
   if ("error" in content) throw new Error(content.error);
   const now = new Date();
@@ -69,7 +82,7 @@ export async function forwardMessage(src: ForwardSource, target: { type: Forward
     const channel = await db.channel.findUniqueOrThrow({ where: { id: target.id } });
     await requireMember(channel.teamId, user.id);
     const created = await db.message.create({
-      data: { channelId: channel.id, authorId: user.id, body: content.body, html: content.html, subject: s.subject ? `Transféré : ${s.subject}`.slice(0, 200) : null },
+      data: { channelId: channel.id, authorId: user.id, body: content.body, html: content.html, subject: !many && s.subject ? `Transféré : ${s.subject}`.slice(0, 200) : null },
     });
     notifyChannelMessage(created.id);
   } else {
