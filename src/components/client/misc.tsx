@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { chatDate, listDate } from "@/lib/utils";
 import { heartbeat } from "@/lib/actions";
@@ -161,4 +161,39 @@ export function CodeCopy() {
     };
   }, []);
   return null;
+}
+
+/**
+ * Texte long replié (lot D4) : au-delà de `lines` lignes, la publication est coupée avec « voir plus »
+ * (puis « voir moins »). Mesuré dans le navigateur, sans changer le rendu du serveur.
+ */
+export function FoldLong({ lines = 8, children }: { lines?: number; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  const [open, setOpen] = useState(false);
+  const max = `${lines * 1.5}em`;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => {
+      const lh = parseFloat(getComputedStyle(el).lineHeight) || 21;
+      setLong(el.scrollHeight > lh * lines + 4);
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [lines]);
+  return (
+    <div>
+      <div ref={ref} className="overflow-hidden" style={long && !open ? { maxHeight: max, maskImage: "linear-gradient(to bottom, #000 70%, transparent)" } : undefined}>
+        {children}
+      </div>
+      {long && (
+        <button type="button" onClick={() => setOpen(!open)} className="mt-1 text-[13px] font-semibold text-navy hover:underline">
+          {open ? "voir moins" : "voir plus"}
+        </button>
+      )}
+    </div>
+  );
 }
