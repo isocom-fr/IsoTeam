@@ -126,6 +126,7 @@ model User {
   followMentioned     Boolean                @default(true)
   /// Noms des applications sous les icônes de la barre de gauche (lot D5, désactivé par défaut)
   showAppNames        Boolean                @default(false)
+  channelMemberships  ChannelMember[]
   mentionGroups       MentionGroupMember[]
   googleToken         GoogleToken?
   channelFollows      ChannelFollow[]
@@ -189,8 +190,11 @@ model Channel {
   /// Canal modéré (lot C3) : qui peut publier, qui peut répondre (« all » ou « owners »)
   postPolicy  String          @default("all")
   replyPolicy String          @default("all")
+  /// Canal privé (lot C6) : « standard » (toute l'équipe) ou « private » (membres de ChannelMember seulement)
+  visibility  String          @default("standard")
   createdAt   DateTime        @default(now())
   team        Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  channelMembers ChannelMember[]
   messages    Message[]
   files       File[]
   aliases     ChannelAlias[]
@@ -1003,5 +1007,18 @@ model CalendarSubscription {
   createdAt DateTime  @default(now())
   user      User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId])
+}
+
+/// Membres d'un canal privé (lot C6) : rôle « owner » (gère les membres) ou « member ».
+model ChannelMember {
+  channelId String
+  userId    String
+  role      String   @default("member")
+  addedAt   DateTime @default(now())
+  channel   Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([channelId, userId])
   @@index([userId])
 }
