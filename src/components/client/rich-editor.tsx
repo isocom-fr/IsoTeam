@@ -16,7 +16,7 @@ import { PluginKey } from "@tiptap/pm/state";
 import { emojiSuggestions } from "@/lib/emoji-codes";
 import { Emoji } from "@/components/emoji";
 import { usePrefs } from "@/components/client/prefs";
-import { ALargeSmall, Baseline, Bold, Ellipsis, Heading1, Heading2, Heading3, Highlighter, IndentDecrease, IndentIncrease, Italic, Link2, List, ListOrdered, Minus, Quote, RemoveFormatting, SquareCode, Strikethrough, Subscript as SubIcon, Superscript as SupIcon, Table as TableIcon, Trash2, Underline, type LucideIcon } from "lucide-react";
+import { ALargeSmall, Baseline, Bold, Ellipsis, Heading1, Heading2, Heading3, Highlighter, IndentDecrease, IndentIncrease, Italic, Link2, List, ListOrdered, Minus, Pilcrow, Quote, RemoveFormatting, SquareCode, Strikethrough, Subscript as SubIcon, Superscript as SupIcon, Table as TableIcon, Trash2, Underline, type LucideIcon } from "lucide-react";
 import { FONT_COLORS, FONT_SIZES, HIGHLIGHTS } from "@/lib/rich-styles";
 import { clearDraft, loadDraft, saveDraft } from "@/lib/drafts";
 
@@ -112,6 +112,8 @@ export function RichEditor({
           // Entrée passe à la ligne (réglage) : Maj+Entrée garde son comportement, Ctrl+Entrée envoie.
           "Mod-Alt-=": ({ editor }) => editor.isActive("table") && editor.chain().focus().addRowAfter().run(),
           "Mod-Alt--": ({ editor }) => editor.isActive("table") && editor.chain().focus().deleteRow().run(),
+          // Bloc de code (lot D3), raccourci de Teams.
+          "Mod-Alt-Shift-c": ({ editor }) => editor.chain().focus().toggleCodeBlock().run(),
           "Mod-Enter": () => {
             submitRef.current();
             return true;
@@ -551,15 +553,18 @@ function Toolbar({ editor }: { editor: Editor }) {
           const c = () => editor.chain().focus();
           return (
             <ul className="w-64 text-sm">
+              {opt("Paragraphe", Pilcrow, () => c().setParagraph().run())}
               {opt("Titre 1", Heading1, () => c().toggleHeading({ level: 1 }).run())}
               {opt("Titre 2", Heading2, () => c().toggleHeading({ level: 2 }).run())}
               {opt("Titre 3", Heading3, () => c().toggleHeading({ level: 3 }).run())}
+              {opt("Bloc de code", SquareCode, () => c().toggleCodeBlock().run(), "Ctrl+Alt+Maj+C")}
+              {opt("Effacer toutes les mises en forme", RemoveFormatting, () => c().unsetAllMarks().clearNodes().run())}
+              {opt("Diminuer le retrait", IndentDecrease, () => c().liftListItem("listItem").run(), "Maj+Tab")}
+              {opt("Augmenter le retrait", IndentIncrease, () => c().sinkListItem("listItem").run(), "Tab")}
+              {opt("Insérer une règle horizontale", Minus, () => c().setHorizontalRule().run())}
+              {opt("Tableau (3 × 3)", TableIcon, () => c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}
               {opt("Exposant", SupIcon, () => c().toggleSuperscript().run(), "Ctrl+Maj+=")}
               {opt("Indice", SubIcon, () => c().toggleSubscript().run(), "Ctrl+=")}
-              {opt("Ligne horizontale", Minus, () => c().setHorizontalRule().run())}
-              {opt("Augmenter le retrait", IndentIncrease, () => c().sinkListItem("listItem").run(), "Tab")}
-              {opt("Diminuer le retrait", IndentDecrease, () => c().liftListItem("listItem").run(), "Maj+Tab")}
-              {opt("Effacer la mise en forme", RemoveFormatting, () => c().unsetAllMarks().clearNodes().run())}
             </ul>
           );
         }}
