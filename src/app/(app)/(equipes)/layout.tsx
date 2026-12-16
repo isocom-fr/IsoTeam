@@ -74,19 +74,18 @@ async function TeamsPanel() {
     },
   });
   const isHidden = (t: (typeof teams)[number]) => Boolean(t.memberships[0]?.hidden);
-  const last = await db.message.groupBy({
-    by: ["channelId"],
-    where: {
-      channel: { teamId: { in: teams.map((t) => t.id) } },
-      deletedAt: null,
-    },
-    _max: { createdAt: true },
-  });
-  const lastBy = new Map(last.map((l) => [l.channelId, l._max.createdAt]));
-  const { states, unread } = await channelSidebarState(
-    user.id,
-    teams.flatMap((t) => t.channels.map((c) => c.id)),
-  );
+  // Dernier message de chaque canal visible : une recherche par canal sur l'index (channelId, createdAt), lancée
+  // en même temps que l'état de la barre latérale (avant : parcours de tous les messages des équipes).
+  const channelIds = teams.flatMap((t) => t.channels.map((c) => c.id));
+  const [last, { states, unread }] = await Promise.all([
+    channelIds.length
+      ? db.$queryRaw<{ id: string; at: Date | null }[]>`
+          SELECT c."id", (SELECT m."createdAt" FROM "Message" m WHERE m."channelId" = c."id" AND m."deletedAt" IS NULL ORDER BY m."createdAt" DESC LIMIT 1) AS at
+          FROM "Channel" c WHERE c."id" = ANY(${channelIds})`
+      : Promise.resolve([] as { id: string; at: Date | null }[]),
+    channelSidebarState(user.id, channelIds),
+  ]);
+  const lastBy = new Map(last.map((l) => [l.id, l.at]));
   const rowsOf = (t: (typeof teams)[number]): Row[] =>
     t.channels.map((c) => {
       const st = states.get(c.id);
