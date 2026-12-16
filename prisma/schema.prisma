@@ -72,6 +72,8 @@ model User {
   /// Liste des conversations : section « En sourdine » en bas, aperçu du dernier message
   listMutedSection    Boolean                @default(true)
   listPreview         Boolean                @default(true)
+  /// Publications des canaux : plus anciennes d'abord (fil chronologique) au lieu de l'activité la plus récente
+  channelOldestFirst  Boolean                @default(false)
   /// Rédaction (lot C2) : Entrée envoie (sinon Ctrl+Entrée), réactions rapides et teinte de peau, actions au clic droit
   enterSends          Boolean                @default(true)
   quickReactions      String[]               @default([])
@@ -97,6 +99,8 @@ model User {
   chatFiles           ChatFile[]
   scheduled           ScheduledMessage[]
   conversationSections ConversationSection[]
+  teamEventsDone      TeamEvent[]            @relation("TeamEventActor")
+  teamEventsAbout     TeamEvent[]            @relation("TeamEventTarget")
   mentionGroups       MentionGroupMember[]
   googleToken         GoogleToken?
   channelFollows      ChannelFollow[]
@@ -132,6 +136,7 @@ model Team {
   memberships Membership[]
   channels    Channel[]
   files       File[]
+  events      TeamEvent[]
 }
 
 model Membership {
@@ -156,6 +161,9 @@ model Channel {
   slug        String
   description String?
   isDefault   Boolean         @default(false)
+  /// Canal modéré (lot C3) : qui peut publier, qui peut répondre (« all » ou « owners »)
+  postPolicy  String          @default("all")
+  replyPolicy String          @default("all")
   createdAt   DateTime        @default(now())
   team        Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
   messages    Message[]
@@ -164,6 +172,7 @@ model Channel {
   followers   ChannelFollow[]
   scheduled   ScheduledMessage[]
   states      ChannelState[]
+  links       MessageLink[]
 
   @@unique([teamId, slug])
 }
@@ -191,6 +200,14 @@ model Message {
   lastActivityAt DateTime @default(now())
   /// Texte normalisé pour la recherche (colonne générée par Postgres : ne jamais écrire)
   searchText  String?
+  /// Annonce (lot C3) : kind « post » ou « announcement », titre et sous-titre, bandeau coloré ou image
+  kind        String      @default("post")
+  headline    String?
+  subheadline String?
+  bannerColor String?
+  bannerFileId String?
+  /// Publication dans plusieurs canaux : les copies partagent cet identifiant
+  crossPostId String?
   channel     Channel     @relation(fields: [channelId], references: [id], onDelete: Cascade)
   author      User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
   parent      Message?    @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
@@ -200,8 +217,10 @@ model Message {
   saved       SavedItem[]
   reminders   Reminder[]
   threadMutes ThreadMute[]
+  links       MessageLink[]
 
   @@index([channelId, createdAt])
+  @@index([crossPostId])
   @@index([channelId, parentId, lastActivityAt, id])
   @@index([parentId])
 }
@@ -277,6 +296,8 @@ model ConversationMember {
   hiddenAt       DateTime?
   /// Section personnelle de ma liste (null = liste générale)
   sectionId      String?
+  /// Historique visible à partir de cette date (ajout à un groupe sans tout l'historique) ; null = tout
+  historyFrom    DateTime?
   conversation   Conversation         @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   section        ConversationSection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
@@ -312,6 +333,8 @@ model ChatMessage {
   pinnedById     String?
   deletedAt      DateTime?
   deletedById    String?
+  /// « message » ou « system » (X a ajouté Y…) : ces lignes ne comptent pas comme non lues et ne notifient pas
+  kind           String         @default("message")
   conversation   Conversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   author         User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
   reactions      ChatReaction[]
@@ -463,8 +486,10 @@ model ChannelState {
   channelId  String
   favoriteAt DateTime?
   hidden     Boolean   @default(false)
-  /// Sourdine : plus de notification pour les publications et réponses (les mentions restent)
+  /// Ancienne sourdine (remplacée par notifLevel, gardée pour compatibilité)
   muted      Boolean   @default(false)
+  /// Notifications du canal : « all » (publications et réponses), « posts », « mentions » (défaut), « off » (même @canal)
+  notifLevel String    @default("mentions")
   lastReadAt DateTime?
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   channel    Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
@@ -880,4 +905,35 @@ model ScheduledMessage {
 
   @@index([sentAt, sendAt])
   @@index([authorId, sentAt])
+}
+
+/// Lien partagé dans un canal (lot C3), extrait des messages à l'écriture et pour l'existant par scripts/index-links.ts.
+model MessageLink {
+  id        String   @id @default(cuid())
+  messageId String
+  channelId String
+  url       String
+  title     String?
+  createdAt DateTime @default(now())
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  channel   Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId, createdAt])
+  @@index([messageId])
+}
+
+/// Journal des membres d'une équipe (lot C3) : ajouts, retraits, rôles, par qui et quand.
+model TeamEvent {
+  id        String   @id @default(cuid())
+  teamId    String
+  actorId   String?
+  targetId  String?
+  /// added, removed, left, owner, member
+  kind      String
+  createdAt DateTime @default(now())
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  actor     User?    @relation("TeamEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+  target    User?    @relation("TeamEventTarget", fields: [targetId], references: [id], onDelete: SetNull)
+
+  @@index([teamId, createdAt])
 }

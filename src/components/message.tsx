@@ -5,6 +5,7 @@ import { LocalTime } from "@/components/client/misc";
 import { Reactions, type ReactionSummary } from "@/components/client/reactions";
 import { editSource } from "@/lib/rich";
 import { ProfileCardTrigger } from "@/components/client/presence";
+import { bannerColor } from "@/lib/announce";
 
 export type MessageData = {
   id: string;
@@ -25,6 +26,13 @@ export type MessageData = {
   saved: { id: string }[];
   /** « Ne plus suivre la conversation » (publication racine, pour la personne qui regarde) */
   threadMutes?: { userId: string }[];
+  /** Annonce (lot C3) */
+  kind?: string;
+  headline?: string | null;
+  subheadline?: string | null;
+  bannerColor?: string | null;
+  bannerFileId?: string | null;
+  crossPostId?: string | null;
 };
 
 /** Prisma include commun pour afficher un message (avec « enregistré » pour la personne qui regarde). */
@@ -61,6 +69,7 @@ export function MessageItem({
   names,
   mentions,
   variant = "reply",
+  alsoIn = [],
 }: {
   m: MessageData;
   viewerId: string;
@@ -69,6 +78,8 @@ export function MessageItem({
   names: string[];
   mentions?: import("@/components/client/rich-editor").MentionItem[];
   variant?: "root" | "reply";
+  /** Publication dans plusieurs canaux : noms des autres canaux où elle figure. */
+  alsoIn?: string[];
 }) {
   const root = variant === "root";
   if (m.deletedAt)
@@ -78,7 +89,21 @@ export function MessageItem({
       </div>
     );
   const src = m.authorId === viewerId ? editSource(m) : null;
+  const announcement = root && m.kind === "announcement" && m.headline;
   return (
+    <>
+    {announcement && (
+      // Annonce : titre en grand dans un bandeau coloré (charte) ou sur l'image choisie, en tête de la carte.
+      <div
+        className="relative overflow-hidden rounded-t-lg px-5 py-6 text-white"
+        style={{ background: m.bannerFileId ? `center / cover no-repeat url(/api/files/${m.bannerFileId})` : bannerColor(m.bannerColor) }}
+      >
+        {m.bannerFileId && <span className="absolute inset-0 bg-black/35" aria-hidden />}
+        <p className="relative text-[11px] font-semibold uppercase tracking-wide text-white/80">Annonce</p>
+        <h2 className="relative font-display text-2xl font-bold leading-tight">{m.headline}</h2>
+        {m.subheadline && <p className="relative mt-1 text-sm text-white/90">{m.subheadline}</p>}
+      </div>
+    )}
     <div id={`msg-${m.id}`} data-thread-id={m.parentId ?? m.id} data-own={m.authorId === viewerId ? m.id : undefined} className={`group/msg relative flex scroll-mt-24 gap-3 ${root ? "px-4 pb-3 pt-4 sm:px-5" : "px-4 py-2.5 sm:px-5"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
       <Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={root ? 32 : 28} card />
       <EditableMessage
@@ -88,6 +113,7 @@ export function MessageItem({
         subject={root ? m.subject ?? null : undefined}
         canEdit={m.authorId === viewerId}
         canDelete={m.authorId === viewerId || isOwner}
+        hasCopies={root && !!m.crossPostId && m.authorId === viewerId}
         canPin={root && isMember}
         pinned={!!m.pinnedAt}
         saved={m.saved.length > 0}
@@ -105,6 +131,11 @@ export function MessageItem({
             {m.editedAt && <span className="text-xs text-muted">Modifié</span>}
             {m.pinnedAt && <span className="text-xs text-muted" title="Épinglé en haut du canal">📌 Épinglé</span>}
             {m.saved.length > 0 && <span className="text-xs text-muted" title="Dans vos éléments enregistrés">🔖 Enregistré</span>}
+            {root && alsoIn.length > 0 && (
+              <span className="rounded bg-navy-50 px-1.5 py-px text-[11px] text-navy" title="Copies séparées : chaque canal a ses propres réponses">
+                Publié aussi dans {alsoIn.join(", ")}
+              </span>
+            )}
             {root && m.movedFrom && (
               <span className="rounded bg-navy-50 px-1.5 py-px text-[11px] text-navy" title="Publication déplacée lors d’une fusion de canaux">
                 Déplacé depuis « {m.movedFrom} »
@@ -124,5 +155,6 @@ export function MessageItem({
         <Reactions messageId={m.id} reactions={summarize(m.reactions, viewerId)} canReact={isMember} />
       </EditableMessage>
     </div>
+    </>
   );
 }

@@ -67,8 +67,8 @@ async function Account() {
         </details>
       </section>
       <section id="liste" className="card scroll-mt-4 space-y-3 p-5">
-        <h2 className="font-semibold">Liste des conversations</h2>
-        <ListPrefs mutedSection={user.listMutedSection} preview={user.listPreview} />
+        <h2 className="font-semibold">Conversations et canaux</h2>
+        <ListPrefs mutedSection={user.listMutedSection} preview={user.listPreview} oldestFirst={user.channelOldestFirst} />
       </section>
       <section id="preferences" className="card scroll-mt-4 space-y-3 p-5">
         <h2 className="font-semibold">Son, résumé et prise en main</h2>

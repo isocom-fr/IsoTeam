@@ -57,7 +57,11 @@ export async function loadActivity(user: { id: string; name: string; activityRea
 
   const inMyConversations = { conversation: { members: { some: { userId } } }, deletedAt: null };
   const conv = { conversation: { include: { members: { include: { user: { select: { id: true, name: true } } } } } } } as const;
-  const follows = await db.channelFollow.findMany({ where: { userId, channel: { teamId: { in: teamIds } } }, select: { channelId: true, createdAt: true } });
+  // Notifications du canal (lot C3) : « all » = publications et réponses, « posts » = publications, « off » = pas même @canal.
+  const levels = await db.channelState.findMany({ where: { userId, notifLevel: { in: ["all", "posts", "off"] }, channel: { teamId: { in: teamIds } } }, select: { channelId: true, notifLevel: true } });
+  const follows = levels.filter((l) => l.notifLevel !== "off");
+  const allIds = levels.filter((l) => l.notifLevel === "all").map((l) => l.channelId);
+  const offIds = new Set(levels.filter((l) => l.notifLevel === "off").map((l) => l.channelId));
   const [replies, mentionCandidates, reactions, chatMentionCandidates, chatReactions, posts, taskNotifs, reminders] = await Promise.all([
     db.message.findMany({
       where: {
@@ -95,14 +99,14 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       orderBy: { createdAt: "desc" },
       take: 60 * scale,
     }),
-    // Canaux suivis : nouvelles publications (pas les réponses) depuis le début du suivi.
+    // Canaux suivis : nouvelles publications (et réponses pour « Toutes les publications et réponses »).
     follows.length
       ? db.message.findMany({
           where: {
             ...alive,
-            parentId: null,
             authorId: { not: userId },
-            OR: follows.map((f) => ({ channelId: f.channelId, createdAt: { gte: f.createdAt > since ? f.createdAt : since } })),
+            createdAt: { gte: since },
+            OR: [{ channelId: { in: follows.map((f) => f.channelId) }, parentId: null }, ...(allIds.length ? [{ channelId: { in: allIds } }] : [])],
           },
           include: loc,
           orderBy: { createdAt: "desc" },
@@ -137,6 +141,8 @@ export async function loadActivity(user: { id: string; name: string; activityRea
   // Vérification fine des mentions (« @prod » ne doit pas répondre à « @production »).
   const mentions = mentionCandidates.flatMap((m) => {
     const hits = findGroupMentions(m.body, tokens);
+    // Canal « Désactivé » : les mentions collectives (@canal, @équipe, groupes) sont ignorées, pas les mentions personnelles.
+    if (offIds.has(m.channelId) && !hits.has(user.name)) return [];
     if (hits.size === 0) return [];
     const via = hits.has(user.name) ? undefined : [...hits][0];
     return [{ m, via }];
@@ -157,15 +163,16 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       via: via === "equipe" ? "équipe" : via,
     })),
     ...posts
-      .filter((m) => !mentionIds.has(m.id))
+      .filter((m) => !mentionIds.has(m.id) && !replies.some((r) => r.id === m.id))
       .map((m) => ({
         key: `p-${m.id}`,
-        kind: "publication" as const,
+        kind: m.parentId ? ("reponse" as const) : ("publication" as const),
+        ...(m.kind === "announcement" && !m.parentId ? { verb: `${m.author.name.split(" ")[0]} a publié une annonce` } : {}),
         source: "equipe" as const,
         at: m.createdAt,
         who: m.author,
-        text: m.subject ? `${m.subject} · ${plainText(m.body)}` : plainText(m.body) || "a partagé un fichier",
-        threadId: m.id,
+        text: m.headline ? `${m.headline} · ${plainText(m.body)}` : m.subject ? `${m.subject} · ${plainText(m.body)}` : plainText(m.body) || "a partagé un fichier",
+        threadId: m.parentId ?? m.id,
         team: m.channel.team.name,
         channel: channelLabel(m.channel),
       })),

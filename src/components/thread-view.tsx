@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { canWrite } from "@/lib/channel-policy";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { channelMentionItems } from "@/lib/channel-data";
@@ -74,7 +75,11 @@ export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { 
       {membership && !root.deletedAt && (
         <div className="shrink-0 border-t border-line bg-paper px-3 py-3 sm:px-6">
           <div className="mx-auto max-w-[920px]">
-            <Composer channelId={root.channelId} parentId={root.id} mentions={mentions} placeholder="Répondre dans le thread" />
+            {canWrite(root.channel, membership.role, true) ? (
+              <Composer channelId={root.channelId} parentId={root.id} mentions={mentions} placeholder="Répondre dans le thread" />
+            ) : (
+              <p className="text-center text-sm text-muted">Canal modéré : seuls les propriétaires de l’équipe peuvent répondre.</p>
+            )}
           </div>
         </div>
       )}

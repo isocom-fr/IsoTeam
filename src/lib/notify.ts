@@ -115,36 +115,38 @@ export function notifyChannelMessage(messageId: string) {
     const policies = await getPolicies();
 
     // Mentions nominatives, puis @canal / @équipe (tous les membres) et groupes de l'administrateur.
+    // Canal « Désactivé » (notifications à 3 niveaux) : ni mentions collectives ni réponses, les mentions personnelles restent.
+    const off = new Set((await db.channelState.findMany({ where: { channelId: channel.id, notifLevel: "off" }, select: { userId: true } })).map((r) => r.userId));
     const mentioned = new Map(findMentions(msg.body, members).map((u) => [u.id, u]));
     const groups = await db.mentionGroup.findMany({ select: { handle: true, members: { select: { userId: true } } } });
     const hits = findGroupMentions(msg.body, [...TEAM_HANDLES, ...groups.map((g) => g.handle)]);
     const everyone = TEAM_HANDLES.some((h) => hits.has(h));
     const groupIds = new Set(groups.filter((g) => hits.has(g.handle)).flatMap((g) => g.members.map((x) => x.userId)));
-    for (const u of members) if (everyone || groupIds.has(u.id)) mentioned.set(u.id, u);
+    for (const u of members) if ((everyone || groupIds.has(u.id)) && !off.has(u.id)) mentioned.set(u.id, u);
 
     for (const u of mentioned.values()) {
       done.add(u.id);
       const content = {
         title: `${tag(msg.important)}${author.name} vous a mentionné`,
-        intro: `Dans ${where}${msg.subject ? `, « ${msg.subject} »` : ""} :`,
+        intro: `Dans ${where}${msg.headline || msg.subject ? `, « ${msg.headline ?? msg.subject} »` : ""} :`,
         quote: plainText(msg.body),
         cta: "Ouvrir la conversation",
         href,
       };
       out.push({
-        mail: wants(u, "mention", policies) ? mail(u, "mention", `${tag(msg.important)}${author.name} vous a mentionné dans ${channel.name}`, { ...content, title: `${author.name} vous a mentionné` }, messageId) : undefined,
+        // Annonce : l'objet de l'e-mail reprend son titre.
+        mail: wants(u, "mention", policies)
+          ? mail(u, "mention", msg.headline ? `${tag(msg.important)}Annonce de ${author.name} : ${msg.headline}` : `${tag(msg.important)}${author.name} vous a mentionné dans ${channel.name}`, { ...content, title: msg.headline ?? `${author.name} vous a mentionné` }, messageId)
+          : undefined,
         push: wants(u, "mention", policies) ? push(u, { ...content, intro: where }, `fil-${rootId}`) : undefined,
       });
     }
 
     if (msg.parent) {
       const involved = new Set([msg.parent.authorId, ...msg.parent.replies.map((r) => r.authorId)]);
-      // Sourdine du canal ou « Ne plus suivre la conversation » : pas de notification de réponse (les mentions restent).
-      const [mutedChannel, mutedThread] = await Promise.all([
-        db.channelState.findMany({ where: { channelId: channel.id, muted: true }, select: { userId: true } }),
-        db.threadMute.findMany({ where: { messageId: msg.parent.id }, select: { userId: true } }),
-      ]);
-      const silent = new Set([...mutedChannel, ...mutedThread].map((r) => r.userId));
+      // Canal « Désactivé » ou « Ne plus suivre la conversation » : pas de notification de réponse (les mentions restent).
+      const mutedThread = await db.threadMute.findMany({ where: { messageId: msg.parent.id }, select: { userId: true } });
+      const silent = new Set([...off, ...mutedThread.map((r) => r.userId)]);
       for (const u of members) {
         if (done.has(u.id) || !involved.has(u.id) || silent.has(u.id)) continue;
         const own = u.id === msg.parent.authorId;

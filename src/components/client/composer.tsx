@@ -1,5 +1,7 @@
 "use client";
 
+import { AnnouncementEditor, CrossPostPicker, EMPTY_ANNOUNCEMENT, PostKindBar, type Announcement } from "@/components/client/post-options";
+
 import { QUOTE_EVENT, REPLY_EVENT } from "@/components/client/message-shortcuts";
 
 import { Avatar } from "@/components/ui";
@@ -49,7 +51,13 @@ export function Composer({
   const [gif, setGif] = useState<Gif | null>(null);
   const [scheduleAt, setScheduleAt] = useState<Date | null>(null);
 
-  const canSend = (!empty || files.length > 0 || subject.trim().length > 0 || !!gif) && !pending;
+  // Nouvelle publication : annonce (bandeau, titre) et copies dans d'autres canaux.
+  const [kind, setKind] = useState<"post" | "announcement">("post");
+  const [ann, setAnn] = useState<Announcement>(EMPTY_ANNOUNCEMENT);
+  const [alsoIn, setAlsoIn] = useState<string[]>([]);
+  const [crossOpen, setCrossOpen] = useState(false);
+  const isAnn = withSubject && kind === "announcement";
+  const canSend = (!empty || files.length > 0 || subject.trim().length > 0 || !!gif || (isAnn && ann.headline.trim().length > 0)) && !pending;
   // Brouillon : nouvelle publication du canal ou réponse dans ce fil (l'objet est gardé avec le texte).
   const draftKey = parentId ? `r:${parentId}` : `ch:${channelId}`;
   useEffect(() => {
@@ -87,8 +95,10 @@ export function Composer({
     if (!canSend) return;
     setError(null);
     const html = messageHtml(editor.current?.getHTML() ?? "", gif ? [gif.url] : []);
+    if (isAnn && !ann.headline.trim()) return setError("Donnez un titre à l’annonce.");
     if (scheduleAt) {
       if (files.length) return setError("Les pièces jointes ne peuvent pas être planifiées. Retirez-les ou publiez maintenant.");
+      if (isAnn || alsoIn.length) return setError("Les annonces et les publications dans plusieurs canaux ne peuvent pas être planifiées.");
       startTransition(async () => {
         const res = await scheduleMessage({ channelId }, { html, sendAt: scheduleAt.toISOString(), important, subject, replaceId: sched.editingId });
         if (res.error) return setError(res.error);
@@ -105,6 +115,25 @@ export function Composer({
     }
     startTransition(async () => {
       try {
+        // Champs d'annonce et copies, ajoutés aux deux voies d'envoi (avec ou sans fichiers).
+        const extras = async (fd: FormData) => {
+          if (!withSubject) return;
+          if (alsoIn.length) fd.set("alsoIn", alsoIn.join(","));
+          if (!isAnn) return;
+          fd.set("kind", "announcement");
+          fd.set("headline", ann.headline);
+          fd.set("subheadline", ann.subheadline);
+          fd.set("bannerColor", ann.color);
+          if (ann.image) {
+            const up = new FormData();
+            up.set("channelId", channelId);
+            up.set("file", ann.image);
+            const r = await fetch("/api/banner", { method: "POST", body: up });
+            const j = (await r.json().catch(() => ({}))) as { id?: string; error?: string };
+            if (!r.ok || !j.id) throw new Error(j.error ?? "L’image du bandeau n’a pas pu être envoyée.");
+            fd.set("bannerFileId", j.id);
+          }
+        };
         if (files.length > 0) {
           const fd = new FormData();
           fd.set("channelId", channelId);
@@ -114,6 +143,7 @@ export function Composer({
           if (important) fd.set("important", "1");
           if (parentId) fd.set("parentId", parentId);
           files.forEach((f) => fd.append("files", f));
+          await extras(fd);
           const res = await fetch("/api/upload", { method: "POST", body: fd });
           if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "L’envoi a échoué.");
           router.refresh();
@@ -123,6 +153,7 @@ export function Composer({
           fd.set("subject", subject);
           if (important) fd.set("important", "1");
           if (parentId) fd.set("parentId", parentId);
+          await extras(fd);
           const res = await postMessage(channelId, undefined, fd);
           if (res?.error) throw new Error(res.error);
         }
@@ -137,6 +168,10 @@ export function Composer({
         changeSubject("");
         setFiles([]);
         setGif(null);
+        setKind("post");
+        setAnn(EMPTY_ANNOUNCEMENT);
+        setAlsoIn([]);
+        setCrossOpen(false);
         onDone?.();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Envoi impossible.");
@@ -150,7 +185,10 @@ export function Composer({
       {drop.dragging && <p className="border-b border-line bg-navy-50 px-3 py-1 text-xs text-navy">Déposez les fichiers pour les joindre</p>}
       {important && <p className="border-b border-red-100 bg-red-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
       {scheduleAt && <ScheduleBanner at={scheduleAt} onCancel={() => setScheduleAt(null)} />}
-      {withSubject && (
+      {withSubject && <PostKindBar kind={kind} onKind={setKind} crossCount={alsoIn.length} onCross={() => setCrossOpen(!crossOpen)} />}
+      {withSubject && crossOpen && <CrossPostPicker channelId={channelId} selected={alsoIn} onChange={setAlsoIn} onClose={() => setCrossOpen(false)} />}
+      {isAnn && <AnnouncementEditor value={ann} onChange={setAnn} />}
+      {withSubject && !isAnn && (
         <>
           <label className="sr-only" htmlFor={`${id}-subject`}>Objet</label>
           <input

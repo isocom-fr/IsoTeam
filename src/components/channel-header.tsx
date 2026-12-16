@@ -2,8 +2,7 @@ import Link from "next/link";
 import { TeamBadge } from "@/components/ui";
 import { IconSettings } from "@/components/icons";
 import { MobileBack, JoinBanner } from "@/components/team-bits";
-import { FollowChannelButton } from "@/components/client/follow-channel";
-import { MuteToggle } from "@/components/client/lotb";
+import { ChannelNotifMenu } from "@/components/client/follow-channel";
 import { Files } from "lucide-react";
 
 export function channelLabel(c: { name: string; isDefault?: boolean }) {
@@ -14,17 +13,14 @@ export function ChannelHeader({
   team,
   channel,
   isMember,
-  following,
-  muted,
+  notifLevel,
   actions,
 }: {
   team: { id: string; name: string; slug: string; color: string };
   channel: { id: string; name: string; slug: string; description: string | null; isDefault: boolean };
   isMember: boolean;
-  /** Canal suivi par la personne (bouton affiché pour les membres) */
-  following?: boolean;
-  /** Sourdine du canal (bouton affiché pour les membres) */
-  muted?: boolean;
+  /** Notifications du canal pour la personne (menu affiché pour les membres) */
+  notifLevel?: string;
   actions?: React.ReactNode;
 }) {
   return (
@@ -43,8 +39,7 @@ export function ChannelHeader({
         </div>
         <div className="ml-auto flex items-center gap-1">
           {actions}
-          {isMember && following !== undefined && <FollowChannelButton channelId={channel.id} following={following} />}
-          {isMember && muted !== undefined && <MuteToggle kind="channel" id={channel.id} muted={muted} />}
+          {isMember && notifLevel !== undefined && <ChannelNotifMenu channelId={channel.id} level={notifLevel} />}
           <Link
             href={`/t/${team.slug}/${channel.slug}/files`}
             className="inline-flex items-center gap-1.5 rounded px-2 py-1.5 text-sm text-muted hover:bg-black/5 hover:text-navy"

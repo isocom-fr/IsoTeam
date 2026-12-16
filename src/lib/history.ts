@@ -48,7 +48,7 @@ export async function historyWindow({
     to = after.length > 25 ? after[24].createdAt : null; // moins de 25 après : jusqu'au plus récent
   }
   const firstUnread = lastReadAt
-    ? await db.chatMessage.findFirst({ where: { ...visible, deletedAt: null, authorId: { not: userId }, createdAt: { gt: lastReadAt } }, orderBy: { createdAt: "asc" }, select: { id: true, createdAt: true } })
+    ? await db.chatMessage.findFirst({ where: { ...visible, deletedAt: null, kind: "message", authorId: { not: userId }, createdAt: { gt: lastReadAt } }, orderBy: { createdAt: "asc" }, select: { id: true, createdAt: true } })
     : null;
   if (!from) {
     from = (await nth({}, "desc", PAGE)) ?? new Date(0);

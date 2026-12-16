@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
 import { runScheduled } from "@/lib/cron";
+import { assertCanWrite } from "@/lib/channel-policy";
 import { CHOOSABLE, chosenPresence, type PresenceDuration, type PresenceKey } from "@/lib/presence";
 import { releaseDeferredMail } from "@/lib/mail/outbox";
 import { parisMidnight } from "@/lib/status";
@@ -139,9 +140,11 @@ export async function scheduleMessage(
     const m = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: target.conversationId, userId: user.id } } });
     if (!m) return { error: "Conversation introuvable." };
   } else {
-    const channel = await db.channel.findUnique({ where: { id: target.channelId }, select: { teamId: true } });
-    if (!channel) return { error: "Ce canal n’existe plus." };
-    await requireMember(channel.teamId, user.id);
+    try {
+      await assertCanWrite(target.channelId, user.id, false);
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : "Publication impossible." };
+    }
   }
   if ((await db.scheduledMessage.count({ where: { authorId: user.id, sentAt: null } })) >= 100) return { error: "Trop de messages planifiés." };
   const s = await db.scheduledMessage.create({

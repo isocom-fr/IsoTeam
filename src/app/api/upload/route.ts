@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { canWrite, policyError } from "@/lib/channel-policy";
+import { announcementData, createCrossPosts, indexLinks } from "@/lib/post-extras";
 import { NextResponse } from "next/server";
 import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
@@ -35,7 +37,11 @@ export async function POST(req: Request) {
     const parent = await db.message.findUnique({ where: { id: parentId } });
     if (!parent || parent.channelId !== channelId || parent.parentId || parent.deletedAt) return NextResponse.json({ error: "Cette conversation n’existe plus." }, { status: 404 });
   }
+  // Canal modéré : les fichiers postés comme message suivent la même règle que les publications et réponses.
+  if ((asMessage || body) && !canWrite(channel, member.role, !!parentId)) return NextResponse.json({ error: policyError(!!parentId) }, { status: 403 });
   if (files.length === 0 && !body) return NextResponse.json({ error: "Rien à envoyer." }, { status: 400 });
+  const ann = parentId || !(asMessage || body) ? { kind: "post" as const } : await announcementData(form, channelId, userId);
+  if ("error" in ann) return NextResponse.json({ error: ann.error }, { status: 400 });
   if (files.length > 10) return NextResponse.json({ error: "10 fichiers maximum à la fois." }, { status: 400 });
 
   const maxBytes = Number(process.env.MAX_UPLOAD_MB ?? 25) * 1024 * 1024;
@@ -59,7 +65,7 @@ export async function POST(req: Request) {
 
   const result = await db.$transaction(async (tx) => {
     const message = asMessage || body
-      ? await tx.message.create({ data: { channelId, authorId: userId, body, html, parentId, subject, important } })
+      ? await tx.message.create({ data: { channelId, authorId: userId, body, html, parentId, subject, important, ...ann } })
       : null;
     await tx.file.createMany({
       data: stored.map(({ key, file }) => ({
@@ -76,6 +82,15 @@ export async function POST(req: Request) {
     return { messageId: message?.id ?? null, count: stored.length };
   });
 
-  if (result.messageId) notifyChannelMessage(result.messageId);
+  if (result.messageId) {
+    const created = await db.message.findUnique({ where: { id: result.messageId } });
+    if (created) {
+      await indexLinks(created);
+      // Publier dans plusieurs canaux : les copies reprennent le texte (les pièces jointes restent dans le canal d'origine).
+      const also = String(form.get("alsoIn") ?? "").split(",").filter(Boolean);
+      if (!parentId && also.length) await createCrossPosts(created, also, userId);
+    }
+    notifyChannelMessage(result.messageId);
+  }
   return NextResponse.json(result);
 }

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
+import { CHANNEL_NOTIF_LEVELS } from "@/lib/channel-notif";
 
 async function channelOf(channelId: string) {
   const user = await requireUser();
@@ -51,4 +52,42 @@ export async function markChannelRead(channelId: string): Promise<boolean> {
   );
   await db.channelState.upsert({ where: key(user.id, channelId), create: { userId: user.id, channelId, lastReadAt: now }, update: { lastReadAt: now } });
   return hadUnread;
+}
+
+/** Notifications du canal : toutes les publications et réponses, publications seulement, mentions seulement, désactivé. */
+export async function setChannelNotifLevel(channelId: string, level: string) {
+  const { user, channel } = await channelOf(channelId);
+  if (!CHANNEL_NOTIF_LEVELS.some((l) => l.id === level)) throw new Error("Réglage inconnu.");
+  await db.channelState.upsert({
+    where: { userId_channelId: { userId: user.id, channelId: channel.id } },
+    create: { userId: user.id, channelId: channel.id, notifLevel: level, lastReadAt: new Date() },
+    update: { notifLevel: level, muted: false },
+  });
+  revalidatePath("/", "layout");
+}
+
+/** Canal modéré : réservé aux propriétaires de l'équipe (et aux administrateurs). */
+export async function setChannelPolicy(channelId: string, postPolicy: string, replyPolicy: string) {
+  const user = await requireUser();
+  const channel = await db.channel.findUnique({ where: { id: channelId }, select: { teamId: true } });
+  if (!channel) return { error: "Ce canal n’existe plus." };
+  const m = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: channel.teamId } }, select: { role: true } });
+  if (m?.role !== "OWNER" && user.role !== "ADMIN") return { error: "Réservé aux propriétaires de l’équipe." };
+  const ok = (v: string) => (v === "owners" ? "owners" : "all");
+  await db.channel.update({ where: { id: channelId }, data: { postPolicy: ok(postPolicy), replyPolicy: ok(replyPolicy) } });
+  revalidatePath("/", "layout");
+  return {};
+}
+
+/** « Publier dans plusieurs canaux » : autres canaux où la personne a le droit de publier. */
+export async function crossPostTargets(channelId: string) {
+  const user = await requireUser();
+  const channels = await db.channel.findMany({
+    where: { id: { not: channelId }, team: { memberships: { some: { userId: user.id } } } },
+    select: { id: true, name: true, isDefault: true, postPolicy: true, team: { select: { name: true, memberships: { where: { userId: user.id }, select: { role: true } } } } },
+    orderBy: [{ team: { name: "asc" } }, { isDefault: "desc" }, { name: "asc" }],
+  });
+  return channels
+    .filter((c) => c.postPolicy !== "owners" || c.team.memberships[0]?.role === "OWNER")
+    .map((c) => ({ id: c.id, label: c.isDefault ? "Général" : c.name, team: c.team.name }));
 }

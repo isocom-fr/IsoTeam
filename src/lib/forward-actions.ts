@@ -6,6 +6,7 @@ import { requireMember, requireUser } from "@/lib/session";
 import { conversationTitle, requireConversationMember } from "@/lib/chat";
 import { notifyChannelMessage, notifyChatMessage } from "@/lib/notify";
 import { prepareContent } from "@/lib/rich";
+import { assertCanWrite } from "@/lib/channel-policy";
 
 export type ForwardTarget = { type: "channel" | "conversation" | "user"; id: string; label: string; hint?: string };
 export type ForwardSource = { kind: "message" | "chat"; id: string };
@@ -81,6 +82,7 @@ export async function forwardMessage(srcs: ForwardSource | ForwardSource[], targ
   if (target.type === "channel") {
     const channel = await db.channel.findUniqueOrThrow({ where: { id: target.id } });
     await requireMember(channel.teamId, user.id);
+    await assertCanWrite(channel.id, user.id, false);
     const created = await db.message.create({
       data: { channelId: channel.id, authorId: user.id, body: content.body, html: content.html, subject: !many && s.subject ? `Transféré : ${s.subject}`.slice(0, 200) : null },
     });

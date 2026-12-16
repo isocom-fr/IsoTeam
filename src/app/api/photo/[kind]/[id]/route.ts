@@ -1,3 +1,4 @@
+import { systemMessage } from "@/lib/chat-system";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
@@ -77,6 +78,12 @@ async function save(kind: string, id: string, photoKey: string | null) {
   return true;
 }
 
+/** Ligne système « X a changé l'image du groupe ». */
+async function groupPhotoLine(conversationId: string, what: string) {
+  const user = await apiUser();
+  if (user) await systemMessage(conversationId, user.id, `${user.name} ${what}`);
+}
+
 export async function POST(req: Request, { params }: Ctx) {
   const { kind, id } = await params;
   if (kind !== "u" && kind !== "t" && kind !== "c") return NextResponse.json({ error: "Type inconnu." }, { status: 404 });
@@ -94,6 +101,7 @@ export async function POST(req: Request, { params }: Ctx) {
     await getStorage().delete(key).catch(() => {});
     return NextResponse.json({ error: "Introuvable." }, { status: 404 });
   }
+  if (kind === "c") await groupPhotoLine(id, "a changé l’image du groupe");
   return NextResponse.json({ ok: true });
 }
 
@@ -102,5 +110,6 @@ export async function DELETE(_req: Request, { params }: Ctx) {
   if (kind !== "u" && kind !== "t" && kind !== "c") return NextResponse.json({ error: "Type inconnu." }, { status: 404 });
   if (!(await allowed(kind, id))) return NextResponse.json({ error: "Vous ne pouvez pas modifier cette image." }, { status: 403 });
   await save(kind, id, null);
+  if (kind === "c") await groupPhotoLine(id, "a retiré l’image du groupe");
   return NextResponse.json({ ok: true });
 }

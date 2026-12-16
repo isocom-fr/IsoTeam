@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Applique les migrations Prisma en attente sur la base de production, depuis Cloud Shell.
 # L'adresse de la base est lue dans Secret Manager et n'est jamais affichée.
-# Ne lance que « prisma migrate deploy » (jamais de remise à zéro).
+# Ne lance que « prisma migrate deploy » (jamais de remise à zéro), puis le script de reprise passé en argument.
 set -euo pipefail
 PROJECT=isoteams-c267c
 INSTANCE="$PROJECT:europe-west4:isoteams-pg"
@@ -31,4 +31,9 @@ echo "› Migrations en attente"
 npx prisma migrate status || true
 echo "› Application"
 npx prisma migrate deploy
+# Script de reprise facultatif, lancé après les migrations (ex. : scripts/index-links.ts).
+if [ "${1:-}" != "" ]; then
+  echo "› Script $1"
+  npx tsx "$1"
+fi
 echo "✓ Terminé"

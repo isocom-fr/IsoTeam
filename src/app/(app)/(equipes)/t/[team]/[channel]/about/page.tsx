@@ -5,6 +5,7 @@ import { getChannelForUser, requireUser } from "@/lib/session";
 import { PageSkeleton } from "@/components/ui";
 import { ChannelHeader } from "@/components/channel-header";
 import { ActionForm, ConfirmAction, SubmitButton } from "@/components/client/forms";
+import { ChannelPolicyForm } from "@/components/client/channel-policy-form";
 
 async function About({ params }: { params: Promise<{ team: string; channel: string }> }) {
   const { team: teamSlug, channel: channelSlug } = await params;
@@ -64,6 +65,8 @@ async function About({ params }: { params: Promise<{ team: string; channel: stri
             <p className="mt-1 text-sm text-muted">{channel.description || "Pas de description."}</p>
           </div>
         )}
+
+        {(membership?.role === "OWNER" || user.role === "ADMIN") && <ChannelPolicyForm channelId={channel.id} postPolicy={channel.postPolicy} replyPolicy={channel.replyPolicy} />}
 
         {canMerge && (
           <ActionForm action={mergeChannel.bind(null, channel.id)} className="card space-y-4 border-amber-200 p-5">

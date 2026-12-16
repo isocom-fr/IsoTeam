@@ -11,6 +11,10 @@ import { requireMember, requireUser } from "@/lib/session";
 import { requireConversationMember } from "@/lib/chat";
 import { notifyChannelMessage, notifyChatMessage, notifyTeamAdded } from "@/lib/notify";
 import { getStorage } from "@/lib/storage";
+import { canWrite, policyError } from "@/lib/channel-policy";
+import { logTeamEvents } from "@/lib/team-events";
+import { namesList, systemMessage } from "@/lib/chat-system";
+import { announcementData, createCrossPosts, indexLinks } from "@/lib/post-extras";
 import { prepareContent } from "@/lib/rich";
 import { purgeDeleted, undoDeadline } from "@/lib/deletion";
 import { parisDay, statusExpiry, WORK_LOCATIONS } from "@/lib/status";
@@ -166,6 +170,7 @@ export async function joinTeam(teamId: string) {
     create: { userId: user.id, teamId },
     update: {},
   });
+  await logTeamEvents([{ teamId, actorId: user.id, targetId: user.id, kind: "joined" }]);
   refreshAll();
   redirect(`/t/${team.slug}/general`);
 }
@@ -178,6 +183,7 @@ export async function leaveTeam(teamId: string) {
     if (owners <= 1) throw new Error("Nommez un autre propriétaire avant de quitter l’équipe.");
   }
   await db.membership.delete({ where: { id: m.id } });
+  await logTeamEvents([{ teamId, actorId: user.id, targetId: user.id, kind: "left" }]);
   refreshAll();
   redirect("/teams");
 }
@@ -190,6 +196,7 @@ export async function addMember(teamId: string, _: FormState, formData: FormData
   const exists = await db.membership.findUnique({ where: { userId_teamId: { userId: target.id, teamId } } });
   if (exists) return { error: `${target.name} fait déjà partie de l’équipe.` };
   await db.membership.create({ data: { userId: target.id, teamId } });
+  await logTeamEvents([{ teamId, actorId: owner.id, targetId: target.id, kind: "added" }]);
   notifyTeamAdded([target.id], teamId, owner.id);
   refreshAll();
   return { ok: `${target.name} ajouté(e) à l’équipe.` };
@@ -197,12 +204,13 @@ export async function addMember(teamId: string, _: FormState, formData: FormData
 
 export async function setMemberRole(membershipId: string, role: "OWNER" | "MEMBER") {
   const m = await db.membership.findUniqueOrThrow({ where: { id: membershipId } });
-  await requireOwner(m.teamId);
+  const actor = await requireOwner(m.teamId);
   if (role === "MEMBER" && m.role === "OWNER") {
     const owners = await db.membership.count({ where: { teamId: m.teamId, role: "OWNER" } });
     if (owners <= 1) throw new Error("Une équipe doit garder au moins un propriétaire.");
   }
   await db.membership.update({ where: { id: membershipId }, data: { role } });
+  if (role !== m.role) await logTeamEvents([{ teamId: m.teamId, actorId: actor.id, targetId: m.userId, kind: role === "OWNER" ? "owner" : "member" }]);
   refreshAll();
 }
 
@@ -211,6 +219,7 @@ export async function removeMember(membershipId: string) {
   const user = await requireOwner(m.teamId);
   if (m.userId === user.id) throw new Error("Utilisez « Quitter l’équipe » pour vous retirer.");
   await db.membership.delete({ where: { id: membershipId } });
+  await logTeamEvents([{ teamId: m.teamId, actorId: user.id, targetId: m.userId, kind: "removed" }]);
   refreshAll();
 }
 
@@ -282,10 +291,10 @@ export async function mergeChannel(sourceId: string, _: FormState, formData: For
     if (m?.role !== "OWNER") return { error: "Seuls les propriétaires de l’équipe peuvent fusionner des canaux." };
   }
 
-  const follows = await db.channelFollow.findMany({ where: { channelId: source.id }, select: { userId: true } });
+  const follows = await db.channelState.findMany({ where: { channelId: source.id, notifLevel: { in: ["all", "posts"] } }, select: { userId: true, notifLevel: true } });
   await db.$transaction([
-    // Les abonnés du canal fusionné suivent le canal cible.
-    db.channelFollow.createMany({ data: follows.map((f) => ({ userId: f.userId, channelId: target.id })), skipDuplicates: true }),
+    // Les personnes qui suivaient le canal fusionné suivent le canal cible (sans écraser un réglage existant).
+    db.channelState.createMany({ data: follows.map((f) => ({ userId: f.userId, channelId: target.id, notifLevel: f.notifLevel })), skipDuplicates: true }),
     // Les publications gardent la trace de leur canal d'origine (sauf si elles avaient déjà été déplacées).
     db.message.updateMany({ where: { channelId: source.id, parentId: null, movedFrom: null }, data: { movedFrom: source.name } }),
     db.message.updateMany({ where: { channelId: source.id }, data: { channelId: target.id } }),
@@ -335,35 +344,55 @@ export async function postMessage(channelId: string, _: FormState, formData: For
     const parent = await db.message.findUnique({ where: { id: parentId } });
     if (!parent || parent.channelId !== channelId || parent.parentId || parent.deletedAt) return { error: "Cette conversation n’existe plus." };
   }
-  const created = await db.message.create({ data: { channelId, authorId: user.id, body, html, parentId, subject, important } });
+  // Canal modéré : contrôle côté serveur, pas seulement dans l'interface.
+  const membership = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: channel.teamId } }, select: { role: true } });
+  if (!canWrite(channel, membership?.role, !!parentId)) return { error: policyError(!!parentId) };
+  // Annonce (publications seulement) : titre, sous-titre, bandeau.
+  const ann = parentId ? { kind: "post" as const } : await announcementData(formData, channelId, user.id);
+  if ("error" in ann) return { error: ann.error };
+  const created = await db.message.create({ data: { channelId, authorId: user.id, body, html, parentId, subject, important, ...ann } });
+  await indexLinks(created);
   notifyChannelMessage(created.id);
+  // Publier dans plusieurs canaux : copies reliées (réponses séparées).
+  if (!parentId) {
+    const also = String(formData.get("alsoIn") ?? "").split(",").filter(Boolean);
+    if (also.length) await createCrossPosts(created, also, user.id);
+  }
   refreshAll();
   return { ok: "sent" };
 }
 
 /** Modifie un message ; `html` vient de l'éditeur riche et est nettoyé côté serveur. */
-export async function editMessage(messageId: string, html: string, subject?: string): Promise<FormState> {
+export async function editMessage(messageId: string, html: string, subject?: string, applyToCopies = false): Promise<FormState> {
   const user = await requireUser();
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId } });
   if (msg.authorId !== user.id || msg.deletedAt) throw new Error("Vous ne pouvez modifier que vos propres messages.");
   const content = prepareContent({ html });
   if ("error" in content) return content;
   if (!content.body && !subject?.trim() && !msg.subject) return { error: "Le message ne peut pas être vide." };
-  await db.message.update({
-    where: { id: messageId },
-    data: { ...content, editedAt: new Date(), ...(subject !== undefined && !msg.parentId ? { subject: subject.trim().slice(0, 200) || null } : {}) },
-  });
+  const data = { ...content, editedAt: new Date(), ...(subject !== undefined && !msg.parentId ? { subject: subject.trim().slice(0, 200) || null } : {}) };
+  // Publication dans plusieurs canaux : appliquer aussi aux copies (mêmes auteur et crossPostId).
+  const ids = applyToCopies && msg.crossPostId
+    ? (await db.message.findMany({ where: { crossPostId: msg.crossPostId, authorId: user.id, deletedAt: null }, select: { id: true } })).map((m) => m.id)
+    : [messageId];
+  for (const id of ids) {
+    const updated = await db.message.update({ where: { id }, data });
+    await indexLinks(updated);
+  }
   refreshAll();
   return { ok: "saved" };
 }
 
 /** Suppression annulable : le message disparaît pour tout le monde, son auteur de la suppression peut l'annuler pendant 10 minutes. */
-export async function deleteMessage(messageId: string) {
+export async function deleteMessage(messageId: string, applyToCopies = false) {
   const user = await requireUser();
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId }, include: { channel: true } });
   const m = await requireMember(msg.channel.teamId, user.id);
   if (msg.authorId !== user.id && m.role !== "OWNER") throw new Error("Vous ne pouvez pas supprimer ce message.");
   if (!msg.deletedAt) await db.message.update({ where: { id: messageId }, data: { deletedAt: new Date(), deletedById: user.id, pinnedAt: null, pinnedById: null } });
+  // Copies d'une publication dans plusieurs canaux : seulement celles de l'auteur.
+  if (applyToCopies && msg.crossPostId && msg.authorId === user.id)
+    await db.message.updateMany({ where: { crossPostId: msg.crossPostId, authorId: user.id, deletedAt: null, id: { not: messageId } }, data: { deletedAt: new Date(), deletedById: user.id, pinnedAt: null, pinnedById: null } });
   await purgeDeleted();
   refreshAll();
 }
@@ -375,6 +404,10 @@ export async function undoDeleteMessage(messageId: string) {
     data: { deletedAt: null, deletedById: null },
   });
   if (res.count === 0) throw new Error("Le délai d’annulation est dépassé.");
+  // Copies supprimées en même temps (publication dans plusieurs canaux).
+  const msg = await db.message.findUnique({ where: { id: messageId }, select: { crossPostId: true } });
+  if (msg?.crossPostId)
+    await db.message.updateMany({ where: { crossPostId: msg.crossPostId, deletedById: user.id, deletedAt: { gt: undoDeadline() } }, data: { deletedAt: null, deletedById: null } });
   refreshAll();
 }
 
@@ -687,6 +720,7 @@ export async function renameConversation(conversationId: string, _: FormState, f
   if (!conv.isGroup) return { error: "Seules les conversations de groupe peuvent être nommées." };
   const title = String(formData.get("title") ?? "").trim().slice(0, 80) || null;
   await db.conversation.update({ where: { id: conversationId }, data: { title } });
+  if (title !== conv.title) await systemMessage(conversationId, user.id, title ? `${user.name} a renommé le groupe en « ${title} »` : `${user.name} a retiré le nom du groupe`);
   refreshAll();
   return { ok: "Nom enregistré." };
 }
@@ -706,7 +740,14 @@ export async function addConversationMembers(conversationId: string, _: FormStat
     refreshAll();
     redirect(`/conversations/${group.id}`);
   }
-  await db.conversationMember.createMany({ data: ids.map((userId) => ({ conversationId, userId })), skipDuplicates: true });
+  // Historique partagé : tout (défaut), aucun, ou les N derniers jours ; la lecture, la recherche et les épinglés le respectent.
+  const history = String(formData.get("history") ?? "all");
+  const days = { "1": 1, "7": 7, "30": 30 }[history];
+  const historyFrom = history === "none" ? new Date() : days ? new Date(Date.now() - days * 86400_000) : null;
+  await db.conversationMember.createMany({ data: ids.map((userId) => ({ conversationId, userId, historyFrom })), skipDuplicates: true });
+  const added = await db.user.findMany({ where: { id: { in: ids } }, select: { name: true }, orderBy: { name: "asc" } });
+  const shared = history === "none" ? " sans partager l’historique" : days ? ` et a partagé l’historique des ${days === 1 ? "dernières 24 heures" : `${days} derniers jours`}` : "";
+  await systemMessage(conversationId, user.id, `${user.name} a ajouté ${namesList(added.map((a) => a.name))}${shared}`);
   refreshAll();
   return { ok: "Personnes ajoutées." };
 }
@@ -718,6 +759,7 @@ export async function leaveConversation(conversationId: string) {
   if (!conv.isGroup) throw new Error("On ne peut pas quitter une conversation à deux.");
   await db.conversationMember.delete({ where: { id: m.id } });
   if ((await db.conversationMember.count({ where: { conversationId } })) === 0) await db.conversation.delete({ where: { id: conversationId } });
+  else await systemMessage(conversationId, user.id, `${user.name} a quitté la conversation`);
   refreshAll();
   redirect("/conversations");
 }
