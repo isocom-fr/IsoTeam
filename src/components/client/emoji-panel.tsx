@@ -29,8 +29,9 @@ export function pushRecentEmoji(e: string) {
  * Sélecteur d'émojis façon Teams : recherche en haut, sections défilantes (Récent, Smileys, Gestes…),
  * barre de catégories en bas. Images Fluent Emoji.
  */
-export function EmojiPanel({ onPick, autoFocus = true }: { onPick: (e: string) => void; autoFocus?: boolean }) {
-  const [q, setQ] = useState("");
+export function EmojiPanel({ onPick, autoFocus = true, query }: { onPick: (e: string) => void; autoFocus?: boolean; /** Recherche fournie par le sélecteur unique (lot D3) : le champ interne est masqué. */ query?: string }) {
+  const [ownQ, setQ] = useState("");
+  const q = query ?? ownQ;
   const [recent] = useState(readRecentEmojis);
   const [active, setActive] = useState(recent.length ? "recent" : "smileys");
   const scroller = useRef<HTMLDivElement>(null);
@@ -52,10 +53,10 @@ export function EmojiPanel({ onPick, autoFocus = true }: { onPick: (e: string) =
 
   return (
     <div className="flex w-[min(340px,calc(100vw-2rem))] flex-col" role="dialog" aria-label="Émojis">
-      <div className="p-2">
+      <div className="p-2" hidden={query !== undefined}>
         <input
-          autoFocus={autoFocus}
-          value={q}
+          autoFocus={autoFocus && query === undefined}
+          value={ownQ}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Trouver un émoji (merci, bravo, café…)"
           aria-label="Rechercher un émoji"
