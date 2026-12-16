@@ -71,36 +71,38 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
   const base = `/t/${team.slug}/${channel.slug}`;
   // Auteurs des réponses repliées (« Ouvrir 5 réponses de … ») : paires distinctes publication / auteur.
   const folded = threads.filter((t) => t._count.replies > SHOWN_REPLIES).map((t) => t.id);
-  const authorPairs = folded.length
-    ? await db.message.groupBy({ by: ["parentId", "authorId"], where: { parentId: { in: folded }, ...visibleTo(user.id) } })
-    : [];
+  const crossIds = [...new Set(threads.map((t) => t.crossPostId).filter((x): x is string => !!x))];
+  const oldest = threads.at(-1);
+  // Requêtes indépendantes les unes des autres : lancées en même temps (un seul aller-retour d'attente).
+  const [authorPairs, [teamPeople, recentFiles], copies, older] = await Promise.all([
+    // Auteurs des réponses repliées (« Ouvrir 5 réponses de … ») : paires distinctes publication / auteur.
+    folded.length ? db.message.groupBy({ by: ["parentId", "authorId"], where: { parentId: { in: folded }, ...visibleTo(user.id) } }) : Promise.resolve([]),
+    // Panneau Détails : membres de l'équipe, 5 derniers fichiers.
+    details
+      ? Promise.all([
+          db.membership.findMany({ where: { teamId: team.id, user: { active: true } }, include: { user: true }, orderBy: [{ role: "asc" }, { user: { name: "asc" } }] }),
+          db.file.findMany({ where: { channelId: channel.id }, orderBy: { createdAt: "desc" }, take: 5 }),
+        ])
+      : Promise.resolve([[], []] as const),
+    // Publications dans plusieurs canaux : « Publié aussi dans … ».
+    crossIds.length
+      ? db.message.findMany({ where: { crossPostId: { in: crossIds }, deletedAt: null }, select: { id: true, crossPostId: true, channel: { select: { name: true, isDefault: true, team: { select: { name: true } } } } } })
+      : Promise.resolve([]),
+    // Page suivante : l'ancre est l'activité de la PAGE-ième publication plus ancienne que la dernière affichée.
+    oldest
+      ? db.message.findMany({
+          where: { channelId: channel.id, parentId: null, ...visibleTo(user.id), lastActivityAt: { lt: oldest.lastActivityAt } },
+          orderBy: [{ lastActivityAt: "desc" }, { id: "desc" }],
+          take: PAGE,
+          select: { lastActivityAt: true },
+        })
+      : Promise.resolve([]),
+  ]);
   const authorNames = new Map(members.map((m) => [m.id, m.name.split(" ")[0]]));
   const unknown = [...new Set(authorPairs.map((a) => a.authorId))].filter((id) => !authorNames.has(id));
   if (unknown.length) for (const u of await db.user.findMany({ where: { id: { in: unknown } }, select: { id: true, name: true } })) authorNames.set(u.id, u.name.split(" ")[0]);
-  // Panneau Détails : membres de l'équipe, épinglés, 5 derniers fichiers.
-  const [teamPeople, recentFiles] = details
-    ? await Promise.all([
-        db.membership.findMany({ where: { teamId: team.id, user: { active: true } }, include: { user: true }, orderBy: [{ role: "asc" }, { user: { name: "asc" } }] }),
-        db.file.findMany({ where: { channelId: channel.id }, orderBy: { createdAt: "desc" }, take: 5 }),
-      ])
-    : [[], []];
-  // Publications dans plusieurs canaux : « Publié aussi dans … ».
-  const crossIds = [...new Set(threads.map((t) => t.crossPostId).filter((x): x is string => !!x))];
-  const copies = crossIds.length
-    ? await db.message.findMany({ where: { crossPostId: { in: crossIds }, deletedAt: null }, select: { id: true, crossPostId: true, channel: { select: { name: true, isDefault: true, team: { select: { name: true } } } } } })
-    : [];
   const alsoIn = (t: { id: string; crossPostId: string | null }) =>
     t.crossPostId ? copies.filter((c) => c.crossPostId === t.crossPostId && c.id !== t.id).map((c) => `${c.channel.team.name} › ${channelLabel(c.channel)}`) : [];
-  // Page suivante : l'ancre est l'activité de la PAGE-ième publication plus ancienne que la dernière affichée.
-  const oldest = threads.at(-1);
-  const older = oldest
-    ? await db.message.findMany({
-        where: { channelId: channel.id, parentId: null, ...visibleTo(user.id), lastActivityAt: { lt: oldest.lastActivityAt } },
-        orderBy: [{ lastActivityAt: "desc" }, { id: "desc" }],
-        take: PAGE,
-        select: { lastActivityAt: true },
-      })
-    : [];
   const moreHref = older.length ? `${base}?${new URLSearchParams({ depuis: older.at(-1)!.lastActivityAt.toISOString() })}` : null;
   // Réglage « plus anciennes d'abord » : même fenêtre (pagination du lot A), affichée du plus ancien au plus récent.
   const oldestFirst = user.channelOldestFirst;
