@@ -144,7 +144,7 @@ async function TeamsPanel() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-14 shrink-0 items-center justify-between px-4">
-        <h1 className="font-display text-lg font-bold text-navy">Équipes</h1>
+        <h1 className="screen-title">Équipes</h1>
         <div className="flex items-center gap-0.5">
           <Link href="/teams" className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text" title="Parcourir les équipes" aria-label="Parcourir les équipes">
             <IconCompass width={18} height={18} />

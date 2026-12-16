@@ -52,7 +52,7 @@ export async function ConversationView({
   range?: { depuis?: string; jusqua?: string };
   /** Adresse de la vue (avec ses paramètres) à laquelle ajouter depuis / jusqua ; par défaut /conversations/<id> */
   linkBase?: string;
-  /** Lien « Ouvrir dans Messages » (affiché depuis les Notifications) */
+  /** Lien « Ouvrir dans Conversation » (affiché depuis Activité) */
   openHref?: string;
   /** Panneau Détails ouvert (?details=1, page Messages seulement) */
   details?: boolean;
@@ -138,7 +138,7 @@ export async function ConversationView({
         </div>
         {openHref && (
           <Link href={openHref} className="hidden shrink-0 rounded px-2 py-1 text-sm text-navy hover:bg-black/5 sm:block">
-            Ouvrir dans Messages
+            Ouvrir dans Conversation
           </Link>
         )}
         <ConversationSearch conversationId={conv.id} />

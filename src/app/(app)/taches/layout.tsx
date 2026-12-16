@@ -23,7 +23,7 @@ async function TasksPanel() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-14 shrink-0 items-center justify-between px-4">
-        <h1 className="font-display text-lg font-bold text-navy">Tâches</h1>
+        <h1 className="screen-title">Tâches</h1>
         <Link href="/taches?nouveau=1" className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text" title="Créer un projet" aria-label="Créer un projet">
           <IconPlus width={18} height={18} />
         </Link>
