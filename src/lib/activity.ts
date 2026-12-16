@@ -23,6 +23,8 @@ export type ActivityItem = {
   /** Emplacement : équipe › canal, ou « Messages » › titre de la conversation */
   team: string;
   channel: string;
+  /** Canal concerné (sources de canal) : « Gérer les notifications » du menu */
+  channelId?: string;
   emoji?: string;
   /** Tâches : carte concernée et tableau */
   cardId?: string;
@@ -160,6 +162,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       threadId: m.parentId ?? m.id,
       team: m.channel.team.name,
       channel: channelLabel(m.channel),
+      channelId: m.channel.id,
       via: via === "equipe" ? "équipe" : via,
     })),
     ...posts
@@ -175,6 +178,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
         threadId: m.parentId ?? m.id,
         team: m.channel.team.name,
         channel: channelLabel(m.channel),
+      channelId: m.channel.id,
       })),
     ...replies
       .filter((m) => !mentionIds.has(m.id))
@@ -188,6 +192,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
         threadId: m.parentId!,
         team: m.channel.team.name,
         channel: channelLabel(m.channel),
+      channelId: m.channel.id,
       })),
     ...reactions.map((r) => ({
       key: `x-${r.id}`,
@@ -199,6 +204,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       threadId: r.message.parentId ?? r.message.id,
       team: r.message.channel.team.name,
       channel: channelLabel(r.message.channel),
+      channelId: r.message.channel.id,
       emoji: r.emoji,
     })),
     ...chatMentionCandidates
@@ -262,6 +268,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
         threadId: r.message.parentId ?? r.message.id,
         team: r.message.channel.team.name,
         channel: channelLabel(r.message.channel),
+      channelId: r.message.channel.id,
         verb: "Rappel",
       });
     else if (r.chatMessage && !r.chatMessage.deletedAt && r.chatMessage.conversation.members.some((m) => m.user.id === userId))
@@ -280,9 +287,12 @@ export async function loadActivity(user: { id: string; name: string; activityRea
         verb: "Rappel",
       });
   }
-  const sorted = items.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 80);
-  const states = new Map(
-    (await db.activityState.findMany({ where: { userId, key: { in: sorted.map((i) => i.key) } } })).map((s) => [s.key, s.read]),
-  );
-  return sorted.map((i) => ({ ...i, read: states.get(i.key) ?? i.at <= user.activityReadAt }));
+  const all = items.sort((a, b) => b.at.getTime() - a.at.getTime());
+  const rows = await db.activityState.findMany({ where: { userId, key: { in: all.map((i) => i.key) } }, select: { key: true, read: true, dismissed: true } });
+  const states = new Map(rows.map((s) => [s.key, s]));
+  // « Supprimer » (lot D2) : retirée de ma liste, sans toucher aux autres personnes.
+  return all
+    .filter((i) => !states.get(i.key)?.dismissed)
+    .slice(0, 80)
+    .map((i) => ({ ...i, read: states.get(i.key)?.read ?? i.at <= user.activityReadAt }));
 }

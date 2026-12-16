@@ -693,8 +693,22 @@ export async function markAllActivityRead() {
   const user = await requireUser();
   await db.$transaction([
     db.user.update({ where: { id: user.id }, data: { activityReadAt: new Date() } }),
-    db.activityState.deleteMany({ where: { userId: user.id } }),
+    // Les notifications retirées de la liste le restent.
+    db.activityState.deleteMany({ where: { userId: user.id, dismissed: false } }),
   ]);
+  refreshAll();
+}
+
+/** « Supprimer » une notification : la retire de ma liste Activité (lot D2). */
+export async function dismissActivity(keys: string[]) {
+  const user = await requireUser();
+  const valid = [...new Set(keys)].filter((k) => ACTIVITY_KEY_RE.test(k)).slice(0, 200);
+  if (valid.length === 0) return;
+  await db.$transaction(
+    valid.map((key) =>
+      db.activityState.upsert({ where: { userId_key: { userId: user.id, key } }, create: { userId: user.id, key, read: true, dismissed: true }, update: { read: true, dismissed: true } }),
+    ),
+  );
   refreshAll();
 }
 

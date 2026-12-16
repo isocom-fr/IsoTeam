@@ -1,16 +1,65 @@
 "use client";
 
-import { useEffect, useRef, useTransition } from "react";
-import { markAllActivityRead, setActivityRead } from "@/lib/actions";
-import { MoreMenu } from "@/components/client/message-actions";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { BellRing, CheckCheck, Eye, EyeOff, Search, Settings2, Trash2, BellOff, X } from "lucide-react";
+import { dismissActivity, markAllActivityRead, setActivityRead } from "@/lib/actions";
+import { setChannelNotifLevel } from "@/lib/channel-actions";
+import { setConversationMuted } from "@/lib/lotb-actions";
+import { CHANNEL_NOTIF_LEVELS } from "@/lib/channel-notif";
+import { ContextArea, MoreMenu, type MenuItem } from "@/components/client/menu";
+import { useDomFilter } from "@/components/client/list-filter";
 
+/**
+ * En-tête de la liste Activité (lot D2) : loupe pour filtrer la liste, « … » avec Tout marquer comme lu
+ * et Paramètres de notification.
+ */
 export function ActivityTools({ hasUnread }: { hasUnread: boolean }) {
-  const [pending, start] = useTransition();
-  if (!hasUnread) return null;
+  const [, start] = useTransition();
+  const router = useRouter();
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState("");
+  const root = useRef<HTMLElement | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  // La liste est rendue par la page (serveur) : on la retrouve par son identifiant.
+  useEffect(() => {
+    root.current = document.getElementById("activity-list");
+  }, []);
+  useDomFilter(root, query, () => true);
+  useEffect(() => {
+    if (searching) input.current?.focus();
+  }, [searching]);
   return (
-    <button type="button" disabled={pending} onClick={() => start(() => markAllActivityRead())} className="text-xs text-navy hover:underline disabled:opacity-50">
-      Tout marquer comme lu
-    </button>
+    <>
+      <span className="flex items-center gap-0.5">
+        <button type="button" onClick={() => { setSearching(!searching); setQuery(""); }} aria-expanded={searching} className="rounded p-1 text-muted hover:bg-black/5 hover:text-text" aria-label="Filtrer les notifications" title="Filtrer les notifications">
+          <Search size={16} aria-hidden />
+        </button>
+        <MoreMenu
+          label="Options de l’activité"
+          items={[
+            { label: "Tout marquer comme lu", icon: CheckCheck, hidden: !hasUnread, onSelect: () => start(() => markAllActivityRead()) },
+            { label: "Paramètres de notification", icon: Settings2, onSelect: () => router.push("/compte#notif") },
+          ]}
+        />
+      </span>
+      {searching && (
+        <div className="relative order-last mt-2 w-full">
+          <input
+            ref={input}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Escape") { setSearching(false); setQuery(""); } }}
+            placeholder="Filtrer par personne, texte ou canal"
+            aria-label="Filtrer les notifications"
+            className="input h-8 pr-8 text-[13px]"
+          />
+          <button type="button" onClick={() => { setSearching(false); setQuery(""); }} className="absolute right-1.5 top-1.5 rounded p-0.5 text-muted hover:text-text" aria-label="Fermer le filtre">
+            <X size={14} aria-hidden />
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -26,12 +75,47 @@ export function MarkActivityRead({ threadId, keys }: { threadId: string; keys: s
   return null;
 }
 
-export function ActivityItemMenu({ activityKey, read }: { activityKey: string; read: boolean }) {
-  const [, start] = useTransition();
+/** Notification de la liste : « … », clic droit et appui long (lot D2). */
+export function ActivityItemMenu({
+  activityKey,
+  read,
+  channelId,
+  conversationId,
+  children,
+}: {
+  activityKey: string;
+  read: boolean;
+  channelId?: string;
+  conversationId?: string;
+  children: React.ReactNode;
+}) {
+  const [, startT] = useTransition();
+  const router = useRouter();
+  const start = (fn: () => Promise<unknown>) => startT(async () => { await fn(); });
+  const manage: MenuItem[] = channelId
+    ? CHANNEL_NOTIF_LEVELS.map((l) => ({ label: l.label, onSelect: () => start(() => setChannelNotifLevel(channelId, l.id)) }))
+    : conversationId
+      ? [
+          { label: "Mettre la conversation en sourdine", icon: BellOff, onSelect: () => start(() => setConversationMuted(conversationId, true)) },
+          { label: "Réactiver les notifications", icon: BellRing, onSelect: () => start(() => setConversationMuted(conversationId, false)) },
+        ]
+      : [];
+  const items: MenuItem[] = [
+    { label: read ? "Marquer comme non lu" : "Marquer comme lu", icon: read ? EyeOff : Eye, onSelect: () => start(() => setActivityRead([activityKey], !read)) },
+    { label: "Supprimer", icon: Trash2, onSelect: () => start(() => dismissActivity([activityKey])) },
+    {
+      label: "Gérer les notifications",
+      icon: Settings2,
+      sep: true,
+      children: [...manage, { label: "Paramètres de notification", icon: Settings2, sep: manage.length > 0, onSelect: () => router.push("/compte#notif") }],
+    },
+  ];
   return (
-    <MoreMenu
-      label="Options de la notification"
-      items={[{ label: read ? "Marquer comme non lu" : "Marquer comme lu", onSelect: () => start(() => setActivityRead([activityKey], !read)) }]}
-    />
+    <ContextArea items={items} label="Options de la notification">
+      {children}
+      <div className="absolute right-1 top-2 opacity-100 sm:opacity-0 sm:group-hover/item:opacity-100 sm:focus-within:opacity-100 [&:has([aria-expanded=true])]:opacity-100">
+        <MoreMenu label="Options de la notification" items={items} />
+      </div>
+    </ContextArea>
   );
 }
