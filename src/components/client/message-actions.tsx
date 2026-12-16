@@ -81,7 +81,7 @@ export function editLastOwn(selector: string) {
 export const QUOTE_EVENT = "isoteams:quote";
 const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 function quoteMessage(author: string, text: string, date?: string) {
-  const when = date ? new Date(date).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "";
+  const when = date ? new Date(date).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(",", "") : "";
   const body = text.trim().split(/\n+/).slice(0, 6).map((l) => `<p>${escapeHtml(l.slice(0, 300))}</p>`).join("");
   window.dispatchEvent(new CustomEvent(QUOTE_EVENT, { detail: { html: `<blockquote><p><strong>${escapeHtml(author)}</strong>${when ? `  ${when}` : ""}</p>${body}</blockquote><p></p>` } }));
 }

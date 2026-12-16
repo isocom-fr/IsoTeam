@@ -91,7 +91,7 @@ export function ReminderPicker({ kind, id, align = "right", onClose }: { kind: "
                 try {
                   const r = await createReminder(kind, id, when);
                   const d = new Date(r.remindAt);
-                  setDone(d.toLocaleString("fr-FR", { weekday: "long", hour: "2-digit", minute: "2-digit" }).replace(/^/, "le "));
+                  setDone(d.toLocaleString("fr-FR", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(/^/, "le "));
                 } catch (e) {
                   setError(e instanceof Error ? e.message : "Rappel impossible.");
                 }
@@ -121,7 +121,7 @@ export function PresencePicker({ userId, chosen, current, until }: { userId: str
       refreshPresence(userId);
     });
   };
-  const untilLabel = until ? new Date(until).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : null;
+  const untilLabel = until ? new Date(until).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }) : null;
   return (
     <div className="mt-3">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} disabled={pending} className="flex w-full items-center gap-2 rounded-md border border-line px-2.5 py-2 text-left text-sm hover:bg-paper">

@@ -11,6 +11,7 @@
     "setup": "prisma migrate deploy",
     "postinstall": "prisma generate",
     "typecheck": "tsc --noEmit",
+    "test": "TZ=UTC tsx --test tests/*.test.ts",
     "admin:create": "tsx prisma/create-admin.ts",
     "import:planka": "tsx prisma/import-planka.ts",
     "db:exemple": "tsx prisma/seed.ts"

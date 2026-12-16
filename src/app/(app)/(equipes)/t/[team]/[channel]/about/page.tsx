@@ -42,7 +42,7 @@ async function About({ params }: { params: Promise<{ team: string; channel: stri
             </div>
           ))}
         </dl>
-        <p className="text-sm text-muted">Créé le {channel.createdAt.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}.</p>
+        <p className="text-sm text-muted">Créé le {channel.createdAt.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" })}.</p>
 
         {membership ? (
           <ActionForm action={updateChannel.bind(null, channel.id)} className="card space-y-4 p-5">
