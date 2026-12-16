@@ -75,7 +75,7 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
               <Link
                 key={v}
                 href={href(v)}
-                className={`rounded-full border px-3 py-1 text-xs transition ${filtre === v ? "border-navy bg-navy text-white" : "border-line bg-white hover:bg-paper"}`}
+                className={`flex h-6 items-center rounded-full border px-2.5 text-xs transition ${filtre === v ? "border-navy bg-navy text-white" : "border-line bg-transparent hover:border-text/40"}`}
               >
                 {l}
               </Link>

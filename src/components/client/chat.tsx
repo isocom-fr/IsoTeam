@@ -126,7 +126,7 @@ export function ConversationListTools({ hasUnread, sections, children }: { hasUn
             type="button"
             onClick={() => setMode(mode === m.key ? null : m.key)}
             aria-pressed={mode === m.key}
-            className={`rounded-full border px-2.5 py-1 text-xs transition ${mode === m.key ? "border-navy bg-navy text-white" : "border-line bg-white hover:bg-paper"}`}
+            className={`h-6 rounded-full border px-2.5 text-xs transition ${mode === m.key ? "border-navy bg-navy text-white" : "border-line bg-transparent hover:border-text/40"}`}
           >
             {m.label}
           </button>
@@ -239,7 +239,7 @@ export function ListGroup({ storageKey, title, dropSection, defaultOpen = true, 
   };
   return (
     <div data-group data-group-key={key} {...(dropSection !== undefined ? { "data-drop-section": dropSection } : {})} className="rounded-md">
-      <div className="flex items-center gap-1 px-2 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-muted">
+      <div className="flex items-center gap-1 px-2 pb-1 pt-3 text-[14px] font-semibold text-text/80">
         <button type="button" onClick={toggle} aria-expanded={open} className="flex shrink-0 items-center rounded px-0.5 hover:text-text" aria-label={open ? "Replier" : "Déplier"}>
           <span className={`inline-block w-2 transition ${open ? "rotate-90" : ""}`}>›</span>
         </button>

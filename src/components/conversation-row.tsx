@@ -41,18 +41,19 @@ export function ConversationRow({ c, preview = true }: { c: ConversationRowData;
       className="group/row relative"
     >
       <ConversationRowMenu conversationId={c.id} unread={unread} pinned={c.pinned} muted={c.muted} sectionId={c.sectionId} isGroup={c.isGroup}>
-      <ChannelLink href={`/conversations/${c.id}`} className={`${preview ? "!items-start !py-2" : "!py-1.5"} !gap-3 pr-8`}>
+      {/* Ligne de 52 px comme dans Teams (lot D5) : avatar 36 px, nom 14 px, aperçu et heure 12 px. */}
+      <ChannelLink href={`/conversations/${c.id}`} className={`${preview ? "min-h-[52px] !py-1.5" : "min-h-[36px] !py-1"} !gap-3 pr-8`}>
         <ConvAvatar isGroup={c.isGroup} others={c.others} photoId={c.photoId} size={preview ? undefined : 24} />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
-            <span className={`min-w-0 flex-1 truncate ${unread ? "font-bold" : ""} ${c.muted ? "text-muted" : ""}`}>{c.title}</span>
+            <span className={`min-w-0 flex-1 truncate text-[14px] ${unread ? "font-bold" : "font-normal"} ${c.muted ? "text-muted" : ""}`}>{c.title}</span>
             {!preview && badge}
-            <span className="shrink-0 text-[11.5px] font-normal text-muted"><LocalTime iso={c.lastMessageAt} mode="list" /></span>
+            <span className="shrink-0 text-[12px] font-normal text-muted"><LocalTime iso={c.lastMessageAt} mode="list" /></span>
           </span>
           {preview && (
             <span className="flex items-center gap-2">
               <DraftPreview conversationId={c.id}>
-                <span className={`min-w-0 flex-1 truncate text-[12.5px] ${unread ? "font-semibold text-text" : "font-normal text-muted"}`}>{c.preview}</span>
+                <span className={`min-w-0 flex-1 truncate text-[12px] ${unread ? "font-semibold text-text" : "font-normal text-muted"}`}>{c.preview}</span>
               </DraftPreview>
               {badge}
             </span>
@@ -65,5 +66,5 @@ export function ConversationRow({ c, preview = true }: { c: ConversationRowData;
 }
 
 export const SectionTitle = ({ children, first = false }: { children: React.ReactNode; first?: boolean }) => (
-  <li aria-hidden className={`px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted ${first ? "pt-2" : "pt-3"}`}>{children}</li>
+  <li aria-hidden className={`px-2 pb-1 text-[14px] font-semibold text-text/80 ${first ? "pt-2" : "pt-3"}`}>{children}</li>
 );
