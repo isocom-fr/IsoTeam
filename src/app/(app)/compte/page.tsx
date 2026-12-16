@@ -15,7 +15,7 @@ import { Avatar, PageSkeleton } from "@/components/ui";
 import { calendarEnabled, gmailEnabled } from "@/lib/google-calendar";
 import { hasGmailScope } from "@/lib/gmail";
 import { connectGmail, disconnectGmail } from "@/lib/calendar-actions";
-import { DensityPicker, ThemePicker } from "@/components/client/theme";
+import { AppNamesToggle, DensityPicker, ThemePicker } from "@/components/client/theme";
 import { MoreSettings } from "@/components/client/lotb";
 import { ListPrefs } from "@/components/client/list-prefs";
 import { ComposePrefsForm, QuickReactionsEditor } from "@/components/client/compose-prefs";
@@ -113,6 +113,12 @@ async function Account() {
           <section className="card space-y-3 p-5">
             <h3 className="font-semibold">Densité</h3>
             <DensityPicker initial={user.density} />
+          </section>
+        </B>
+        <B>
+          <section className="card space-y-3 p-5">
+            <h3 className="font-semibold">Barre de gauche</h3>
+            <AppNamesToggle initial={user.showAppNames} />
           </section>
         </B>
       </SettingsGroupSection>

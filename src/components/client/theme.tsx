@@ -3,7 +3,8 @@
 import { useEffect, useState, useTransition } from "react";
 import { saveTheme } from "@/lib/theme-actions";
 import { DENSITY_KEY, THEME_KEY, normalizeTheme, type ThemeChoice } from "@/lib/theme";
-import { saveDensity } from "@/lib/theme-actions";
+import { saveDensity, saveShowAppNames } from "@/lib/theme-actions";
+import { Switch } from "@/components/client/switch";
 
 function apply(choice: ThemeChoice) {
   try {
@@ -98,5 +99,21 @@ export function DensityPicker({ initial }: { initial: string | null }) {
         </label>
       ))}
     </div>
+  );
+}
+
+/** Interrupteur « Afficher les noms d'application » (lot D5). */
+export function AppNamesToggle({ initial }: { initial: boolean }) {
+  const [on, setOn] = useState(initial);
+  const [, start] = useTransition();
+  return (
+    <Switch
+      checked={on}
+      label="Afficher les noms d’application dans la barre de gauche"
+      onChange={(v) => {
+        setOn(v);
+        start(() => saveShowAppNames(v));
+      }}
+    />
   );
 }

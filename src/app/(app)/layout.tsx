@@ -48,8 +48,8 @@ const navData = cache(async () => {
 });
 
 async function Rail() {
-  const { unread, activity, teams, isAdmin, links } = await navData();
-  return <RailNav unread={unread} activity={activity} teams={teams} isAdmin={isAdmin} links={links} mailCounter={gmailEnabled()} />;
+  const { user, unread, activity, teams, isAdmin, links } = await navData();
+  return <RailNav showNames={user.showAppNames} unread={unread} activity={activity} teams={teams} isAdmin={isAdmin} links={links} mailCounter={gmailEnabled()} />;
 }
 
 async function Mobile() {
