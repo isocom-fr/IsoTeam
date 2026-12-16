@@ -59,11 +59,12 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
   );
   const [dansType, dansId] = f.dans.includes(":") ? (f.dans.split(":", 2) as [string, string]) : ["", ""];
   const dayMs = 86400_000;
-  const parisToday = parisMidnight(new Date(), 0);
+  const now = new Date();
+  const parisToday = parisMidnight(now, 0);
   const fromDate =
     f.date === "jour" ? parisToday
-    : f.date === "7" ? new Date(Date.now() - 7 * dayMs)
-    : f.date === "30" ? new Date(Date.now() - 30 * dayMs)
+    : f.date === "7" ? new Date(now.getTime() - 7 * dayMs)
+    : f.date === "30" ? new Date(now.getTime() - 30 * dayMs)
     : f.date === "plage" && f.du ? new Date(`${f.du}T00:00:00`)
     : null;
   const toDate = f.date === "plage" && f.au ? new Date(new Date(`${f.au}T00:00:00`).getTime() + dayMs) : null;
