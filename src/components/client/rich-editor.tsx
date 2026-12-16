@@ -371,7 +371,7 @@ function TableMenu({ editor, at, onClose }: { editor: Editor; at: { x: number; y
     ["Supprimer la colonne", () => editor.chain().focus().deleteColumn().run()],
     ["Supprimer le tableau", () => editor.chain().focus().deleteTable().run()],
   ];
-  const w = 260;
+  const w = 300;
   const left = Math.min(at.x, window.innerWidth - w - 8);
   const top = Math.min(at.y, window.innerHeight - items.length * 36 - 16);
   return (
@@ -380,7 +380,7 @@ function TableMenu({ editor, at, onClose }: { editor: Editor; at: { x: number; y
         <li key={label} role="none" className={i === 4 ? "mt-1 border-t border-line pt-1" : ""}>
           <button type="button" role="menuitem" className={`flex w-full items-center px-3 py-1.5 text-left hover:bg-paper ${i === 6 ? "text-red-700" : ""}`} onMouseDown={(e) => { e.preventDefault(); run(); onClose(); }}>
             <span className="flex-1">{label}</span>
-            {kbd && <kbd className="font-sans text-xs text-muted">{kbd}</kbd>}
+            {kbd && <kbd className="ml-3 shrink-0 font-sans text-xs text-muted">{kbd}</kbd>}
           </button>
         </li>
       ))}
@@ -450,7 +450,8 @@ function Drop({ label, icon: Icon, children }: { label: string; icon: LucideIcon
       <button type="button" title={label} aria-label={label} aria-expanded={open} className={btn} onMouseDown={(e) => { e.preventDefault(); setOpen(!open); }}>
         <Icon size={18} strokeWidth={1.75} aria-hidden />
       </button>
-      {open && <div className="absolute left-0 top-full z-40 mt-1 rounded-lg border border-line bg-white p-2 shadow-xl">{children(() => setOpen(false))}</div>}
+      {/* Ouvert au-dessus : la zone de saisie est en bas de l'écran. */}
+      {open && <div className="absolute bottom-full left-0 z-40 mb-1 rounded-lg border border-line bg-white p-2 shadow-xl">{children(() => setOpen(false))}</div>}
     </div>
   );
 }
