@@ -20,10 +20,19 @@ export async function GET() {
       orderBy: { lastMessageAt: "desc" },
       take: 100,
     }),
-    db.user.findMany({ where: { active: true, id: { not: me.id } }, select: { id: true, name: true, title: true }, orderBy: { name: "asc" }, take: 500 }),
+    db.user.findMany({ where: { active: true, id: { not: me.id } }, select: { id: true, name: true, title: true, avatarColor: true }, orderBy: { name: "asc" }, take: 500 }),
   ]);
+  // Personnes récentes (lot D4) : interlocuteurs des dernières conversations à deux.
+  const recent: { id: string; name: string; color: string }[] = [];
+  for (const c of convs) {
+    if (c.isGroup) continue;
+    const o = c.members.find((m) => m.userId !== me.id)?.user;
+    if (o && !recent.some((r) => r.id === o.id)) recent.push({ id: o.id, name: o.name, color: o.avatarColor });
+    if (recent.length >= 8) break;
+  }
   return NextResponse.json(
     {
+      recent,
       items: [
         ...convs.map((c) => ({ kind: "conversation", label: conversationTitle(c, me.id), hint: "Conversation", href: `/conversations/${c.id}` })),
         ...channels.map((c) => ({ kind: "canal", label: c.name, hint: c.team.name, href: `/t/${c.team.slug}/${c.slug}` })),

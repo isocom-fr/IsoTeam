@@ -21,6 +21,7 @@ import { gmailEnabled } from "@/lib/google-calendar";
 import { ThemeSync } from "@/components/client/theme";
 import { PresencePicker, WorkLocationRow } from "@/components/client/lotb";
 import { HeaderMore } from "@/components/client/header-more";
+import { LiveSearch } from "@/components/client/live-search";
 import { Popover } from "@/components/client/menu";
 import { PrefsSync } from "@/components/client/prefs";
 import { FocusFromNotification, QuoteLinks, ReplyShortcuts } from "@/components/client/message-shortcuts";
@@ -186,17 +187,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             Iso<span className="text-coral">Teams</span>
           </span>
         </Link>
-        <form action="/recherche" className="mx-auto hidden w-full max-w-xl sm:block" role="search">
-          <label className="relative block">
-            <span className="sr-only">Rechercher</span>
-            <IconSearch width={16} height={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-white/70" />
-            <input
-              name="q"
-              placeholder="Rechercher des messages, des fichiers et des tâches"
-              className="h-8 w-full rounded-md border border-white/10 bg-white/12 pl-9 pr-3 text-sm text-white outline-none placeholder:text-white/65 focus:bg-white focus:text-text focus:placeholder:text-muted"
-            />
-          </label>
-        </form>
+        {/* usePathname : dans une limite Suspense (rendu préalable). */}
+        <Suspense fallback={<div className="mx-auto hidden w-full max-w-xl sm:block" />}>
+          <LiveSearch />
+        </Suspense>
         <Link href="/recherche" className="ml-auto rounded p-1.5 hover:bg-white/10 sm:hidden" aria-label="Rechercher">
           <IconSearch width={20} height={20} />
         </Link>
