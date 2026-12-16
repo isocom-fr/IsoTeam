@@ -101,7 +101,8 @@ async function UserMenu() {
             {user.title && <p className="truncate text-xs text-muted">{user.title}</p>}
           </div>
         </div>
-        <PresencePicker userId={user.id} chosen={chosenPresence(user)} current={effectivePresence(user)} until={chosenPresence(user) && user.presenceExpiresAt ? user.presenceExpiresAt.toISOString() : null} />
+        {/* La personne affiche ce menu : elle utilise IsoTeams en ce moment (son dernier signal peut dater de son arrivée). */}
+        <PresencePicker userId={user.id} chosen={chosenPresence(user)} current={effectivePresence({ ...user, lastSeenAt: new Date() })} until={chosenPresence(user) && user.presenceExpiresAt ? user.presenceExpiresAt.toISOString() : null} />
         <StatusForm
           message={status.message ?? ""}
           location={status.location ?? ""}

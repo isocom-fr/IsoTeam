@@ -19,7 +19,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/people/[id]">) 
       title: u.title,
       email: u.email,
       color: u.avatarColor,
-      presence: effectivePresence(u),
+      presence: effectivePresence(u.id === me.id ? { ...u, lastSeenAt: new Date() } : u),
       status: status.message,
       location: status.locationLabel,
       lastSeen: u.lastSeenAt?.toISOString() ?? null,

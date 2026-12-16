@@ -7,17 +7,26 @@ import { heartbeat } from "@/lib/actions";
 
 /**
  * Signale au serveur que la personne utilise IsoTeams (onglet visible + clavier, souris ou toucher
- * dans les 2 dernières minutes), au plus une fois par minute. Sert à ne pas envoyer d'e-mail inutile.
+ * dans les 2 dernières minutes), au plus une fois par minute. Sert à la présence et à ne pas envoyer d'e-mail inutile.
+ * Onglet ouvert mais inactif : signal « inactif » toutes les 5 minutes (présence Absent).
  */
 export function Presence() {
   useEffect(() => {
     let lastInput = Date.now();
     let lastBeat = 0;
+    let lastIdleBeat = 0;
     const beat = () => {
       const now = Date.now();
-      if (document.visibilityState !== "visible" || now - lastInput > 2 * 60_000 || now - lastBeat < 60_000) return;
-      lastBeat = now;
-      heartbeat().catch(() => {});
+      if (document.visibilityState === "visible" && now - lastInput <= 2 * 60_000) {
+        if (now - lastBeat < 60_000) return;
+        lastBeat = now;
+        heartbeat().catch(() => {});
+        return;
+      }
+      // IsoTeams ouvert sans activité (ou en arrière-plan) : « Absent » plutôt que « Hors ligne », toutes les 5 min.
+      if (now - lastIdleBeat < 5 * 60_000) return;
+      lastIdleBeat = now;
+      heartbeat(true).catch(() => {});
     };
     const onInput = () => {
       lastInput = Date.now();
