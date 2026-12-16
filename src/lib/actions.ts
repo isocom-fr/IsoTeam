@@ -36,7 +36,7 @@ function refreshAll() {
 
 function safeNext(next: FormDataEntryValue | null) {
   const v = typeof next === "string" ? next : "";
-  return v.startsWith("/") && !v.startsWith("//") ? v : "/teams";
+  return v.startsWith("/") && !v.startsWith("//") ? v : "/accueil";
 }
 
 /* ---------- Présence ---------- */
@@ -93,7 +93,7 @@ export async function signup(_: FormState, formData: FormData): Promise<FormStat
       avatarColor: AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)],
     },
   });
-  await signIn("credentials", { email, password, redirectTo: "/teams" });
+  await signIn("credentials", { email, password, redirectTo: "/accueil" });
 }
 
 export async function loginWithGoogle(formData: FormData) {

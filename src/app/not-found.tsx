@@ -7,7 +7,7 @@ export default function NotFound() {
       <LogoMark size={44} />
       <h1 className="font-display text-xl font-bold text-navy">Page introuvable</h1>
       <p className="max-w-sm text-sm text-muted">Cette page n’existe pas, ou elle appartient à une équipe privée dont vous n’êtes pas membre.</p>
-      <Link href="/teams" className="btn btn-primary mt-2">Retour à mes équipes</Link>
+      <Link href="/accueil" className="btn btn-primary mt-2">Retour à l’accueil</Link>
     </div>
   );
 }

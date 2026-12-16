@@ -22,6 +22,7 @@ import { ThemeSync } from "@/components/client/theme";
 import { PresencePicker, WorkLocationRow } from "@/components/client/lotb";
 import { HeaderMore } from "@/components/client/header-more";
 import { LiveSearch } from "@/components/client/live-search";
+import { NextEvent } from "@/components/client/next-event";
 import { Popover } from "@/components/client/menu";
 import { PrefsSync } from "@/components/client/prefs";
 import { FocusFromNotification, QuoteLinks, ReplyShortcuts } from "@/components/client/message-shortcuts";
@@ -183,12 +184,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </Suspense>
       <CommandPalette />
       <header className="flex h-12 shrink-0 items-center gap-3 bg-navy px-3 text-white">
-        <Link href="/teams" className="flex shrink-0 items-center gap-2 md:w-[260px]" aria-label="IsoTeams, accueil">
+        <Link href="/accueil" className="flex shrink-0 items-center gap-2 md:w-[260px] lg:w-auto lg:pr-2" aria-label="IsoTeams, accueil">
           <LogoMark size={28} onDark />
           <span className="font-display text-[17px] font-bold tracking-tight">
             Iso<span className="text-coral">Teams</span>
           </span>
         </Link>
+        {/* Prochain événement de l'agenda (écrans larges). */}
+        <NextEvent />
         {/* usePathname : dans une limite Suspense (rendu préalable). */}
         <Suspense fallback={<div className="mx-auto hidden w-full max-w-xl sm:block" />}>
           <LiveSearch />

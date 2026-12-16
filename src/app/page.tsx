@@ -9,7 +9,7 @@ async function HeaderCta() {
   await io(); // voir requireUser : Auth.js lit des valeurs aléatoires
   const session = await auth();
   return session?.user ? (
-    <Link href="/teams" className="btn btn-primary">Ouvrir IsoTeams</Link>
+    <Link href="/accueil" className="btn btn-primary">Ouvrir IsoTeams</Link>
   ) : (
     // Pas de lien « Se connecter » ici : le bouton principal de la page y mène déjà.
     signupOpen() ? <Link href="/signup" className="btn btn-primary hidden sm:inline-flex">Créer un compte</Link> : null

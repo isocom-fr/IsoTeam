@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "IsoTeams",
     description: "L’espace de travail des équipes Isocom.",
     lang: "fr",
-    start_url: "/teams",
+    start_url: "/accueil",
     scope: "/",
     display: "standalone",
     background_color: "#ffffff",
