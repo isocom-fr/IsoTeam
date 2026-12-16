@@ -20,6 +20,7 @@ import { getDevicePolicies, wantsDevice } from "@/lib/device-policy";
 import { gmailEnabled } from "@/lib/google-calendar";
 import { ThemeSync } from "@/components/client/theme";
 import { PresencePicker } from "@/components/client/lotb";
+import { Popover } from "@/components/client/menu";
 import { CommandPalette, DraftJanitor, Onboarding } from "@/components/client/lotb-shell";
 import { chosenPresence, effectivePresence } from "@/lib/presence";
 
@@ -84,11 +85,8 @@ async function UserMenu() {
   const { user, links } = await navData();
   const status = currentStatus(user);
   return (
-    <details className="relative">
-      <summary className="flex cursor-pointer list-none items-center rounded-full outline-none ring-white/60 focus-visible:ring-2 [&::-webkit-details-marker]:hidden" aria-label="Mon compte">
-        <span className="rounded-full ring-2 ring-white/70"><Avatar id={user.id} name={user.name} color={user.avatarColor} size={30} /></span>
-      </summary>
-      <div className="absolute right-0 top-11 z-50 w-72 rounded-lg border border-line bg-white p-3 text-text shadow-xl">
+    <Popover label="Mon compte" width={288} button={<span className="rounded-full ring-2 ring-white/70"><Avatar id={user.id} name={user.name} color={user.avatarColor} size={30} /></span>}>
+      <div>
         <div className="mb-2 flex items-center justify-between">
           <span className="font-display text-sm font-bold text-navy">ISOCOM</span>
           <LogoutForm />
@@ -122,7 +120,7 @@ async function UserMenu() {
           </div>
         )}
       </div>
-    </details>
+    </Popover>
   );
 }
 
