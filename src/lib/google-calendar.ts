@@ -9,19 +9,31 @@ export const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.readonly
 export const calendarEnabled = () =>
   process.env.GOOGLE_CALENDAR === "true" && Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
 
+/**
+ * Agenda en écriture (lot C6) : répondre aux invitations et créer des réunions Google Meet.
+ * Droit calendar.events, demandé seulement si GOOGLE_CALENDAR_WRITE=true (apphosting.yaml) ; chacun l'accorde une fois.
+ */
+export const CALENDAR_EVENTS_SCOPE = "https://www.googleapis.com/auth/calendar.events";
+export const calendarWriteEnabled = () => calendarEnabled() && process.env.GOOGLE_CALENDAR_WRITE === "true";
+
 /** Compteur de mails non lus (droit gmail.labels, non sensible : libellés et compteurs, aucun contenu de mail). */
 export const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.labels";
 export const gmailEnabled = () =>
   process.env.GOOGLE_GMAIL === "true" && Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
 
 /** Droits Google supplémentaires demandés selon les modules actifs (agenda, compteur de mails). */
-export function extraScopes() {
-  return [calendarEnabled() ? CALENDAR_SCOPE : null, gmailEnabled() ? GMAIL_SCOPE : null].filter((s): s is string => Boolean(s));
+export function extraScopes(withWrite = false) {
+  return [calendarEnabled() ? CALENDAR_SCOPE : null, withWrite && calendarWriteEnabled() ? CALENDAR_EVENTS_SCOPE : null, gmailEnabled() ? GMAIL_SCOPE : null].filter((s): s is string => Boolean(s));
 }
 
 /** Paramètres d'autorisation Google pour obtenir un accès hors ligne aux modules actifs. */
-export function offlineParams(): Record<string, string> {
-  const extra = extraScopes();
+/**
+ * withWrite : ajoute le droit d'écriture de l'agenda (lot C6). Il n'est demandé que depuis l'agenda (« Autoriser »),
+ * jamais à la connexion, pour qu'un écran de consentement incomplet ne bloque pas la connexion Google de tous.
+ * include_granted_scopes garde ensuite le droit accordé lors des connexions suivantes.
+ */
+export function offlineParams(withWrite = false): Record<string, string> {
+  const extra = extraScopes(withWrite);
   return extra.length ? { scope: ["openid", "email", "profile", ...extra].join(" "), access_type: "offline", include_granted_scopes: "true" } : {};
 }
 
@@ -59,7 +71,7 @@ type GoogleAccount = { refresh_token?: string; access_token?: string; expires_at
 export async function storeGoogleToken(userId: string, account: GoogleAccount) {
   const scope = account.scope ?? "";
   const granted = scope.split(" ");
-  if (!granted.includes(CALENDAR_SCOPE) && !granted.includes(GMAIL_SCOPE)) return;
+  if (!granted.includes(CALENDAR_SCOPE) && !granted.includes(GMAIL_SCOPE) && !granted.includes(CALENDAR_EVENTS_SCOPE)) return;
   const expiresAt = account.expires_at ? new Date(account.expires_at * 1000) : null;
   const existing = await db.googleToken.findUnique({ where: { userId } });
   if (account.refresh_token) {
@@ -140,6 +152,12 @@ export type CalendarEvent = {
   meetUrl: string | null;
   htmlLink: string | null;
   color: string;
+  /** Identifiant Google de l'événement (agenda Google seulement) */
+  eventId?: string;
+  /** Ma réponse à l'invitation (accepted, declined, tentative, needsAction) ; absente si je ne suis pas invité */
+  myResponse?: string | null;
+  /** Je suis invité sans être l'organisateur : je peux répondre (lot C6) */
+  canRespond?: boolean;
 };
 
 // Réponses de l'API Google Agenda, vérifiées à la réception (champs utilisés seulement, les autres sont ignorés).
@@ -174,6 +192,7 @@ const GEvents = z.object({
         end: GDate.optional(),
         conferenceData: z.object({ entryPoints: z.array(z.object({ entryPointType: z.string().optional(), uri: z.string().optional() })).optional() }).optional(),
         attendees: z.array(z.object({ self: z.boolean().optional(), responseStatus: z.string().optional() })).optional(),
+        organizer: z.object({ self: z.boolean().optional() }).optional(),
       }),
     )
     .optional(),
@@ -229,6 +248,9 @@ export async function loadCalendar(userId: string, from: Date, to: Date) {
             meetUrl: meet && /^https:\/\//.test(meet) ? meet : null,
             htmlLink: e.htmlLink && /^https:\/\/(www\.)?google\.com\//.test(e.htmlLink) ? e.htmlLink : null,
             color: cal.color,
+            eventId: e.id,
+            myResponse: e.attendees?.find((a) => a.self)?.responseStatus ?? null,
+            canRespond: !!e.attendees?.some((a) => a.self) && !e.organizer?.self,
           };
         })
         .filter((e): e is CalendarEvent => e !== null);
@@ -250,4 +272,54 @@ export async function disconnectCalendar(userId: string) {
       body: new URLSearchParams({ token: refresh }),
     }).catch(() => {});
   }
+}
+
+/** Droit d'écriture accordé par la personne (lot C6). */
+export async function hasCalendarWrite(userId: string) {
+  const t = await db.googleToken.findUnique({ where: { userId }, select: { scope: true } });
+  return !!t?.scope?.split(" ").includes(CALENDAR_EVENTS_SCOPE);
+}
+
+async function gsend(userId: string, method: "POST" | "PATCH", path: string, params: Record<string, string>, body: unknown) {
+  const token = await accessToken(userId);
+  if (!token) throw new CalendarAuthError("Agenda Google non connecté.");
+  const res = await fetch(`${API()}${path}?${new URLSearchParams(params)}`, {
+    method,
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+    cache: "no-store",
+  });
+  if (res.status === 401 || res.status === 403) throw new CalendarAuthError("Google refuse cette action : autorisez IsoTeams à modifier votre agenda.");
+  if (!res.ok) throw new Error("Google n’a pas accepté la demande. Réessayez.");
+  return res.json().catch(() => ({}));
+}
+
+const GEvent = z.object({
+  attendees: z.array(z.object({ email: z.string().optional(), self: z.boolean().optional(), responseStatus: z.string().optional(), comment: z.string().optional() }).passthrough()).optional(),
+});
+
+/** Répond à une invitation : accepte, refuse ou « provisoire », avec un message facultatif (l'organisateur est prévenu). */
+export async function respondToEvent(userId: string, calendarId: string, eventId: string, response: "accepted" | "declined" | "tentative", comment?: string) {
+  const token = await accessToken(userId);
+  if (!token) throw new CalendarAuthError("Agenda Google non connecté.");
+  const path = `/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`;
+  const ev = await gget(userId, token, path, { fields: "attendees" }, GEvent);
+  const attendees = ev.attendees ?? [];
+  if (!attendees.some((a) => a.self)) throw new Error("Vous n’êtes pas invité à cet événement.");
+  const next = attendees.map((a) => (a.self ? { ...a, responseStatus: response, ...(comment ? { comment: comment.slice(0, 300) } : {}) } : a));
+  await gsend(userId, "PATCH", path, { sendUpdates: "all" }, { attendees: next });
+}
+
+/** Crée une réunion dans l'agenda principal avec un lien Google Meet automatique et invite les participants. */
+export async function createMeeting(userId: string, m: { title: string; start: Date; minutes: number; emails: string[]; description?: string }) {
+  const end = new Date(m.start.getTime() + m.minutes * 60_000);
+  const data = (await gsend(userId, "POST", "/calendar/v3/calendars/primary/events", { conferenceDataVersion: "1", sendUpdates: "all" }, {
+    summary: m.title,
+    description: m.description,
+    start: { dateTime: m.start.toISOString(), timeZone: "Europe/Paris" },
+    end: { dateTime: end.toISOString(), timeZone: "Europe/Paris" },
+    attendees: m.emails.map((email) => ({ email })),
+    conferenceData: { createRequest: { requestId: randomBytes(12).toString("hex"), conferenceSolutionKey: { type: "hangoutsMeet" } } },
+  })) as { hangoutLink?: string; htmlLink?: string };
+  return { meetUrl: data.hangoutLink ?? null, htmlLink: data.htmlLink ?? null };
 }

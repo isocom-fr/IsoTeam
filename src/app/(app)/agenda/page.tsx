@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/session";
 import { EmptyState, PageSkeleton } from "@/components/ui";
-import { calendarEnabled, CalendarAuthError, loadCalendar, type CalendarEvent } from "@/lib/google-calendar";
+import { calendarEnabled, calendarWriteEnabled, CalendarAuthError, hasCalendarWrite, loadCalendar, type CalendarEvent } from "@/lib/google-calendar";
+import { db } from "@/lib/db";
 import { connectGoogleCalendar, disconnectGoogleCalendar } from "@/lib/calendar-actions";
 import {
   addDays,
@@ -25,7 +26,7 @@ import {
   VIEWS,
   type AgendaView,
 } from "@/lib/agenda";
-import { AddCalendar, AgendaRefresh, NowLine } from "@/components/client/agenda";
+import { AddCalendar, AgendaRefresh, EventDetails, NewMeetingButton, NowLine } from "@/components/client/agenda";
 import { ConfirmAction } from "@/components/client/forms";
 import { HOLIDAYS_FR, ICS_COLORS, loadSubscriptions, type SubscriptionInfo } from "@/lib/ics-subscriptions";
 import { removeCalendarSubscription } from "@/lib/ics-actions";
@@ -43,7 +44,22 @@ function tint(color: string) {
   return /^#[0-9a-f]{6}$/i.test(color) ? `${color}26` : "#e9edf4";
 }
 
-function EventBox({ e, style }: { e: CalendarEvent; style?: React.CSSProperties }) {
+/** Données d'un événement pour la fenêtre de détails (lot C6). */
+function info(e: CalendarEvent) {
+  return {
+    title: e.title,
+    when: e.allDay ? "Toute la journée" : `${fmtDayLong.format(e.start)}, ${fmtTime.format(e.start)} – ${fmtTime.format(e.end)}`,
+    location: e.location,
+    meetUrl: e.meetUrl,
+    htmlLink: e.htmlLink,
+    calendarId: e.calendarId,
+    eventId: e.eventId,
+    myResponse: e.myResponse,
+    canRespond: e.canRespond,
+  };
+}
+
+function EventBox({ e, style, writeOk = false }: { e: CalendarEvent; style?: React.CSSProperties; writeOk?: boolean }) {
   const label = `${e.title}, ${e.allDay ? "toute la journée" : `${fmtTime.format(e.start)} – ${fmtTime.format(e.end)}`}${e.location ? `, ${e.location}` : ""}`;
   const inner = (
     <>
@@ -65,16 +81,13 @@ function EventBox({ e, style }: { e: CalendarEvent; style?: React.CSSProperties 
     <div
       data-event
       className={`group absolute overflow-hidden rounded-[5px] border-l-[3px] py-1 pl-1.5 text-[11.5px] leading-tight text-text ${e.meetUrl ? "pr-11" : "pr-1.5"}`}
-      style={{ ...style, borderLeftColor: e.color, background: tint(e.color) }}
+      style={{ ...style, borderLeftColor: e.color, background: e.canRespond && e.myResponse === "needsAction" ? "transparent" : tint(e.color), ...(e.canRespond && e.myResponse === "needsAction" ? { outline: `1px dashed ${e.color}` } : {}) }}
       title={label}
     >
-      {e.htmlLink ? (
-        <a href={e.htmlLink} target="_blank" rel="noopener noreferrer" className="block hover:underline" aria-label={`${label} (${e.calendarId.startsWith("ics:") ? "ouvrir le lien de l’événement" : "ouvrir dans Google Agenda"})`}>
-          {inner}
-        </a>
-      ) : (
-        inner
-      )}
+      <EventDetails e={info(e)} writeOk={writeOk} className="block w-full text-left hover:underline">
+        {inner}
+        {e.canRespond && e.myResponse === "needsAction" && <span className="sr-only">(invitation en attente de réponse)</span>}
+      </EventDetails>
       {meet}
     </div>
   );
@@ -147,7 +160,7 @@ function Header({ day, view, days, syncedAt }: { day: string; view: AgendaView; 
 }
 
 /** Vue mois (lot C5) : 3 événements par jour puis « +N autres » ; le numéro du jour ouvre la vue jour. */
-function MonthView({ day, days, events }: { day: string; days: string[]; events: CalendarEvent[] }) {
+function MonthView({ day, days, events, writeOk }: { day: string; days: string[]; events: CalendarEvent[]; writeOk: boolean }) {
   const t = today();
   const month = day.slice(0, 7);
   const weeks = Array.from({ length: days.length / 7 }, (_, i) => days.slice(i * 7, i * 7 + 7));
@@ -177,10 +190,10 @@ function MonthView({ day, days, events }: { day: string; days: string[]; events:
                       const cls = "block truncate rounded px-1 text-[11.5px] leading-5";
                       const style = e.allDay ? { background: tint(e.color), borderLeft: `3px solid ${e.color}` } : undefined;
                       const dot = !e.allDay && <span className="mr-1 inline-block h-2 w-2 rounded-full align-middle" style={{ background: e.color }} aria-hidden="true" />;
-                      return e.htmlLink ? (
-                        <a href={e.htmlLink} target="_blank" rel="noopener noreferrer" className={`${cls} hover:bg-black/5`} style={style} title={text}>{dot}{text}</a>
-                      ) : (
-                        <span className={cls} style={style} title={text}>{dot}{text}</span>
+                      return (
+                        <EventDetails e={info(e)} writeOk={writeOk} className={`${cls} w-full text-left hover:bg-black/5`}>
+                          <span style={style} title={text} className="block truncate">{dot}{text}</span>
+                        </EventDetails>
                       );
                     })()}
                   </li>
@@ -199,7 +212,7 @@ function MonthView({ day, days, events }: { day: string; days: string[]; events:
   );
 }
 
-function Grid({ days, events }: { days: string[]; events: CalendarEvent[] }) {
+function Grid({ days, events, writeOk }: { days: string[]; events: CalendarEvent[]; writeOk: boolean }) {
   const t = today();
   const timed = events.filter((e) => !e.allDay);
   const placedByDay = days.map((d) => layoutDay(timed, d));
@@ -230,7 +243,7 @@ function Grid({ days, events }: { days: string[]; events: CalendarEvent[] }) {
               <div key={days[i]} className="space-y-0.5 border-l border-line p-0.5">
                 {list.map((e) => (
                   <div key={e.id} className="relative h-[20px]">
-                    <EventBox e={e} style={{ inset: 0, paddingTop: 2 }} />
+                    <EventBox e={e} writeOk={writeOk} style={{ inset: 0, paddingTop: 2 }} />
                   </div>
                 ))}
               </div>
@@ -255,6 +268,7 @@ function Grid({ days, events }: { days: string[]; events: CalendarEvent[] }) {
                 <EventBox
                   key={e.id}
                   e={e}
+                  writeOk={writeOk}
                   style={{
                     top: (e.top - first * 60) * PX + 1,
                     height: Math.max(e.height * PX - 2, 18),
@@ -331,6 +345,11 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
     );
   }
   const events = [...(google?.events ?? []), ...ics.events].sort((a, b) => a.start.getTime() - b.start.getTime());
+  // Agenda en écriture (lot C6) : activé sur le serveur et accordé par la personne.
+  const writeOn = calendarWriteEnabled() && !!google;
+  const writeOk = writeOn && (await hasCalendarWrite(user.id));
+  const people = writeOk ? await db.user.findMany({ where: { active: true, id: { not: user.id } }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : [];
+  const preselected = typeof sp.avec === "string" ? sp.avec.split(",").slice(0, 50) : [];
 
   const now = new Date();
   const upcoming = events.filter((e) => !e.allDay && e.end > now && e.start.getTime() < now.getTime() + 36 * 3600_000).slice(0, 3);
@@ -415,6 +434,17 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
       </aside>
       <section className="flex min-w-0 flex-1 flex-col">
         <Header day={day} view={view} days={days} syncedAt={now.toISOString()} />
+        {writeOn && !writeOk && (
+          <form action={connectGoogleCalendar} className="flex flex-wrap items-center gap-2 border-b border-line bg-navy-50 px-4 py-2 text-sm">
+            <span className="flex-1">Répondez aux invitations et créez des réunions Google Meet depuis IsoTeams : Google vous demandera une nouvelle autorisation.</span>
+            <button className="btn btn-primary h-8 px-3 text-sm">Autoriser</button>
+          </form>
+        )}
+        {writeOk && (
+          <div className="flex justify-end border-b border-line px-4 py-2">
+            <NewMeetingButton people={people} initialOpen={sp.nouvelle === "1"} preselected={preselected} defaultDay={day < today() ? today() : day} />
+          </div>
+        )}
         {error ? (
           <div className="p-6">
             <EmptyState title="Agenda indisponible" action={<Link href={href(day, view)} className="btn btn-outline">Réessayer</Link>}>
@@ -422,7 +452,7 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
             </EmptyState>
           </div>
         ) : (
-          view === "mois" ? <MonthView day={day} days={days} events={events} /> : <Grid days={days} events={events} />
+          view === "mois" ? <MonthView day={day} days={days} events={events} writeOk={writeOk} /> : <Grid days={days} events={events} writeOk={writeOk} />
         )}
       </section>
     </div>

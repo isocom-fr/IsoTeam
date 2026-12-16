@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/client/forms";
 import { addCalendarSubscription } from "@/lib/ics-actions";
+import { createMeetingAction, respondInvitation } from "@/lib/calendar-actions";
 
 /** Recharge l'agenda toutes les 5 minutes (et au retour sur l'onglet) ; affiche l'heure de la dernière synchronisation. */
 export function AgendaRefresh({ syncedAt }: { syncedAt: string }) {
@@ -100,5 +101,160 @@ export function AddCalendar({ colors, isAdmin, holidays, label = "+ Ajouter un c
         <button type="button" onClick={() => setOpen(false)} className="btn btn-ghost">Fermer</button>
       </div>
     </ActionForm>
+  );
+}
+
+type EventInfo = {
+  title: string;
+  when: string;
+  location: string | null;
+  meetUrl: string | null;
+  htmlLink: string | null;
+  calendarId: string;
+  eventId?: string;
+  myResponse?: string | null;
+  canRespond?: boolean;
+};
+
+const RESPONSES: [("accepted" | "tentative" | "declined"), string][] = [
+  ["accepted", "Accepter"],
+  ["tentative", "Provisoire"],
+  ["declined", "Refuser"],
+];
+
+/**
+ * Clic sur un événement (lot C6) : détails, « Rejoindre Meet », « Ouvrir dans Google Agenda » et, pour une invitation,
+ * Accepter / Provisoire / Refuser avec un message facultatif (si l'agenda en écriture est autorisé).
+ */
+export function EventDetails({ e, writeOk, className, children }: { e: EventInfo; writeOk: boolean; className?: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<React.CSSProperties>({});
+  const [comment, setComment] = useState("");
+  const [state, setState] = useState<string | null>(null);
+  const [mine, setMine] = useState(e.myResponse ?? null);
+  const [pending, start] = useTransition();
+  const box = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (ev: PointerEvent) => {
+      if (!box.current?.contains(ev.target as Node) && !btn.current?.contains(ev.target as Node)) setOpen(false);
+    };
+    const onKey = (ev: KeyboardEvent) => ev.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  const respond = (r: "accepted" | "tentative" | "declined") =>
+    start(async () => {
+      setState(null);
+      try {
+        await respondInvitation(e.calendarId, e.eventId!, r, comment);
+        setMine(r);
+        setState("Réponse envoyée à l’organisateur.");
+      } catch (err) {
+        setState(err instanceof Error ? err.message : "Réponse impossible.");
+      }
+    });
+  return (
+    <>
+      <button
+        ref={btn}
+        type="button"
+        className={className}
+        onClick={(ev) => {
+          const r = ev.currentTarget.getBoundingClientRect();
+          const w = 300;
+          const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+          const top = r.bottom + 260 > window.innerHeight ? Math.max(8, r.top - 260) : r.bottom + 4;
+          setPos({ position: "fixed", left, top, width: w });
+          setOpen(!open);
+        }}
+        aria-expanded={open}
+      >
+        {children}
+      </button>
+      {open && (
+        <div ref={box} role="dialog" aria-label={e.title} style={pos} className="z-50 space-y-2 rounded-lg border border-line bg-white p-3 text-left text-sm text-text shadow-2xl">
+          <p className="font-semibold">{e.title}</p>
+          <p className="text-xs text-muted">{e.when}{e.location ? ` · ${e.location}` : ""}</p>
+          <div className="flex flex-wrap gap-2">
+            {e.meetUrl && <a href={e.meetUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary h-7 px-2.5 text-xs">Rejoindre Meet</a>}
+            {e.htmlLink && <a href={e.htmlLink} target="_blank" rel="noopener noreferrer" className="btn btn-ghost h-7 px-2.5 text-xs">Ouvrir dans Google Agenda ↗</a>}
+          </div>
+          {e.canRespond && e.eventId && writeOk && (
+            <div className="space-y-2 border-t border-line pt-2">
+              <p className="text-xs font-semibold">
+                Votre réponse{mine && mine !== "needsAction" ? ` : ${RESPONSES.find(([r]) => r === mine)?.[1] ?? mine}` : ""}
+              </p>
+              <input value={comment} onChange={(ev) => setComment(ev.target.value)} maxLength={300} placeholder="Message facultatif" aria-label="Message à l’organisateur" className="input h-8 text-xs" />
+              <div className="flex gap-1.5">
+                {RESPONSES.map(([r, l]) => (
+                  <button key={r} type="button" disabled={pending} onClick={() => respond(r)} className={`btn h-7 px-2.5 text-xs ${mine === r ? "btn-primary" : "btn-ghost border border-line"}`}>
+                    {l}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {e.canRespond && !writeOk && <p className="border-t border-line pt-2 text-xs text-muted">Pour répondre d’ici, autorisez IsoTeams à modifier votre agenda (bandeau en haut de l’agenda).</p>}
+          {state && <p role="status" className="text-xs text-navy">{state}</p>}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** « Nouvelle réunion » (lot C6) : titre, participants IsoTeams, date, heure, durée ; lien Meet automatique. */
+export function NewMeetingButton({ people, initialOpen = false, preselected = [], defaultDay }: { people: { id: string; name: string }[]; initialOpen?: boolean; preselected?: string[]; defaultDay: string }) {
+  const [open, setOpen] = useState(initialOpen);
+  const [q, setQ] = useState("");
+  const [state, action, pending] = useActionState(createMeetingAction, undefined);
+  const shown = people.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="btn btn-primary">+ Nouvelle réunion</button>
+      {open && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-3" onPointerDown={(ev) => ev.target === ev.currentTarget && setOpen(false)}>
+          <form action={action} role="dialog" aria-modal="true" aria-label="Nouvelle réunion" className="max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-xl bg-white p-5 text-sm text-text shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[18px] font-bold">Nouvelle réunion</h2>
+              <button type="button" onClick={() => setOpen(false)} className="rounded p-1 text-muted hover:bg-black/5" aria-label="Fermer">✕</button>
+            </div>
+            <input name="title" required maxLength={200} placeholder="Titre" aria-label="Titre" className="input" autoFocus />
+            <div className="grid grid-cols-3 gap-2">
+              <label className="text-xs">Date<input type="date" name="date" required defaultValue={defaultDay} className="input mt-0.5 h-9" /></label>
+              <label className="text-xs">Heure<input type="time" name="time" required step={300} defaultValue="09:00" className="input mt-0.5 h-9" /></label>
+              <label className="text-xs">
+                Durée
+                <select name="minutes" defaultValue="30" className="input mt-0.5 h-9">
+                  {[15, 30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m < 60 ? `${m} min` : `${m / 60} h${m % 60 ? " 30" : ""}`}</option>)}
+                </select>
+              </label>
+            </div>
+            <fieldset className="space-y-1">
+              <legend className="text-xs font-semibold">Participants</legend>
+              <input value={q} onChange={(ev) => setQ(ev.target.value)} placeholder="Filtrer" aria-label="Filtrer les participants" className="input h-8 text-xs" />
+              <div className="max-h-40 space-y-0.5 overflow-y-auto">
+                {shown.map((p) => (
+                  <label key={p.id} className="flex items-center gap-2"><input type="checkbox" name="people" value={p.id} defaultChecked={preselected.includes(p.id)} /> {p.name}</label>
+                ))}
+              </div>
+            </fieldset>
+            <textarea name="description" maxLength={2000} placeholder="Description (facultatif)" aria-label="Description" className="input min-h-16 text-xs" />
+            <p className="text-xs text-muted">La réunion est créée dans votre agenda Google avec un lien Google Meet ; les participants reçoivent l’invitation.</p>
+            {state?.error && <p role="alert" className="text-xs text-red-700">{state.error}</p>}
+            {state?.ok && <p role="status" className="break-all text-xs text-navy">{state.ok}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setOpen(false)} className="btn btn-ghost">Fermer</button>
+              <button className="btn btn-primary" disabled={pending}>{pending ? "Création…" : "Créer la réunion"}</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </>
   );
 }
