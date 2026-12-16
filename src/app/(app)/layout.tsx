@@ -21,6 +21,7 @@ import { gmailEnabled } from "@/lib/google-calendar";
 import { ThemeSync } from "@/components/client/theme";
 import { PresencePicker } from "@/components/client/lotb";
 import { Popover } from "@/components/client/menu";
+import { PrefsSync } from "@/components/client/prefs";
 import { CommandPalette, DraftJanitor, Onboarding } from "@/components/client/lotb-shell";
 import { chosenPresence, effectivePresence } from "@/lib/presence";
 
@@ -76,6 +77,11 @@ async function FirstRun() {
 }
 
 /** Apparence enregistrée dans le compte, recopiée sur l'appareil. */
+async function Prefs() {
+  const { user } = await navData();
+  return <PrefsSync prefs={{ enterSends: user.enterSends, quickReactions: user.quickReactions, skinTone: user.skinTone, rightClickActions: user.rightClickActions }} />;
+}
+
 async function Theme() {
   const { user } = await navData();
   return <ThemeSync theme={user.theme} />;
@@ -134,6 +140,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </Suspense>
       <Suspense fallback={null}>
         <Theme />
+      </Suspense>
+      <Suspense fallback={null}>
+        <Prefs />
       </Suspense>
       <Suspense fallback={null}>
         <FirstRun />
