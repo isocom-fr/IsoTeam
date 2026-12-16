@@ -41,6 +41,7 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | ConversationMember (lot B) | mutedAt, typingAt, pinnedAt, hiddenAt | sourdine, « en train d'écrire », épinglée, masquée jusqu'au prochain message |
 | User (lot B) | presence, presenceExpiresAt, onboardedAt, weeklyDigest | présence choisie et sa durée, prise en main, résumé du lundi |
 | ConversationSection (lot C1) | userId, name, position | sections personnelles de la liste ; ConversationMember.sectionId (null = liste générale, section supprimée : retour à la liste générale) |
+| User (lot C2) | enterSends, quickReactions, skinTone, rightClickActions | touche Entrée, 4 réactions rapides et teinte de peau, actions au clic droit (lus par `components/client/prefs.tsx`) |
 | User / Membership (lot C1) | listMutedSection, listPreview ; Membership.hidden | section « En sourdine » et aperçu dans la liste ; équipe rangée dans « Équipes masquées » (les mentions notifient toujours) |
 | Reminder, ThreadMute, ScheduledMessage, ChatFile | | « Rappelez-le moi », « Ne plus suivre », messages planifiés, pièces jointes des conversations |
 | AppLink | label, url, icon, iconUrl?, position, enabled | raccourcis externes, ouverts dans un nouvel onglet |
@@ -135,6 +136,7 @@ Inventaire fait sur un compte d'une autre organisation, puis complété sur le c
 - Recherche rapide Ctrl+K ; recherche dans une conversation ; onglet Fichiers de chaque canal.
 - Lot A (15 décembre) : historique complet. Canal trié par dernière activité avec chargement des plus anciennes ; conversations et liste des conversations sans plafond ; trait « Nouveaux messages » et repère « Nouveau » ; recherche insensible aux accents avec pages de résultats ; Activité au-delà de 30 jours.
 - Lot C1 (16 décembre) : liste des conversations avec filtres rapides Non lus / @Mentions / En sourdine, filtre par nom (Ctrl+Maj+F, aussi sur les canaux), sections personnelles (glisser-déposer, menu « Déplacer vers »), section « En sourdine », aperçu désactivable, vue Brouillons, équipes masquées.
+- Lot C2 (16 décembre) : tableaux (barre de mise en forme, clic droit, Ctrl+Alt+= / Ctrl+Alt+-), titre 1, exposant, indice, ligne horizontale, retrait ; « Copier » sur les blocs de code (sans coloration) ; émojis par « : » ; réglage de la touche Entrée ; messages planifiés « Modifier » et « Envoyer maintenant » ; transfert de 5 messages regroupés ; réactions rapides personnalisées et teinte de peau ; « Copier le texte » ; actions au clic droit ; Alt+R / Alt+Maj+R.
 - Lot D1 (16 décembre) : heures toujours en heure de Paris (`npm test`), présence de la personne connectée, menu partagé (`components/client/menu.tsx` : placé contre son bouton, Échap, clic extérieur, défilement, clavier) pour « … » et l'avatar, position de lecture gardée au rafraîchissement avec « Nouveaux messages ↓ », barre d'applications qui tient dans la fenêtre, barre de survol au-dessus de la bulle, aperçu « Ce message a été supprimé » et « A envoyé un GIF / une image / un fichier », photos partout.
 - Discussions de groupe : nom modifiable et image ; conversation avec soi-même.
 - Prise en main à la première connexion ; son de notification.
