@@ -197,7 +197,7 @@ export function MoreSettings({ weekly, mailOn }: { weekly: boolean; mailOn: bool
       </label>
       <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
         <button type="button" className="btn btn-ghost" onClick={() => start(() => restartOnboarding())}>Revoir la prise en main</button>
-        <span className="text-xs text-muted">Raccourcis : Ctrl+K recherche rapide · Ctrl+Maj+F filtrer la liste · Alt+N nouveau message · ↑ dans une zone de saisie vide : modifier mon dernier message</span>
+        <span className="text-xs text-muted">Raccourcis : Ctrl+K recherche rapide · Ctrl+Maj+F filtrer la liste · Alt+N nouveau message · Alt+R citer le message sous le pointeur (ou le dernier reçu) · Alt+Maj+R répondre au dernier message reçu · ↑ dans une zone de saisie vide : modifier mon dernier message</span>
       </div>
     </div>
   );

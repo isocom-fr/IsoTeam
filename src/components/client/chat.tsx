@@ -20,6 +20,7 @@ import { IconSend, IconX } from "@/components/icons";
 import { GifPreview, type Gif } from "@/components/client/expression-picker";
 import { messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
 import { editLastOwn, MoreMenu, QUOTE_EVENT } from "@/components/client/message-actions";
+import { FOCUS_COMPOSER_EVENT } from "@/components/client/message-shortcuts";
 import { PhotoUpload } from "@/components/client/photo-upload";
 import { ComposerActions, useFileDrop } from "@/components/client/composer-bar";
 import { useTypingPing } from "@/components/client/lotb";
@@ -340,9 +341,17 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
   const drop = useFileDrop((added) => setFiles((cur) => [...cur, ...added].slice(0, 10)));
   // « Répondre avec une citation » depuis le menu d'un message.
   useEffect(() => {
-    const on = (ev: Event) => editor.current?.insertQuote((ev as CustomEvent<{ html: string }>).detail.html);
+    const on = (ev: Event) => {
+      const d = (ev as CustomEvent<{ html: string; threadId?: string }>).detail;
+      if (!d.threadId) editor.current?.insertQuote(d.html);
+    };
+    const focus = () => editor.current?.focus();
     window.addEventListener(QUOTE_EVENT, on);
-    return () => window.removeEventListener(QUOTE_EVENT, on);
+    window.addEventListener(FOCUS_COMPOSER_EVENT, focus);
+    return () => {
+      window.removeEventListener(QUOTE_EVENT, on);
+      window.removeEventListener(FOCUS_COMPOSER_EVENT, focus);
+    };
   }, []);
 
   function reset() {

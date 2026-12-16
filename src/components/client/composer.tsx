@@ -1,5 +1,7 @@
 "use client";
 
+import { QUOTE_EVENT, REPLY_EVENT } from "@/components/client/message-shortcuts";
+
 import { Avatar } from "@/components/ui";
 
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -58,6 +60,16 @@ export function Composer({
     if (d?.subject) setSubject(d.subject);
   }, [draftKey, withSubject]);
   const drop = useFileDrop((added) => setFiles((cur) => [...cur, ...added].slice(0, 10)));
+  // Citation dans la réponse de ce fil (Alt+R sur un message du canal).
+  useEffect(() => {
+    if (!parentId) return;
+    const on = (ev: Event) => {
+      const d = (ev as CustomEvent<{ html: string; threadId?: string }>).detail;
+      if (d.threadId === parentId) editor.current?.insertQuote(d.html);
+    };
+    window.addEventListener(QUOTE_EVENT, on);
+    return () => window.removeEventListener(QUOTE_EVENT, on);
+  }, [parentId]);
   const changeSubject = (v: string) => {
     setSubject(v);
     saveDraft(draftKey, { subject: v });
@@ -210,6 +222,14 @@ export function NewPostCard({ channelId, channelName, mentions, me }: { channelI
 
 export function ReplyBox({ channelId, parentId, mentions }: { channelId: string; parentId: string; mentions: MentionItem[] }) {
   const [open, setOpen] = useState(false);
+  // Alt+Maj+R (répondre au dernier message reçu) ou Alt+R (citer) : ouvre la zone de réponse de ce fil.
+  useEffect(() => {
+    const on = (ev: Event) => {
+      if ((ev as CustomEvent<{ threadId: string }>).detail.threadId === parentId) setOpen(true);
+    };
+    window.addEventListener(REPLY_EVENT, on);
+    return () => window.removeEventListener(REPLY_EVENT, on);
+  }, [parentId]);
   if (!open)
     return (
       <button type="button" onClick={() => setOpen(true)} className="flex items-center gap-2 px-4 py-2.5 text-[13px] font-semibold text-navy hover:underline">

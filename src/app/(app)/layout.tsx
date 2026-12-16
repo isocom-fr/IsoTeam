@@ -22,6 +22,7 @@ import { ThemeSync } from "@/components/client/theme";
 import { PresencePicker } from "@/components/client/lotb";
 import { Popover } from "@/components/client/menu";
 import { PrefsSync } from "@/components/client/prefs";
+import { ReplyShortcuts } from "@/components/client/message-shortcuts";
 import { CommandPalette, DraftJanitor, Onboarding } from "@/components/client/lotb-shell";
 import { chosenPresence, effectivePresence } from "@/lib/presence";
 
@@ -135,6 +136,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <div className="flex h-dvh flex-col overflow-clip">
       <Presence />
       <CodeCopy />
+      <ReplyShortcuts />
       <ServiceWorker />
       <Suspense fallback={null}>
         <Badge />
