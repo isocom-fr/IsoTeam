@@ -126,7 +126,7 @@ async function UserMenu() {
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
+    <div className="flex h-dvh flex-col overflow-clip">
       <Presence />
       <ServiceWorker />
       <Suspense fallback={null}>
@@ -170,7 +170,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <PushPrompt />
       </Suspense>
       <div className="flex min-h-0 flex-1">
-        <aside className="hidden w-[68px] shrink-0 flex-col items-center border-r border-line bg-[#ebebeb] md:flex">
+        <aside className="hidden min-h-0 w-[68px] shrink-0 flex-col items-center overflow-clip border-r border-line bg-[#ebebeb] md:flex">
           <Suspense fallback={null}>
             <Rail />
           </Suspense>
