@@ -22,7 +22,7 @@ import { messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from
 import { editLastOwn, MoreMenu, QUOTE_EVENT } from "@/components/client/message-actions";
 import { FOCUS_COMPOSER_EVENT } from "@/components/client/message-shortcuts";
 import { PhotoUpload } from "@/components/client/photo-upload";
-import { ComposerActions, useFileDrop } from "@/components/client/composer-bar";
+import { ComposerActions, ComposerHint, useFileDrop } from "@/components/client/composer-bar";
 import { useTypingPing } from "@/components/client/lotb";
 import { ScheduleBanner, useScheduledEdit } from "@/components/client/schedule";
 import { cancelScheduled, hideConversation, scheduleMessage, setConversationMuted, setConversationPinned } from "@/lib/lotb-actions";
@@ -553,7 +553,7 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
   }
 
   return (
-    <div {...drop.handlers} className={`rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${drop.dragging ? "border-navy ring-2 ring-navy/30" : important ? "border-red-300" : "border-line"}`}>
+    <div {...drop.handlers} className={`group/composer rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${drop.dragging ? "border-navy ring-2 ring-navy/30" : important ? "border-red-300" : "border-line"}`}>
       {important && <p className="border-b border-red-100 bg-red-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
       {drop.dragging && <p className="border-b border-line bg-navy-50 px-3 py-1 text-xs text-navy">Déposez les fichiers pour les joindre</p>}
       {scheduleAt && <ScheduleBanner at={scheduleAt} onCancel={() => setScheduleAt(null)} />}
@@ -576,6 +576,7 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
           pending={pending}
         />
       </div>
+      <ComposerHint />
       <input
         ref={fileInput}
         type="file"

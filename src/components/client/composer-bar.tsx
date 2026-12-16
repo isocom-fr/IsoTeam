@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { CircleAlert, Paperclip, Plus, SendHorizontal } from "lucide-react";
 import { ScheduleIcon, ScheduleDialog } from "@/components/client/schedule";
-import { EmojiButton, GifButton, type Gif } from "@/components/client/expression-picker";
+import { ExpressionButton, type Gif } from "@/components/client/expression-picker";
 import { FormatToggle } from "@/components/client/rich-editor-bits";
+import { usePrefs } from "@/components/client/prefs";
 
 const iconBtn = "rounded p-1.5 text-muted hover:bg-black/5 hover:text-text aria-expanded:bg-navy-50 aria-expanded:text-navy";
 
@@ -49,7 +50,7 @@ function PlusMenu({ important, onImportant, onSchedule }: { important: boolean; 
   );
 }
 
-/** Boutons de la zone de saisie, dans l'ordre de Teams : mise en forme, émojis, pièce jointe, GIF, « + », envoyer. */
+/** Boutons de la zone de saisie, dans l'ordre de Teams : mise en forme, « Émojis, GIF », pièce jointe, « + », envoyer. */
 export function ComposerActions({
   format,
   onFormat,
@@ -82,13 +83,12 @@ export function ComposerActions({
   return (
     <div className="flex shrink-0 items-center justify-end gap-0.5 px-1.5 pb-1.5">
       <FormatToggle on={format} onToggle={onFormat} />
-      <EmojiButton onPick={onEmoji} />
+      <ExpressionButton onEmoji={onEmoji} onGif={onGif} />
       {onAttach && (
         <button type="button" onClick={onAttach} className={iconBtn} aria-label="Joindre des fichiers" title="Joindre des fichiers">
           <Paperclip size={18} strokeWidth={1.75} aria-hidden />
         </button>
       )}
-      <GifButton onPick={onGif} />
       {(onImportant || onSchedule) && <PlusMenu important={!!important} onImportant={onImportant} onSchedule={onSchedule} />}
       <span className="mx-1 h-5 w-px bg-line" aria-hidden />
       <button type="button" onClick={onSend} disabled={!canSend} className="rounded p-1.5 text-navy hover:bg-navy-50 disabled:text-muted/60 disabled:hover:bg-transparent" aria-label={scheduled ? "Planifier l’envoi" : "Envoyer"} title={scheduled ? "Planifier l’envoi" : "Envoyer"}>
@@ -153,4 +153,14 @@ export function useFileDrop(add: (files: File[]) => void) {
       },
     },
   };
+}
+
+/** Aide de saisie sous la zone active (lot D3), selon le réglage « Entrée envoie le message ». */
+export function ComposerHint() {
+  const { enterSends } = usePrefs();
+  return (
+    <p className="hidden px-3 pb-1 text-right text-[11px] text-muted group-focus-within/composer:block" aria-hidden>
+      {enterSends ? "Maj+Entrée commence une nouvelle ligne." : "Ctrl+Entrée envoie le message."}
+    </p>
+  );
 }

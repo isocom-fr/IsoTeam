@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 /**
  * Raccourcis de réponse, comme dans Teams :
@@ -27,15 +28,28 @@ export const FOCUS_COMPOSER_EVENT = "isoteams:focus-composer";
 
 const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-export function quoteHtml(author: string, text: string, date?: string) {
+export function quoteHtml(author: string, text: string, date?: string, href?: string) {
   const when = date ? new Date(date).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(",", "") : "";
   const body = text.trim().split(/\n+/).slice(0, 6).map((l) => `<p>${escapeHtml(l.slice(0, 300))}</p>`).join("");
-  return `<blockquote><p><strong>${escapeHtml(author)}</strong>${when ? `  ${when}` : ""}</p>${body}</blockquote><p></p>`;
+  // Lien vers le message cité (lot D3) : le bloc entier devient cliquable.
+  const name = href ? `<a href="${escapeHtml(href)}">${escapeHtml(author)}</a>` : escapeHtml(author);
+  return `<blockquote><p><strong>${name}</strong>${when ? `  ${when}` : ""}</p>${body}</blockquote><p></p>`;
+}
+
+/** Adresse du message cité : conversation (?m=) ou fil de canal (#msg-). */
+function quotedHref(id: string | undefined, threadId: string | undefined) {
+  if (!id || typeof window === "undefined") return undefined;
+  const path = window.location.pathname;
+  const conv = path.match(/^\/conversations\/([^/]+)/);
+  if (conv) return `/conversations/${conv[1]}?m=${id}`;
+  const chan = path.match(/^(\/t\/[^/]+\/[^/]+)/);
+  if (chan) return `${chan[1]}/fil/${threadId ?? id}#msg-${id}`;
+  return undefined;
 }
 
 /** Cite un message : dans la conversation, ou dans la réponse de son fil (canal). */
-export function quoteMessage(author: string, text: string, date?: string, threadId?: string) {
-  const html = quoteHtml(author, text, date);
+export function quoteMessage(author: string, text: string, date?: string, threadId?: string, id?: string) {
+  const html = quoteHtml(author, text, date, quotedHref(id, threadId));
   if (!threadId) {
     window.dispatchEvent(new CustomEvent(QUOTE_EVENT, { detail: { html } }));
     return;
@@ -77,7 +91,7 @@ export function ReplyShortcuts() {
       if (!el) return;
       const info = registry.get(elementId(el));
       if (!info?.text) return;
-      quoteMessage(info.author, info.text, info.date, el.dataset.threadId);
+      quoteMessage(info.author, info.text, info.date, el.dataset.threadId, elementId(el));
     };
     document.addEventListener("pointerover", onOver, { passive: true });
     document.addEventListener("keydown", onKey);
@@ -100,5 +114,33 @@ export function FocusFromNotification() {
     const t = setTimeout(() => window.dispatchEvent(new Event(FOCUS_COMPOSER_EVENT)), 800);
     return () => clearTimeout(t);
   }, []);
+  return null;
+}
+
+/**
+ * Clic sur une citation (lot D3) : va au message cité. Déjà affiché : défilement et mise en évidence ;
+ * sinon ouverture de la conversation ou du fil à ce message. Les citations sans lien ne réagissent pas.
+ */
+export function QuoteLinks() {
+  const router = useRouter();
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const block = (e.target as HTMLElement).closest?.(".rich blockquote");
+      const a = block?.querySelector<HTMLAnchorElement>(":scope > p:first-child a[href]");
+      if (!block || !a) return;
+      const url = new URL(a.getAttribute("href") ?? "", window.location.origin);
+      if (url.origin !== window.location.origin) return;
+      e.preventDefault();
+      const id = url.searchParams.get("m") ?? url.hash.replace(/^#msg-/, "");
+      const target = id ? document.getElementById(`msg-${id}`) : null;
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        target.setAttribute("data-flash", "");
+        setTimeout(() => target.removeAttribute("data-flash"), 1600);
+      } else router.push(url.pathname + url.search + url.hash);
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [router]);
   return null;
 }

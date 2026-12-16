@@ -4,7 +4,6 @@ import { IconSettings } from "@/components/icons";
 import { MobileBack, JoinBanner } from "@/components/team-bits";
 import { ChannelNotifMenu } from "@/components/client/follow-channel";
 import { ChannelSearch } from "@/components/client/conversation-tools";
-import { Files } from "lucide-react";
 import { ChannelHeaderMenu, type ChannelMenuData } from "@/components/client/channel-sidebar";
 
 export function channelLabel(c: { name: string; isDefault?: boolean }) {
@@ -18,6 +17,7 @@ export function ChannelHeader({
   notifLevel,
   actions,
   menu,
+  tab,
 }: {
   team: { id: string; name: string; slug: string; color: string };
   channel: { id: string; name: string; slug: string; description: string | null; isDefault: boolean };
@@ -27,6 +27,8 @@ export function ChannelHeader({
   actions?: React.ReactNode;
   /** « … » de l'en-tête (lot D2) : remplace la cloche et la roue, qui passent dans le menu. */
   menu?: ChannelMenuData & { oldestFirst: boolean };
+  /** Onglets Publications / Fichiers (lot D3) */
+  tab?: "publications" | "fichiers";
 }) {
   return (
     <div className="shrink-0 border-b border-line bg-white">
@@ -46,15 +48,6 @@ export function ChannelHeader({
           <ChannelSearch channelId={channel.id} />
           {actions}
           {!menu && isMember && notifLevel !== undefined && <ChannelNotifMenu channelId={channel.id} level={notifLevel} />}
-          <Link
-            href={`/t/${team.slug}/${channel.slug}/files`}
-            className="inline-flex items-center gap-1.5 rounded px-2 py-1.5 text-sm text-muted hover:bg-black/5 hover:text-navy"
-            aria-label="Fichiers du canal"
-            title="Fichiers du canal"
-          >
-            <Files size={18} strokeWidth={1.75} aria-hidden />
-            <span className="hidden sm:inline">Fichiers</span>
-          </Link>
           {menu && <ChannelHeaderMenu data={menu} oldestFirst={menu.oldestFirst} />}
           {!menu && isMember && (
             <Link
@@ -68,6 +61,18 @@ export function ChannelHeader({
           )}
         </div>
       </div>
+      <nav className="flex gap-4 px-3 text-sm sm:px-5" aria-label="Onglets du canal">
+        {(
+          [
+            ["publications", "Publications", `/t/${team.slug}/${channel.slug}`],
+            ["fichiers", "Fichiers", `/t/${team.slug}/${channel.slug}/files`],
+          ] as const
+        ).map(([k, label, h]) => (
+          <Link key={k} href={h} aria-current={tab === k ? "page" : undefined} className={`-mb-px border-b-2 py-2 ${tab === k ? "border-navy font-semibold text-navy" : "border-transparent text-muted hover:text-text"}`}>
+            {label}
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }

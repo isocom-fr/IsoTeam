@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { EmojiPanel } from "@/components/client/emoji-panel";
+import { EmojiPanel, pushRecentEmoji, readRecentEmojis } from "@/components/client/emoji-panel";
+import { EMOJI_CATEGORIES, searchEmojis } from "@/lib/emoji";
+import { Emoji } from "@/components/emoji";
 
 export type Gif = { id: string; title: string; preview: string; url: string; width: number; height: number };
 
@@ -74,25 +76,28 @@ function gifsEnabled() {
   return gifStatus;
 }
 
-export function GifButton({ onPick }: { onPick: (gif: Gif) => void }) {
-  const [enabled, setEnabled] = useState(false);
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
+const RECENT_GIFS = "isoteams:gifs-recents";
+function readRecentGifs(): Gif[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(RECENT_GIFS) ?? "[]");
+    return Array.isArray(v) ? (v as Gif[]).filter((g) => g && typeof g.url === "string").slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+}
+function pushRecentGif(g: Gif) {
+  try {
+    localStorage.setItem(RECENT_GIFS, JSON.stringify([g, ...readRecentGifs().filter((x) => x.id !== g.id)].slice(0, 8)));
+  } catch {}
+}
+
+/** GIF de KLIPY pour une recherche (tendances si vide), avec chargement de la suite au défilement. */
+function useGifs(q: string, active: boolean) {
   const [gifs, setGifs] = useState<Gif[]>([]);
   const [next, setNext] = useState<number | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
   const [error, setError] = useState("");
-  const ref = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
-  useDismiss(open, () => setOpen(false), ref);
-  const up = useOpenUp(open, ref);
-
-  useEffect(() => {
-    let alive = true;
-    gifsEnabled().then((v) => alive && setEnabled(v));
-    return () => { alive = false; };
-  }, []);
-
   async function load(query: string, page = 1) {
     const n = ++seq.current;
     setState("loading");
@@ -110,44 +115,131 @@ export function GifButton({ onPick }: { onPick: (gif: Gif) => void }) {
       setState("error");
     }
   }
-
   // Recherche différée pendant la frappe (limite le nombre d'appels à KLIPY).
   useEffect(() => {
-    if (!open) return;
+    if (!active) return;
     const t = setTimeout(() => load(q.trim()), q ? 450 : 0);
     return () => clearTimeout(t);
-  }, [q, open]);
+  }, [q, active]);
+  return { gifs, next, state, error, more: () => next !== null && state === "idle" && load(q.trim(), next) };
+}
 
-  if (!enabled) return null;
+function GifGrid({ gifs, onPick }: { gifs: Gif[]; onPick: (g: Gif) => void }) {
+  return (
+    <div className="columns-2 gap-2 [&>*]:mb-2">
+      {gifs.map((g) => (
+        <button key={g.id} type="button" onClick={() => onPick(g)} className="block w-full overflow-hidden rounded-md bg-paper hover:ring-2 hover:ring-coral" title={g.title || "GIF"} aria-label={g.title || "GIF"}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- aperçu servi par le CDN KLIPY */}
+          <img src={g.preview} alt="" loading="lazy" referrerPolicy="no-referrer" className="block w-full" style={{ aspectRatio: `${g.width} / ${g.height}` }} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+type Tab = "tout" | "emojis" | "gif";
+
+/**
+ * Sélecteur unique « Émojis, GIF » de la zone de saisie (lot D3), comme dans Teams : onglets Tout / Émojis / GIF,
+ * recherche commune, « Récemment utilisés », « Tout afficher » par section. Sans clé KLIPY, seuls les émojis restent.
+ */
+export function ExpressionButton({ onEmoji, onGif }: { onEmoji: (emoji: string) => void; onGif: (gif: Gif) => void }) {
+  const [enabled, setEnabled] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>("tout");
+  const [q, setQ] = useState("");
+  const [recentEmojis, setRecentEmojis] = useState<string[]>([]);
+  const [recentGifs, setRecentGifs] = useState<Gif[]>([]);
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(open, () => setOpen(false), ref);
+  const up = useOpenUp(open, ref);
+  const gifTab = enabled && (tab === "gif" || tab === "tout");
+  const g = useGifs(q, open && gifTab);
+  useEffect(() => {
+    let alive = true;
+    gifsEnabled().then((v) => alive && setEnabled(v));
+    return () => { alive = false; };
+  }, []);
+  const close = () => { setOpen(false); setQ(""); setTab("tout"); };
+  const pickEmoji = (e: string) => { pushRecentEmoji(e); onEmoji(e); close(); };
+  const pickGif = (gif: Gif) => { pushRecentGif(gif); onGif(gif); close(); };
+  const emojis = q ? searchEmojis(q) : (EMOJI_CATEGORIES[0]?.items.map((i) => i[0]) ?? []);
+  const tabs: [Tab, string][] = enabled ? [["tout", "Tout"], ["emojis", "Émojis"], ["gif", "GIF"]] : [["tout", "Tout"], ["emojis", "Émojis"]];
+  const head = (title: string, to?: Tab) => (
+    <div className="flex items-center justify-between py-1.5">
+      <h3 className="text-xs font-semibold text-muted">{title}</h3>
+      {to && <button type="button" onClick={() => setTab(to)} className="text-xs font-semibold text-navy hover:underline">Tout afficher</button>}
+    </div>
+  );
+  const cell = (e: string) => (
+    <button key={e} type="button" onClick={() => pickEmoji(e)} aria-label={e} title={e} className="flex aspect-square items-center justify-center rounded-md hover:bg-navy-50">
+      <Emoji e={e} size={26} />
+    </button>
+  );
   return (
     <div ref={ref} className="relative">
-      <button type="button" aria-label="Insérer un GIF" title="GIF" aria-expanded={open} className={toolBtn} onClick={() => setOpen(!open)}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" /><text x="12" y="15.2" textAnchor="middle" fontSize="7" fontWeight="700" fill="currentColor" stroke="none" fontFamily="system-ui, sans-serif">GIF</text></svg>
+      <button
+        type="button"
+        aria-label="Émojis, GIF"
+        title="Émojis, GIF"
+        aria-expanded={open}
+        className={toolBtn}
+        onClick={() => {
+          if (!open) {
+            setRecentEmojis(readRecentEmojis());
+            setRecentGifs(readRecentGifs());
+          }
+          setOpen(!open);
+        }}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0" /><path d="M9 9.5h.01M15 9.5h.01" strokeWidth="2.6" /></svg>
       </button>
       {open && (
-        <div className={panel(up)} role="dialog" aria-label="GIF">
-          <div className="border-b border-line p-2">
-            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Rechercher sur KLIPY" aria-label="Rechercher un GIF" className="input h-8 text-sm" />
-          </div>
-          <div
-            className="max-h-72 overflow-y-auto p-2"
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              if (next !== null && state === "idle" && el.scrollTop + el.clientHeight > el.scrollHeight - 80) load(q.trim(), next);
-            }}
-          >
-            {state === "error" && <p className="py-6 text-center text-sm text-red-700">{error}</p>}
-            {state !== "error" && gifs.length === 0 && <p className="py-6 text-center text-sm text-muted">{state === "loading" ? "Chargement…" : "Aucun GIF trouvé."}</p>}
-            <div className="columns-2 gap-2 [&>*]:mb-2">
-              {gifs.map((g) => (
-                <button key={g.id} type="button" onClick={() => { onPick(g); setOpen(false); setQ(""); }} className="block w-full overflow-hidden rounded-md bg-paper hover:ring-2 hover:ring-coral" title={g.title || "GIF"} aria-label={g.title || "GIF"}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- aperçu servi par le CDN KLIPY */}
-                  <img src={g.preview} alt="" loading="lazy" referrerPolicy="no-referrer" className="block w-full" style={{ aspectRatio: `${g.width} / ${g.height}` }} />
+        <div className={panel(up)} role="dialog" aria-label="Émojis, GIF">
+          <div className="space-y-2 border-b border-line p-2">
+            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={enabled ? "Rechercher des émojis et des GIF" : "Rechercher des émojis"} aria-label="Rechercher" className="input h-8 bg-paper text-sm" />
+            <div className="flex gap-1" role="tablist" aria-label="Type">
+              {tabs.map(([t, l]) => (
+                <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`rounded-full px-3 py-0.5 text-xs ${tab === t ? "bg-navy text-white" : "text-muted hover:bg-black/5"}`}>
+                  {l}
                 </button>
               ))}
             </div>
           </div>
-          <p className="border-t border-line px-2 py-1 text-right text-[10px] font-semibold uppercase tracking-wide text-muted">Propulsé par KLIPY</p>
+          {tab === "emojis" ? (
+            <EmojiPanel query={q} onPick={(e) => { onEmoji(e); close(); }} />
+          ) : (
+            <div
+              className="max-h-72 overflow-y-auto px-2 pb-2"
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                if (tab === "gif" && el.scrollTop + el.clientHeight > el.scrollHeight - 80) g.more();
+              }}
+            >
+              {tab === "tout" && !q && (recentEmojis.length > 0 || recentGifs.length > 0) && (
+                <section>
+                  {head("Récemment utilisés")}
+                  {recentEmojis.length > 0 && <div className="grid grid-cols-8 gap-0.5">{recentEmojis.slice(0, 16).map(cell)}</div>}
+                  {enabled && recentGifs.length > 0 && <div className="mt-2"><GifGrid gifs={recentGifs.slice(0, 4)} onPick={pickGif} /></div>}
+                </section>
+              )}
+              {tab === "tout" && (
+                <section>
+                  {head("Émojis", "emojis")}
+                  {emojis.length ? <div className="grid grid-cols-8 gap-0.5">{emojis.slice(0, 24).map(cell)}</div> : <p className="py-2 text-sm text-muted">Aucun émoji trouvé.</p>}
+                </section>
+              )}
+              {gifTab && (
+                <section>
+                  {head("GIF", tab === "tout" ? "gif" : undefined)}
+                  {g.state === "error" && <p className="py-4 text-center text-sm text-red-700">{g.error}</p>}
+                  {g.state !== "error" && g.gifs.length === 0 && <p className="py-4 text-center text-sm text-muted">{g.state === "loading" ? "Chargement…" : "Aucun GIF trouvé."}</p>}
+                  <GifGrid gifs={tab === "tout" ? g.gifs.slice(0, 6) : g.gifs} onPick={pickGif} />
+                </section>
+              )}
+            </div>
+          )}
+          {gifTab && <p className="border-t border-line px-2 py-1 text-right text-[10px] font-semibold uppercase tracking-wide text-muted">Propulsé par KLIPY</p>}
         </div>
       )}
     </div>

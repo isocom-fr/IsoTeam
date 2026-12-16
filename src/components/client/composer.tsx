@@ -12,7 +12,7 @@ import { postMessage } from "@/lib/actions";
 import { formatBytes } from "@/lib/utils";
 import { IconX } from "@/components/icons";
 import { GifPreview, type Gif } from "@/components/client/expression-picker";
-import { ComposerActions, useFileDrop } from "@/components/client/composer-bar";
+import { ComposerActions, ComposerHint, useFileDrop } from "@/components/client/composer-bar";
 import { editLastOwn } from "@/components/client/message-actions";
 import { ScheduleBanner, useScheduledEdit } from "@/components/client/schedule";
 import { cancelScheduled, scheduleMessage } from "@/lib/lotb-actions";
@@ -187,7 +187,7 @@ export function Composer({
 
   const id = `composer-${parentId ?? channelId}`;
   return (
-    <div {...drop.handlers} className={`rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${drop.dragging ? "border-navy ring-2 ring-navy/30" : important ? "border-red-300" : "border-line"}`}>
+    <div {...drop.handlers} className={`group/composer rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${drop.dragging ? "border-navy ring-2 ring-navy/30" : important ? "border-red-300" : "border-line"}`}>
       {drop.dragging && <p className="border-b border-line bg-navy-50 px-3 py-1 text-xs text-navy">Déposez les fichiers pour les joindre</p>}
       {important && <p className="border-b border-red-100 bg-red-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
       {scheduleAt && <ScheduleBanner at={scheduleAt} onCancel={() => setScheduleAt(null)} />}
@@ -226,6 +226,7 @@ export function Composer({
           pending={pending}
         />
       </div>
+      <ComposerHint />
       {gif && <GifPreview gif={gif} onRemove={() => setGif(null)} />}
       {files.length > 0 && (
         <ul className="flex flex-wrap gap-2 px-3 pb-2">

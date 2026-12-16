@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
 import { plainText } from "@/lib/emojis";
-import { searchWords } from "@/lib/search-norm";
+import { scopedFilters } from "@/lib/scoped-search";
 
 /**
  * Recherche dans un canal (lot C4) : GET ?q=texte, publications et réponses, sans accents ni majuscules (lot A),
@@ -18,8 +18,13 @@ export async function GET(req: Request, ctx: RouteContext<"/api/channels/[id]/se
   if (!channel) return NextResponse.json({ error: "Canal introuvable." }, { status: 404 });
   const member = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: channel.team.id } }, select: { id: true } });
   if (!member && channel.team.visibility !== "PUBLIC") return NextResponse.json({ error: "Canal introuvable." }, { status: 404 });
-  const words = searchWords(q);
-  if (q.length < 2 || words.length === 0) return NextResponse.json({ results: [], more: false });
+  if (url.searchParams.get("personnes") === "1") {
+    const people = await db.membership.findMany({ where: { teamId: channel.team.id }, select: { user: { select: { id: true, name: true } } }, orderBy: { user: { name: "asc" } } });
+    return NextResponse.json({ people: people.map((p) => p.user) }, { headers: { "Cache-Control": "no-store" } });
+  }
+  const f = scopedFilters(url, user);
+  if (!f.ok) return NextResponse.json({ results: [], more: false });
+  void q;
   const avant = url.searchParams.get("avant");
   const cursor = avant ? await db.message.findFirst({ where: { id: avant, channelId: id }, select: { createdAt: true } }) : null;
   const rows = await db.message.findMany({
@@ -27,8 +32,8 @@ export async function GET(req: Request, ctx: RouteContext<"/api/channels/[id]/se
       channelId: id,
       deletedAt: null,
       NOT: { parent: { is: { deletedAt: { not: null } } } },
-      ...(cursor ? { createdAt: { lt: cursor.createdAt } } : {}),
-      AND: words.map((w) => ({ OR: [{ searchText: { contains: w } }, { files: { some: { searchText: { contains: w } } } }] })),
+      ...(cursor || f.from ? { createdAt: { ...(cursor ? { lt: cursor.createdAt } : {}), ...(f.from ? { gte: f.from } : {}) } } : {}),
+      ...f.where,
     },
     select: { id: true, parentId: true, subject: true, headline: true, body: true, createdAt: true, author: { select: { name: true } } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -41,7 +46,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/channels/[id]/se
         id: r.id,
         author: r.author.name,
         at: r.createdAt.toISOString(),
-        text: [r.headline ?? r.subject, plainText(r.body)].filter(Boolean).join(" · ").slice(0, 200),
+        text: [r.headline ?? r.subject, plainText(r.body)].filter(Boolean).join(" · ").slice(0, 600),
         href: `${base}/fil/${r.parentId ?? r.id}#msg-${r.id}`,
       })),
       more: rows.length > 30,

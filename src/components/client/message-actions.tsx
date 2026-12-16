@@ -124,7 +124,7 @@ function messageMenu(o: MenuOpts): MenuItem[] {
   const full = [o.subject, o.text].filter(Boolean).join("\n\n");
   const target = typeof window === "undefined" ? "fr" : translateTarget();
   return [
-    { label: "Répondre avec une citation", icon: Quote, kbd: "Q", hidden: !full, onSelect: () => quoteMessage(o.author, full, o.date, o.kind === "message" ? threadOf(o.id) : undefined) },
+    { label: "Répondre avec une citation", icon: Quote, kbd: "Q", hidden: !full, onSelect: () => quoteMessage(o.author, full, o.date, o.kind === "message" ? threadOf(o.id) : undefined, o.id) },
     { label: "Modifier", icon: Pencil, kbd: "E", hidden: !o.canEdit, onSelect: o.edit },
     {
       label: "Transférer",
@@ -441,7 +441,7 @@ export function EditableMessage({
       { label: following ? "Ne plus suivre la conversation" : "Suivre la conversation", icon: following ? BellOff : Bell, hidden: !followable, onSelect: () => run(() => setThreadFollow(id, !following)) },
     ],
   });
-  const quote = () => quoteMessage(author, [subject, text].filter(Boolean).join("\n\n"), date, threadOf(id));
+  const quote = () => quoteMessage(author, [subject, text].filter(Boolean).join("\n\n"), date, threadOf(id), id);
   return (
     <ContextArea items={items} className="min-w-0 flex-1" nativeOn="a, img, video, input, textarea, [contenteditable=true]" header={canReact ? (close) => <QuickRow messageId={id} close={close} /> : undefined} label="Actions du message">
       <div className="flex items-start justify-between gap-2">
@@ -580,7 +580,7 @@ export function ChatBubble({
             canReact
             canEdit={mine && !!source}
             onEdit={() => setEditing(true)}
-            onQuote={text ? () => quoteMessage(author, text, date) : undefined}
+            onQuote={text ? () => quoteMessage(author, text, date, undefined, id) : undefined}
             align={mine ? "right" : "left"}
             items={items}
           />

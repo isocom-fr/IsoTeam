@@ -123,6 +123,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
         channel={channel}
         isMember={isMember}
         notifLevel={state?.notifLevel ?? "mentions"}
+        tab="publications"
         menu={
           isMember
             ? {
