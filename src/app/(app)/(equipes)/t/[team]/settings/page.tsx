@@ -68,7 +68,7 @@ async function Settings({ params }: { params: Promise<{ team: string }> }) {
         </ActionForm>
       )}
 
-      <section className="card p-5 sm:p-6">
+      <section id="membres" className="card scroll-mt-4 p-5 sm:p-6">
         <h2 className="font-display text-lg font-bold text-ink">Membres <span className="text-sm font-normal text-muted">({members.length})</span></h2>
         {isOwner && (
           <ActionForm action={addMember.bind(null, team.id)} className="mt-3" resetOnOk>

@@ -384,7 +384,7 @@ export function ContextMenu({ at, items, header, onClose, label = "Actions" }: {
   }, [onClose]);
   return (
     <>
-      {sheet && <div className="fixed inset-0 z-50 bg-black/30" aria-hidden onPointerDown={(e) => { e.preventDefault(); onClose(); }} />}
+      {sheet && <div className="fixed inset-0 z-50 bg-black/30" aria-hidden onClick={(e) => e.preventDefault()} onPointerDown={(e) => { e.preventDefault(); onClose(); }} />}
       <div
         ref={ref}
         role="menu"
@@ -393,6 +393,8 @@ export function ContextMenu({ at, items, header, onClose, label = "Actions" }: {
         style={style}
         onKeyDown={(e) => onMenuKeys(e, onClose)}
         onContextMenu={(e) => e.preventDefault()}
+        // Menu ouvert dans un résumé repliable : un clic ne doit pas replier le groupe.
+        onClick={(e) => e.preventDefault()}
         className={`z-50 overflow-y-auto border border-line bg-white py-1 text-sm shadow-xl ${sheet ? "rounded-t-2xl pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[15px]" : "w-72 rounded-lg"}`}
       >
         {sheet && <div className="mx-auto mb-1 mt-1 h-1 w-10 rounded-full bg-line" aria-hidden />}
@@ -454,6 +456,7 @@ export function ContextArea({
   label,
   nativeOn = "input, textarea, [contenteditable=true]",
   className = "contents",
+  as: Tag = "div",
   children,
 }: {
   items: MenuItem[] | (() => MenuItem[]);
@@ -461,6 +464,8 @@ export function ContextArea({
   label?: string;
   nativeOn?: string;
   className?: string;
+  /** span dans un élément qui n'accepte pas de div (résumé d'un groupe repliable). */
+  as?: "div" | "span";
   children: React.ReactNode;
 }) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
@@ -473,7 +478,7 @@ export function ContextArea({
   const lp = useLongPress(open);
   const close = () => setAt(null);
   return (
-    <div
+    <Tag
       className={className}
       {...lp}
       onContextMenu={(e) => {
@@ -487,6 +492,6 @@ export function ContextArea({
     >
       {children}
       {at && <ContextMenu at={at} items={typeof items === "function" ? items() : items} header={header?.(close)} onClose={close} label={label} />}
-    </div>
+    </Tag>
   );
 }

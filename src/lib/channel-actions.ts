@@ -38,6 +38,20 @@ export async function setChannelHidden(channelId: string, hidden: boolean) {
   revalidatePath("/", "layout");
 }
 
+/** « Masquer tous les canaux » d'une équipe (lot D2) : chaque canal sauf Général passe sous « Afficher tous les canaux ». */
+export async function hideAllChannels(teamId: string) {
+  const user = await requireUser();
+  await requireMember(teamId, user.id);
+  const channels = await db.channel.findMany({ where: { teamId, isDefault: false }, select: { id: true } });
+  const now = new Date();
+  await db.$transaction(
+    channels.map((c) =>
+      db.channelState.upsert({ where: key(user.id, c.id), create: { userId: user.id, channelId: c.id, hidden: true, lastReadAt: now }, update: { hidden: true } }),
+    ),
+  );
+  revalidatePath("/", "layout");
+}
+
 /**
  * Marque le canal comme lu jusqu'à maintenant. Renvoie true s'il y avait des non-lus,
  * pour que la page ne se rafraîchisse que lorsque c'est utile.

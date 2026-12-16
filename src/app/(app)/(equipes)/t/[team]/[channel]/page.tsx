@@ -58,7 +58,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
       orderBy: { pinnedAt: "desc" },
       include: { author: { select: { name: true } } },
     }),
-    db.channelState.findUnique({ where: { userId_channelId: { userId: user.id, channelId: channel.id } }, select: { notifLevel: true, lastReadAt: true } }),
+    db.channelState.findUnique({ where: { userId_channelId: { userId: user.id, channelId: channel.id } }, select: { notifLevel: true, lastReadAt: true, favoriteAt: true, hidden: true } }),
     db.scheduledMessage.findMany({
       where: { channelId: channel.id, authorId: user.id, OR: [{ sentAt: null }, { error: { not: null } }] },
       orderBy: { sendAt: "asc" },
@@ -118,7 +118,29 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ChannelHeader team={team} channel={channel} isMember={isMember} notifLevel={state?.notifLevel ?? "mentions"} actions={<DetailsButton href={details ? base : `${base}?details=1`} open={details} />} />
+      <ChannelHeader
+        team={team}
+        channel={channel}
+        isMember={isMember}
+        notifLevel={state?.notifLevel ?? "mentions"}
+        menu={
+          isMember
+            ? {
+                channelId: channel.id,
+                name: channelLabel(channel),
+                href: base,
+                teamHref: `/t/${team.slug}`,
+                favorite: !!state?.favoriteAt,
+                hidden: !!state?.hidden,
+                unread: false,
+                notifLevel: state?.notifLevel ?? "mentions",
+                isOwner: membership?.role === "OWNER",
+                isDefault: channel.isDefault,
+                oldestFirst,
+              }
+            : undefined
+        }
+        actions={<DetailsButton href={details ? base : `${base}?details=1`} open={details} />} />
       <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
       <PinnedBar
