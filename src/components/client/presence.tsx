@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { PRESENCES, type PresenceKey } from "@/lib/presence";
 import { initials } from "@/lib/utils";
 import { sendQuickMessage } from "@/lib/actions";
@@ -277,6 +278,116 @@ function Card({ p }: { p: Person }) {
   );
 }
 
+/** Grande photo avec présence (fenêtre de profil). */
+function BigPhoto({ p, size }: { p: Person; size: number }) {
+  return (
+    <span className="relative inline-flex shrink-0">
+      <span className="relative inline-flex items-center justify-center overflow-hidden rounded-full font-semibold text-white" style={{ background: p.color, width: size, height: size, fontSize: size / 3 }}>
+        {initials(p.name)}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`/api/photo/u/${p.id}`} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      </span>
+      <span className="absolute bottom-1 right-1"><PresenceIcon presence={p.presence} size={26} /></span>
+    </span>
+  );
+}
+
+type ProfileTab = "apercu" | "profil" | "organisation";
+
+/**
+ * Carte de profil en grande fenêtre (lot D4), au clic sur un avatar ou un nom : grande photo et présence, boutons
+ * Conversation et Organisation, onglets Vue d'ensemble / Profil / Organisation. Le survol garde la petite carte.
+ */
+function ProfileDialog({ p, onClose }: { p: Person; onClose: () => void }) {
+  const [tab, setTab] = useState<ProfileTab>("apercu");
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    box.current?.focus();
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const status = p.presence === "available" ? "Disponible" : p.presence === "offline" || p.presence === "away" ? (ago(p.lastSeen) ? `Dernière connexion ${ago(p.lastSeen)!.toLowerCase()}` : PRESENCES[p.presence].label) : PRESENCES[p.presence].label;
+  const reports = p.reports ?? [];
+  const tabs: [ProfileTab, string][] = [["apercu", "Vue d’ensemble"], ["profil", "Profil"], ["organisation", "Organisation"]];
+  const person = (m: { id: string; name: string; title: string | null }, label?: string) => (
+    <Link href={`/conversations/new?avec=${m.id}`} onClick={onClose} className="flex items-center gap-3 rounded-md p-2 hover:bg-paper">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-navy-50 text-xs font-semibold text-navy">{initials(m.name)}</span>
+      <span className="min-w-0">
+        {label && <span className="block text-[11px] uppercase tracking-wide text-muted">{label}</span>}
+        <span className="block truncate font-medium">{m.name}</span>
+        {m.title && <span className="block truncate text-xs text-muted">{m.title}</span>}
+      </span>
+    </Link>
+  );
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-3" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Profil de ${p.name}`} className="flex max-h-[90vh] w-full max-w-[760px] flex-col overflow-hidden rounded-xl bg-white text-left text-sm text-text shadow-2xl outline-none sm:flex-row">
+        <div className="flex shrink-0 flex-col items-center gap-3 border-b border-line bg-paper px-6 py-6 text-center sm:w-[260px] sm:border-b-0 sm:border-r">
+          <BigPhoto p={p} size={120} />
+          <div>
+            <p className="text-lg font-semibold">{p.name}</p>
+            {p.title && <p className="text-xs text-muted">{p.title}</p>}
+            <p className="mt-1 flex items-center justify-center gap-1.5 text-xs"><PresenceIcon presence={p.presence} size={12} ring={false} /> {status}</p>
+          </div>
+          <div className="flex gap-2">
+            <Link href={`/conversations/new?avec=${p.id}`} onClick={onClose} className="btn btn-primary h-8 px-3 text-xs"><MessageCircle size={15} aria-hidden /> Conversation</Link>
+            <button type="button" onClick={() => setTab("organisation")} className="btn btn-ghost h-8 px-3 text-xs">Organisation</button>
+          </div>
+        </div>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex items-center gap-4 border-b border-line px-5">
+            {tabs.map(([t, l]) => (
+              <button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t} className={`-mb-px border-b-2 py-3 text-sm ${tab === t ? "border-navy font-semibold text-navy" : "border-transparent text-muted hover:text-text"}`}>
+                {l}
+              </button>
+            ))}
+            <button type="button" onClick={onClose} className="ml-auto rounded p-1 text-muted hover:bg-black/5" aria-label="Fermer">✕</button>
+          </div>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+            {tab === "apercu" && (
+              <>
+                {!p.me && <QuickMessage person={p} />}
+                {(p.status || p.location) && (
+                  <div className="rounded-md border border-line px-3 py-2.5">
+                    <p className="mb-0.5 text-xs font-semibold text-muted">Statut</p>
+                    <p>{[p.location, p.status ? `« ${p.status} »` : null].filter(Boolean).join(" · ")}</p>
+                  </div>
+                )}
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-muted">Coordonnées</p>
+                  <p className="flex items-center gap-3"><Mail size={18} strokeWidth={1.5} className="shrink-0 text-text/70" aria-hidden /><a href={`mailto:${p.email}`} className="min-w-0 truncate text-navy hover:underline">{p.email}</a><CopyEmail email={p.email} /></p>
+                </div>
+                {p.manager && <div><p className="mb-1 text-xs font-semibold text-muted">Responsable</p>{person(p.manager)}</div>}
+              </>
+            )}
+            {tab === "profil" && (
+              <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-2.5">
+                <dt className="text-muted">Nom</dt><dd>{p.name}</dd>
+                {p.title && <><dt className="text-muted">Fonction</dt><dd>{p.title}</dd></>}
+                {p.department && <><dt className="text-muted">Service</dt><dd>{p.department}</dd></>}
+                <dt className="text-muted">E-mail</dt>
+                <dd className="flex min-w-0 items-center gap-2"><a href={`mailto:${p.email}`} className="truncate text-navy hover:underline">{p.email}</a><CopyEmail email={p.email} /></dd>
+                {p.location && <><dt className="text-muted">Lieu aujourd’hui</dt><dd>{p.location}</dd></>}
+              </dl>
+            )}
+            {tab === "organisation" && (
+              <div className="space-y-4">
+                {p.manager ? <div>{person(p.manager, "Responsable")}</div> : <p className="text-muted">Aucun responsable renseigné.</p>}
+                <div>
+                  <p className="mb-1 text-xs font-semibold text-muted">{reports.length ? `${reports.length} personne${reports.length > 1 ? "s" : ""} dans son équipe` : "Personne dans son équipe"}</p>
+                  {reports.map((r) => <div key={r.id}>{person(r)}</div>)}
+                </div>
+                <p className="text-xs text-muted">Responsable et service sont renseignés par un administrateur.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Carte de profil au survol (ou au clic) d'un avatar ou d'un nom, comme dans Teams.
  * `inline` : le déclencheur est un nom dans une ligne de texte.
@@ -286,6 +397,7 @@ export function ProfileCardTrigger({ id, children, inline = false }: { id: strin
   const [person, setPerson] = useState<Person | null>(people.get(id) ?? null);
   const [error, setError] = useState(false);
   const [pos, setPos] = useState<React.CSSProperties>({});
+  const [big, setBig] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clear = () => {
@@ -303,11 +415,7 @@ export function ProfileCardTrigger({ id, children, inline = false }: { id: strin
     window.addEventListener("scroll", onScroll, true);
     return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); window.removeEventListener("scroll", onScroll, true); };
   }, [open]);
-  const show = () => {
-    clear();
-    if (open) return;
-    setPos(anchorStyle(ref.current, 340, 440));
-    setOpen(true);
+  const fetchPerson = () => {
     setError(false);
     fetch(`/api/people/${id}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
@@ -317,8 +425,23 @@ export function ProfileCardTrigger({ id, children, inline = false }: { id: strin
       })
       .catch(() => setError(true));
   };
+  const show = () => {
+    clear();
+    if (open) return;
+    setPos(anchorStyle(ref.current, 340, 440));
+    setOpen(true);
+    fetchPerson();
+  };
+  // Clic : grande fenêtre de profil (lot D4) ; le survol garde la petite carte.
+  const openBig = () => {
+    clear();
+    setOpen(false);
+    setBig(true);
+    fetchPerson();
+  };
   const hoverIn = () => {
     clear();
+    if (big) return;
     if (!open) timer.current = setTimeout(show, 400);
   };
   const hoverOut = () => {
@@ -333,7 +456,7 @@ export function ProfileCardTrigger({ id, children, inline = false }: { id: strin
     <span ref={ref} className={`relative ${inline ? "inline" : "inline-flex h-fit shrink-0"}`} onMouseEnter={hoverIn} onMouseLeave={hoverOut}>
       <button
         type="button"
-        onClick={() => (open ? setOpen(false) : show())}
+        onClick={openBig}
         aria-expanded={open}
         aria-haspopup="dialog"
         className={inline ? "font-semibold hover:text-navy hover:underline" : "inline-flex items-start rounded-full outline-none focus-visible:ring-2 focus-visible:ring-navy"}
@@ -348,6 +471,17 @@ export function ProfileCardTrigger({ id, children, inline = false }: { id: strin
           {p && <Card p={p} />}
         </div>
       )}
+      {big &&
+        createPortal(
+          p ? (
+            <ProfileDialog p={p} onClose={() => setBig(false)} />
+          ) : (
+            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40" onPointerDown={() => setBig(false)}>
+              <p className="rounded-lg bg-white px-5 py-4 text-sm text-muted">{error ? "Profil indisponible." : "Chargement…"}</p>
+            </div>
+          ),
+          document.body,
+        )}
     </span>
   );
 }
