@@ -321,7 +321,8 @@ function ProfileDialog({ p, onClose }: { p: Person; onClose: () => void }) {
     </Link>
   );
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-3" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    // Rendue dans un portail : les clics ne remontent pas vers l'élément d'origine (ligne, lien…).
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-3" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Profil de ${p.name}`} className="flex max-h-[90vh] w-full max-w-[760px] flex-col overflow-hidden rounded-xl bg-white text-left text-sm text-text shadow-2xl outline-none sm:flex-row">
         <div className="flex shrink-0 flex-col items-center gap-3 border-b border-line bg-paper px-6 py-6 text-center sm:w-[260px] sm:border-b-0 sm:border-r">
           <BigPhoto p={p} size={120} />
