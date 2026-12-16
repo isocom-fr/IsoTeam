@@ -14,6 +14,7 @@ import { currentStatus } from "@/lib/status";
 import { effectivePresence, PRESENCES, typingNames } from "@/lib/presence";
 import { MuteToggle } from "@/components/client/lotb";
 import { ConversationSearch, GroupTitle } from "@/components/client/conversation-tools";
+import { ConversationHeaderMenu } from "@/components/client/chat";
 import { ProfileCardTrigger } from "@/components/client/presence";
 import { IconBack } from "@/components/icons";
 import { ConvAvatar } from "@/components/conv-avatar";
@@ -116,6 +117,7 @@ export async function ConversationView({
       })
     : [];
   const last = messages.at(-1) ?? null;
+  const sections = await db.conversationSection.findMany({ where: { userId: user.id }, orderBy: { position: "asc" }, select: { id: true, name: true } });
 
   return (
     <div data-conv-detail className="flex min-h-0 flex-1 flex-col">
@@ -134,6 +136,15 @@ export async function ConversationView({
         <ConversationSearch conversationId={conv.id} />
         <MuteToggle kind="conversation" id={conv.id} muted={!!me?.mutedAt} />
         <ParticipantsMenu conversationId={conv.id} isGroup={conv.isGroup} title={conv.title} hasPhoto={!!conv.photoAt} members={members} people={users.filter((u) => u.id !== user.id).map(toPerson)} />
+        <ConversationHeaderMenu
+          conversationId={conv.id}
+          isGroup={conv.isGroup}
+          muted={!!me?.mutedAt}
+          sectionId={me?.sectionId ?? null}
+          sections={sections}
+          members={conv.members.map((m) => ({ id: m.userId, name: m.user.name }))}
+          meId={user.id}
+        />
         {!linkBase && <DetailsButton href={details ? `/conversations/${conv.id}` : `/conversations/${conv.id}?details=1`} open={details} />}
       </div>
 

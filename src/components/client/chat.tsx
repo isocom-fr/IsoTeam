@@ -26,7 +26,8 @@ import { ComposerActions, useFileDrop } from "@/components/client/composer-bar";
 import { useTypingPing } from "@/components/client/lotb";
 import { ScheduleBanner, useScheduledEdit } from "@/components/client/schedule";
 import { cancelScheduled, hideConversation, scheduleMessage, setConversationMuted, setConversationPinned } from "@/lib/lotb-actions";
-import { ArrowDown, ArrowUp, Bell, BellOff, EyeOff, FilePen, FolderInput, FolderMinus, FolderPlus, Pencil, Pin, PinOff, Settings2, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, BellOff, CheckCheck, ChevronsUp, Eye, EyeOff, FilePen, FolderInput, FolderMinus, FolderPlus, Link2, LogOut, MessageCircle, Pencil, Pin, PinOff, Settings2, Trash2, UserPlus, Users } from "lucide-react";
+import { ContextArea, type MenuItem } from "@/components/client/menu";
 import { createSection, deleteSection, moveConversationToSection, moveSection, renameSection } from "@/lib/list-actions";
 import { ListSearch, useDomFilter } from "@/components/client/list-filter";
 
@@ -100,6 +101,20 @@ export function ConversationListTools({ hasUnread, sections, children }: { hasUn
     };
   }, [mode, query]);
 
+  // Raccourcis de Teams : Maj+Échap marque tout comme lu, Alt+Q replie toutes les sections.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && e.shiftKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        start(() => markAllConversationsRead());
+      } else if (e.altKey && !e.ctrlKey && (e.code === "KeyQ" || e.key.toLowerCase() === "q")) {
+        e.preventDefault();
+        collapseAllGroups();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   const dropZone = (e: React.DragEvent) => (e.target as HTMLElement).closest<HTMLElement>("[data-drop-section]");
   return (
     <SectionsContext.Provider value={sections}>
@@ -125,7 +140,9 @@ export function ConversationListTools({ hasUnread, sections, children }: { hasUn
           <MoreMenu
             label="Options de la liste"
             items={[
-              { label: "Nouvelle section", icon: FolderPlus, onSelect: () => setCreating(true) },
+              { label: "Tout marquer comme lu", icon: CheckCheck, kbd: "Maj+Échap", onSelect: () => start(() => markAllConversationsRead()) },
+              { label: "Réduire toutes les sections", icon: ChevronsUp, kbd: "Alt+Q", onSelect: collapseAllGroups },
+              { label: "Nouvelle section", icon: FolderPlus, sep: true, onSelect: () => setCreating(true) },
               { label: "Brouillons", icon: FilePen, onSelect: () => router.push("/brouillons") },
               { label: "Paramètres de la liste", icon: Settings2, onSelect: () => router.push("/compte#liste") },
             ]}
@@ -180,6 +197,16 @@ export function ConversationListTools({ hasUnread, sections, children }: { hasUn
 }
 
 const GROUPS_EVENT = "isoteams:list-groups";
+
+/** Replie tous les groupes de la liste affichés (Alt+Q). */
+function collapseAllGroups() {
+  for (const el of document.querySelectorAll<HTMLElement>("[data-group-key]")) {
+    try {
+      localStorage.setItem(el.dataset.groupKey!, "closed");
+    } catch {}
+  }
+  window.dispatchEvent(new Event(GROUPS_EVENT));
+}
 const subscribeGroups = (fn: () => void) => {
   window.addEventListener(GROUPS_EVENT, fn);
   return () => window.removeEventListener(GROUPS_EVENT, fn);
@@ -211,7 +238,7 @@ export function ListGroup({ storageKey, title, dropSection, defaultOpen = true, 
     window.dispatchEvent(new Event(GROUPS_EVENT));
   };
   return (
-    <div data-group {...(dropSection !== undefined ? { "data-drop-section": dropSection } : {})} className="rounded-md">
+    <div data-group data-group-key={key} {...(dropSection !== undefined ? { "data-drop-section": dropSection } : {})} className="rounded-md">
       <div className="flex items-center gap-1 px-2 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-muted">
         <button type="button" onClick={toggle} aria-expanded={open} className="flex shrink-0 items-center rounded px-0.5 hover:text-text" aria-label={open ? "Replier" : "Déplier"}>
           <span className={`inline-block w-2 transition ${open ? "rotate-90" : ""}`}>›</span>
@@ -301,27 +328,128 @@ export function SectionHeader({ id, name, count, first, last }: { id: string; na
   );
 }
 
-/** Menu « … » d'une conversation dans la liste. */
-export function ConversationRowMenu({ conversationId, unread, pinned = false, muted = false, sectionId = null }: { conversationId: string; unread: boolean; pinned?: boolean; muted?: boolean; sectionId?: string | null }) {
-  const [, start] = useTransition();
+type ConvMenuOpts = {
+  conversationId: string;
+  unread: boolean;
+  pinned?: boolean;
+  muted?: boolean;
+  sectionId?: string | null;
+  isGroup?: boolean;
+  sections: ListSection[];
+  start: (fn: () => Promise<unknown>) => void;
+};
+
+const copyConversationLink = (id: string) => void navigator.clipboard?.writeText(new URL(`/conversations/${id}`, window.location.origin).toString());
+
+/** « Déplacer vers la section » (sous-menu), partagé par la liste et l'en-tête. */
+function sectionItems(o: ConvMenuOpts): MenuItem {
+  return {
+    label: "Déplacer vers la section",
+    icon: FolderInput,
+    hidden: o.sections.length === 0,
+    children: [
+      ...o.sections.map((s) => ({ label: s.name, checked: s.id === o.sectionId, onSelect: () => o.start(() => moveConversationToSection(o.conversationId, s.id)) })),
+      { label: "Retirer de la section", icon: FolderMinus, sep: true, hidden: !o.sectionId, onSelect: () => o.start(() => moveConversationToSection(o.conversationId, null)) },
+    ],
+  };
+}
+
+const leaveItem = (o: ConvMenuOpts): MenuItem => ({
+  label: "Quitter",
+  icon: LogOut,
+  danger: true,
+  sep: true,
+  hidden: !o.isGroup,
+  onSelect: () => {
+    if (window.confirm("Quitter cette conversation ? Vous ne recevrez plus ses messages.")) o.start(() => leaveConversation(o.conversationId));
+  },
+});
+
+/** Menu d'une conversation dans la liste (« … », clic droit, appui long). */
+function conversationRowItems(o: ConvMenuOpts): MenuItem[] {
+  return [
+    o.unread
+      ? { label: "Marquer comme lu", icon: Eye, onSelect: () => o.start(() => markConversationRead(o.conversationId)) }
+      : { label: "Marquer comme non lu", icon: EyeOff, onSelect: () => o.start(() => markConversationUnread(o.conversationId)) },
+    { label: o.pinned ? "Désépingler" : "Épingler", icon: o.pinned ? PinOff : Pin, onSelect: () => o.start(() => setConversationPinned(o.conversationId, !o.pinned)) },
+    { label: o.muted ? "Réactiver les notifications" : "Mettre en sourdine", icon: o.muted ? Bell : BellOff, onSelect: () => o.start(() => setConversationMuted(o.conversationId, !o.muted)) },
+    sectionItems(o),
+    { label: "Copier le lien", icon: Link2, onSelect: () => copyConversationLink(o.conversationId) },
+    { label: "Masquer", icon: EyeOff, sep: true, onSelect: () => o.start(() => hideConversation(o.conversationId)) },
+    leaveItem(o),
+  ];
+}
+
+/** Ligne de la liste avec son menu « … » et le même menu au clic droit (lot D2). */
+export function ConversationRowMenu({
+  conversationId,
+  unread,
+  pinned = false,
+  muted = false,
+  sectionId = null,
+  isGroup = false,
+  children,
+}: {
+  conversationId: string;
+  unread: boolean;
+  pinned?: boolean;
+  muted?: boolean;
+  sectionId?: string | null;
+  isGroup?: boolean;
+  children?: React.ReactNode;
+}) {
+  const [, startT] = useTransition();
+  const start = (fn: () => Promise<unknown>) => startT(async () => { await fn(); });
   const sections = useContext(SectionsContext);
+  const items = conversationRowItems({ conversationId, unread, pinned, muted, sectionId, isGroup, sections, start });
   return (
-    <MoreMenu
-      label="Options de la conversation"
-      items={[
-        unread
-          ? { label: "Marquer comme lu", onSelect: () => start(() => markConversationRead(conversationId)) }
-          : { label: "Marquer comme non lu", onSelect: () => start(() => markConversationUnread(conversationId)) },
-        { label: pinned ? "Désépingler" : "Épingler", icon: pinned ? PinOff : Pin, onSelect: () => start(() => setConversationPinned(conversationId, !pinned)) },
-        { label: muted ? "Réactiver les notifications" : "Mettre en sourdine", icon: muted ? Bell : BellOff, onSelect: () => start(() => setConversationMuted(conversationId, !muted)) },
-        ...sections
-          .filter((s) => s.id !== sectionId)
-          .map((s, i) => ({ label: `Déplacer vers « ${s.name} »`, icon: FolderInput, sep: i === 0, onSelect: () => start(() => moveConversationToSection(conversationId, s.id)) })),
-        { label: "Retirer de la section", icon: FolderMinus, hidden: !sectionId, sep: sections.length <= 1, onSelect: () => start(() => moveConversationToSection(conversationId, null)) },
-        { label: "Masquer", icon: EyeOff, sep: true, onSelect: () => start(() => hideConversation(conversationId)) },
-      ]}
-    />
+    <ContextArea items={items} label="Options de la conversation">
+      {children}
+      <div className="absolute right-1 top-1.5 opacity-100 sm:opacity-0 sm:group-hover/row:opacity-100 sm:focus-within:opacity-100 [&:has([aria-expanded=true])]:opacity-100">
+        <MoreMenu label="Options de la conversation" items={items} />
+      </div>
+    </ContextArea>
   );
+}
+
+/** « … » de l'en-tête d'une conversation (lot D2). */
+export function ConversationHeaderMenu({
+  conversationId,
+  isGroup,
+  muted,
+  sectionId,
+  sections,
+  members,
+  meId,
+}: {
+  conversationId: string;
+  isGroup: boolean;
+  muted: boolean;
+  sectionId: string | null;
+  sections: ListSection[];
+  members: { id: string; name: string }[];
+  meId: string;
+}) {
+  const [, startT] = useTransition();
+  const start = (fn: () => Promise<unknown>) => startT(async () => { await fn(); });
+  const router = useRouter();
+  const o: ConvMenuOpts = { conversationId, unread: false, muted, sectionId, isGroup, sections, start };
+  const items: MenuItem[] = [
+    {
+      label: "Participants",
+      icon: Users,
+      children: [
+        ...members.map((m) => ({ label: m.id === meId ? `${m.name} (vous)` : m.name, icon: MessageCircle, onSelect: m.id === meId ? undefined : () => router.push(`/conversations/new?avec=${m.id}`) })),
+        { label: isGroup ? "Ajouter des personnes" : "Créer un groupe avec cette personne", icon: UserPlus, sep: true, onSelect: () => router.push(`/conversations/${conversationId}?details=1`) },
+      ],
+    },
+    { label: "Marquer comme non lu", icon: EyeOff, onSelect: () => start(async () => { await markConversationUnread(conversationId); router.push("/conversations"); }) },
+    sectionItems(o),
+    { label: muted ? "Réactiver les notifications" : "Mettre en sourdine", icon: muted ? Bell : BellOff, onSelect: () => start(() => setConversationMuted(conversationId, !muted)) },
+    { label: "Copier le lien", icon: Link2, onSelect: () => copyConversationLink(conversationId) },
+    leaveItem(o),
+  ];
+  return <MoreMenu label="Autres options de la conversation" items={items} />;
 }
 
 export function ChatComposer({ conversationId, mentions, placeholder }: { conversationId: string; mentions: MentionItem[]; placeholder: string }) {
