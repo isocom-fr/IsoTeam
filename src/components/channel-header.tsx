@@ -31,14 +31,14 @@ export function ChannelHeader({
   tab?: "publications" | "fichiers";
 }) {
   return (
-    <div className="shrink-0 border-b border-line bg-white">
+    <div className="shrink-0 border-b border-line bg-paper">
       {!isMember && <JoinBanner teamId={team.id} teamName={team.name} />}
       <div className="flex flex-wrap items-center gap-x-4 px-3 sm:px-5">
-        <div className="flex min-w-0 items-center gap-2.5 py-2">
+        <div className="flex h-[60px] min-w-0 items-center gap-2.5">
           <MobileBack href={`/t/${team.slug}`} label={team.name} />
           <TeamBadge id={team.id} name={team.name} color={team.color} size={32} />
           <div className="min-w-0">
-            <h1 className="truncate font-display text-[17px] font-semibold leading-tight text-text" title={channel.description ?? undefined}>
+            <h1 className="truncate text-[18px] font-bold leading-tight text-text" title={channel.description ?? undefined}>
               {channelLabel(channel)}
             </h1>
             <p className="truncate text-xs text-muted">{team.name}</p>
@@ -61,14 +61,14 @@ export function ChannelHeader({
           )}
         </div>
       </div>
-      <nav className="flex gap-4 px-3 text-sm sm:px-5" aria-label="Onglets du canal">
+      <nav className="flex gap-5 px-3 text-[14px] sm:px-5" aria-label="Onglets du canal">
         {(
           [
             ["publications", "Publications", `/t/${team.slug}/${channel.slug}`],
             ["fichiers", "Fichiers", `/t/${team.slug}/${channel.slug}/files`],
           ] as const
         ).map(([k, label, h]) => (
-          <Link key={k} href={h} aria-current={tab === k ? "page" : undefined} className={`-mb-px border-b-2 py-2 ${tab === k ? "border-navy font-semibold text-navy" : "border-transparent text-muted hover:text-text"}`}>
+          <Link key={k} href={h} aria-current={tab === k ? "page" : undefined} className={`-mb-px border-b-[3px] pb-2 pt-1 ${tab === k ? "border-navy font-semibold text-text" : "border-transparent text-muted hover:text-text"}`}>
             {label}
           </Link>
         ))}

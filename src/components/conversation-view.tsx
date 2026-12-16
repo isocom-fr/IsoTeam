@@ -129,11 +129,12 @@ export async function ConversationView({
 
   return (
     <div data-conv-detail className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-white px-3 sm:px-5">
+      {/* En-tête de 60 px sur le fond de la zone des messages, titre 18 px gras (lot D5). */}
+      <div className="flex h-[60px] shrink-0 items-center gap-3 bg-paper px-3 sm:px-5">
         <Link href={backHref} className="rounded p-1 text-muted hover:bg-black/5 md:hidden" aria-label={backLabel}><IconBack width={20} height={20} /></Link>
         <ConvAvatar isGroup={conv.isGroup} others={others} size={32} card photoId={conv.photoAt ? `${conv.id}?v=${conv.photoAt.getTime()}` : null} />
         <div className="min-w-0 flex-1">
-          {conv.isGroup ? <GroupTitle conversationId={conv.id} title={title} custom={conv.title} /> : <h2 className="truncate text-[15px] font-semibold">{title}</h2>}
+          {conv.isGroup ? <GroupTitle conversationId={conv.id} title={title} custom={conv.title} /> : <h2 className="truncate text-[18px] font-bold">{title}</h2>}
           {subtitle && <p className="truncate text-xs text-muted">{subtitle}</p>}
         </div>
         {openHref && (
@@ -156,14 +157,14 @@ export async function ConversationView({
         {!linkBase && <DetailsButton href={details ? `/conversations/${conv.id}` : `/conversations/${conv.id}?details=1`} open={details} />}
       </div>
       {!linkBase && (
-        <nav className="flex shrink-0 gap-4 border-b border-line bg-white px-3 text-sm sm:px-5" aria-label="Onglets de la conversation">
+        <nav className="flex shrink-0 gap-5 border-b border-line bg-paper px-3 text-[14px] sm:px-5" aria-label="Onglets de la conversation">
           {(
             [
               ["conversation", "Conversation", `/conversations/${conv.id}`],
               ["partage", "Partagé", `/conversations/${conv.id}/partage`],
             ] as const
           ).map(([k, label, h]) => (
-            <Link key={k} href={h} aria-current={tab === k ? "page" : undefined} className={`-mb-px border-b-2 py-2 ${tab === k ? "border-navy font-semibold text-navy" : "border-transparent text-muted hover:text-text"}`}>
+            <Link key={k} href={h} aria-current={tab === k ? "page" : undefined} className={`-mb-px border-b-[3px] pb-2 pt-1 ${tab === k ? "border-navy font-semibold text-text" : "border-transparent text-muted hover:text-text"}`}>
               {label}
             </Link>
           ))}
