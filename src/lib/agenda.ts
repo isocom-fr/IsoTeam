@@ -1,11 +1,12 @@
 /** Calculs d'affichage de l'agenda (heure de Paris). Pur : testable sans base ni réseau. */
 import { parisDay, parisMidnight, STATUS_TZ } from "@/lib/status";
 
-export type AgendaView = "jour" | "travail" | "semaine";
+export type AgendaView = "jour" | "travail" | "semaine" | "mois";
 export const VIEWS: [AgendaView, string][] = [
   ["jour", "Jour"],
   ["travail", "Semaine de travail"],
   ["semaine", "Semaine"],
+  ["mois", "Mois"],
 ];
 
 const weekdayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: STATUS_TZ, weekday: "short" });
@@ -32,6 +33,7 @@ export function mondayOf(day: string) {
 /** Jours affichés pour une vue. */
 export function viewDays(day: string, view: AgendaView): string[] {
   if (view === "jour") return [day];
+  if (view === "mois") return monthGrid(day).flat();
   const mon = mondayOf(day);
   return Array.from({ length: view === "travail" ? 5 : 7 }, (_, i) => addDays(mon, i));
 }
@@ -42,6 +44,7 @@ export const dayStart = (day: string) => parisMidnight(noon(day), 0);
 /** Jour précédent / suivant pour la navigation. */
 export function shift(day: string, view: AgendaView, dir: -1 | 1) {
   if (view === "jour") return addDays(day, dir);
+  if (view === "mois") return dir < 0 ? addDays(`${day.slice(0, 7)}-01`, -1).slice(0, 8) + "01" : addDays(`${day.slice(0, 7)}-28`, 7).slice(0, 8) + "01";
   return addDays(mondayOf(day), 7 * dir);
 }
 
@@ -138,3 +141,12 @@ export function monthGrid(day: string) {
 }
 
 export const noonOf = noon;
+
+/** Vue mois : événements d'un jour (Paris), journée entière d'abord puis par heure de début. */
+export function eventsOfDay<T extends { start: Date; end: Date; allDay: boolean }>(events: T[], day: string): T[] {
+  const from = dayStart(day).getTime();
+  const to = dayStart(addDays(day, 1)).getTime();
+  return events
+    .filter((e) => e.start.getTime() < to && e.end.getTime() > from)
+    .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.getTime() - b.start.getTime());
+}

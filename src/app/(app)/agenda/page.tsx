@@ -7,6 +7,8 @@ import { connectGoogleCalendar, disconnectGoogleCalendar } from "@/lib/calendar-
 import {
   addDays,
   dayStart,
+  eventsOfDay,
+  fmtDayLong,
   fmtDayNum,
   fmtMonthYear,
   fmtTime,
@@ -23,7 +25,10 @@ import {
   VIEWS,
   type AgendaView,
 } from "@/lib/agenda";
-import { AgendaRefresh, NowLine } from "@/components/client/agenda";
+import { AddCalendar, AgendaRefresh, NowLine } from "@/components/client/agenda";
+import { ConfirmAction } from "@/components/client/forms";
+import { HOLIDAYS_FR, ICS_COLORS, loadSubscriptions, type SubscriptionInfo } from "@/lib/ics-subscriptions";
+import { removeCalendarSubscription } from "@/lib/ics-actions";
 
 export const metadata = { title: "Agenda" };
 
@@ -64,7 +69,7 @@ function EventBox({ e, style }: { e: CalendarEvent; style?: React.CSSProperties 
       title={label}
     >
       {e.htmlLink ? (
-        <a href={e.htmlLink} target="_blank" rel="noopener noreferrer" className="block hover:underline" aria-label={`${label} (ouvrir dans Google Agenda)`}>
+        <a href={e.htmlLink} target="_blank" rel="noopener noreferrer" className="block hover:underline" aria-label={`${label} (${e.calendarId.startsWith("ics:") ? "ouvrir le lien de l’événement" : "ouvrir dans Google Agenda"})`}>
           {inner}
         </a>
       ) : (
@@ -121,7 +126,7 @@ function Header({ day, view, days, syncedAt }: { day: string; view: AgendaView; 
         <Link href={href(shift(day, view, -1), view)} className="btn btn-ghost px-2" aria-label="Période précédente">‹</Link>
         <Link href={href(shift(day, view, 1), view)} className="btn btn-ghost px-2" aria-label="Période suivante">›</Link>
       </span>
-      <h1 className="font-display text-base font-semibold text-navy first-letter:uppercase sm:text-lg">{periodTitle(days)}</h1>
+      <h1 className="font-display text-base font-semibold text-navy first-letter:uppercase sm:text-lg">{view === "mois" ? fmtMonthYear.format(noonOf(day)) : periodTitle(days)}</h1>
       <nav className="flex gap-0.5 sm:ml-3" aria-label="Vue">
         {VIEWS.map(([v, l]) => (
           <Link key={v} href={href(day, v)} aria-current={v === view ? "page" : undefined} className={`rounded-md px-2.5 py-1 text-[13px] ${v === view ? "bg-navy-50 font-semibold text-navy" : "text-muted hover:bg-black/5"}`}>
@@ -137,6 +142,59 @@ function Header({ day, view, days, syncedAt }: { day: string; view: AgendaView; 
           </a>
         </span>
       </span>
+    </div>
+  );
+}
+
+/** Vue mois (lot C5) : 3 événements par jour puis « +N autres » ; le numéro du jour ouvre la vue jour. */
+function MonthView({ day, days, events }: { day: string; days: string[]; events: CalendarEvent[] }) {
+  const t = today();
+  const month = day.slice(0, 7);
+  const weeks = Array.from({ length: days.length / 7 }, (_, i) => days.slice(i * 7, i * 7 + 7));
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-auto bg-white">
+      <div className="grid min-w-[640px] grid-cols-7 border-b border-line text-center text-xs text-muted">
+        {["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."].map((d) => <div key={d} className="py-1.5">{d}</div>)}
+      </div>
+      <div className="grid min-h-[520px] min-w-[640px] flex-1 grid-cols-7" style={{ gridTemplateRows: `repeat(${weeks.length}, minmax(96px, 1fr))` }}>
+        {days.map((d) => {
+          const list = eventsOfDay(events, d);
+          const out = d.slice(0, 7) !== month;
+          return (
+            <div key={d} className={`min-w-0 border-b border-r border-line p-1 ${out ? "bg-paper/60" : ""}`}>
+              <Link
+                href={href(d, "jour")}
+                className={`mb-0.5 inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs hover:bg-black/5 ${d === t ? "bg-navy font-semibold text-white hover:bg-navy" : out ? "text-muted" : "font-semibold"}`}
+                aria-label={`Voir le ${fmtDayLong.format(noonOf(d))}`}
+              >
+                {Number(d.slice(8))}
+              </Link>
+              <ul className="space-y-0.5">
+                {list.slice(0, 3).map((e) => (
+                  <li key={e.id}>
+                    {(() => {
+                      const text = `${e.allDay ? "" : `${fmtTime.format(e.start)} `}${e.title}`;
+                      const cls = "block truncate rounded px-1 text-[11.5px] leading-5";
+                      const style = e.allDay ? { background: tint(e.color), borderLeft: `3px solid ${e.color}` } : undefined;
+                      const dot = !e.allDay && <span className="mr-1 inline-block h-2 w-2 rounded-full align-middle" style={{ background: e.color }} aria-hidden="true" />;
+                      return e.htmlLink ? (
+                        <a href={e.htmlLink} target="_blank" rel="noopener noreferrer" className={`${cls} hover:bg-black/5`} style={style} title={text}>{dot}{text}</a>
+                      ) : (
+                        <span className={cls} style={style} title={text}>{dot}{text}</span>
+                      );
+                    })()}
+                  </li>
+                ))}
+              </ul>
+              {list.length > 3 && (
+                <Link href={href(d, "jour")} className="mt-0.5 block px-1 text-[11.5px] font-semibold text-navy hover:underline">
+                  +{list.length - 3} autre{list.length - 3 > 1 ? "s" : ""}
+                </Link>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -221,47 +279,61 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
   const view: AgendaView = VIEWS.some(([v]) => v === sp.vue) ? (sp.vue as AgendaView) : "travail";
   const days = viewDays(day, view);
 
-  if (!calendarEnabled()) {
-    return (
-      <div id="agenda" className="mx-auto w-full max-w-2xl p-4 sm:p-8">
-        <h1 className="mb-4 font-display text-xl font-bold text-navy">Agenda</h1>
-        <EmptyState title="Agenda Google non activé">
-          L’affichage de l’agenda Google n’est pas encore activé sur IsoTeams. Un administrateur doit l’activer (voir le guide d’installation).
-        </EmptyState>
-      </div>
-    );
-  }
-
+  const from = dayStart(days[0]);
+  const to = dayStart(addDays(days[days.length - 1], 1));
+  const googleOn = calendarEnabled();
   let data: Awaited<ReturnType<typeof loadCalendar>> = null;
   let error: string | null = null;
-  try {
-    data = await loadCalendar(user.id, dayStart(days[0]), dayStart(addDays(days[days.length - 1], 1)));
-  } catch (e) {
-    if (e instanceof CalendarAuthError) data = null;
-    else error = e instanceof Error ? e.message : "Agenda indisponible.";
-  }
+  const [ics] = await Promise.all([
+    loadSubscriptions(user.id, from, to).catch((e) => {
+      console.error("[agenda:ics]", e);
+      return { events: [], subscriptions: [] as SubscriptionInfo[] };
+    }),
+    googleOn
+      ? loadCalendar(user.id, from, to).then(
+          (d) => {
+            data = d;
+          },
+          (e) => {
+            if (!(e instanceof CalendarAuthError)) error = e instanceof Error ? e.message : "Agenda indisponible.";
+          },
+        )
+      : null,
+  ]);
+  const google = data as Awaited<ReturnType<typeof loadCalendar>>;
 
-  if (!data && !error) {
+  // Ni agenda Google ni calendrier ICS : écran d'accueil (connexion Google si elle est possible, ajout d'un calendrier sinon).
+  if (!google && !error && ics.subscriptions.length === 0) {
     return (
-      <div id="agenda" className="mx-auto w-full max-w-2xl p-4 sm:p-8">
-        <h1 className="mb-4 font-display text-xl font-bold text-navy">Agenda</h1>
-        <EmptyState
-          title="Connectez votre agenda Google"
-          action={
-            <form action={connectGoogleCalendar}>
-              <button className="btn btn-primary">Connecter mon agenda Google</button>
-            </form>
-          }
-        >
-          IsoTeams affiche votre agenda Google en lecture seule. Google vous demandera une seule fois l’autorisation de consulter vos agendas.
-          Pour créer ou modifier un événement, vous continuerez d’utiliser Google Agenda.
-        </EmptyState>
+      <div id="agenda" className="mx-auto w-full max-w-2xl space-y-4 p-4 sm:p-8">
+        <h1 className="font-display text-xl font-bold text-navy">Agenda</h1>
+        {googleOn ? (
+          <EmptyState
+            title="Connectez votre agenda Google"
+            action={
+              <form action={connectGoogleCalendar}>
+                <button className="btn btn-primary">Connecter mon agenda Google</button>
+              </form>
+            }
+          >
+            IsoTeams affiche votre agenda Google en lecture seule. Google vous demandera une seule fois l’autorisation de consulter vos agendas.
+            Pour créer ou modifier un événement, vous continuerez d’utiliser Google Agenda.
+          </EmptyState>
+        ) : (
+          <EmptyState title="Agenda Google non activé">
+            L’affichage de l’agenda Google n’est pas encore activé sur IsoTeams. Vous pouvez déjà ajouter un calendrier par son adresse ICS (jours fériés, calendrier partagé).
+          </EmptyState>
+        )}
+        <div className="mx-auto max-w-sm">
+          <AddCalendar colors={ICS_COLORS} isAdmin={user.role === "ADMIN"} holidays={null} />
+        </div>
       </div>
     );
   }
+  const events = [...(google?.events ?? []), ...ics.events].sort((a, b) => a.start.getTime() - b.start.getTime());
 
   const now = new Date();
-  const upcoming = (data?.events ?? []).filter((e) => !e.allDay && e.end > now && e.start.getTime() < now.getTime() + 36 * 3600_000).slice(0, 3);
+  const upcoming = events.filter((e) => !e.allDay && e.end > now && e.start.getTime() < now.getTime() + 36 * 3600_000).slice(0, 3);
 
   return (
     <div id="agenda" className="flex min-h-0 flex-1">
@@ -288,28 +360,61 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
             </ul>
           </section>
         )}
-        {data && (
+        {google && (
           <section>
-            <h3 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Agendas affichés</h3>
+            <h3 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Agendas Google</h3>
             <ul className="space-y-1 px-1 text-[13px]">
-              {data.calendars.map((c) => (
+              {google.calendars.map((c) => (
                 <li key={c.id} className="flex items-center gap-2">
                   <span className="h-3 w-3 shrink-0 rounded-[3px]" style={{ background: c.color }} aria-hidden="true" />
                   <span className="truncate">{c.name}</span>
                 </li>
               ))}
             </ul>
+            <p className="mt-1 px-1 text-xs text-muted">Lecture seule. Les agendas affichés sont ceux cochés dans Google Agenda.</p>
           </section>
         )}
-        <p className="px-1 text-xs text-muted">
-          Lecture seule. Les agendas affichés sont ceux cochés dans Google Agenda.
-        </p>
-        <form action={disconnectGoogleCalendar} className="mt-auto px-1">
-          <button className="text-xs text-muted underline hover:text-text">Déconnecter mon agenda Google</button>
-        </form>
+        <section>
+          <h3 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Calendriers ajoutés</h3>
+          {ics.subscriptions.length > 0 && (
+            <ul className="mb-2 space-y-1 px-1 text-[13px]">
+              {ics.subscriptions.map((c) => (
+                <li key={c.id} className="group flex items-center gap-2">
+                  <span className="h-3 w-3 shrink-0 rounded-[3px]" style={{ background: c.color }} aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate" title={c.error ? `Dernière lecture en erreur : ${c.error}` : undefined}>
+                    {c.name}
+                    {c.shared && <span className="text-xs text-muted"> · pour tous</span>}
+                    {c.error && <span className="text-xs text-red-700"> ⚠</span>}
+                  </span>
+                  {(c.mine || (c.shared && user.role === "ADMIN")) && (
+                    <ConfirmAction action={removeCalendarSubscription.bind(null, c.id)} confirmText={c.shared ? `Retirer « ${c.name} » pour tout le monde ?` : `Retirer « ${c.name} » ?`} className="shrink-0 rounded px-1 text-xs text-muted hover:bg-black/5 hover:text-text">
+                      Retirer
+                    </ConfirmAction>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <AddCalendar colors={ICS_COLORS} isAdmin={user.role === "ADMIN"} holidays={null} />
+          {user.role === "ADMIN" && !ics.subscriptions.some((c) => c.shared && c.name === HOLIDAYS_FR.name) && (
+            <div className="mt-1">
+              <AddCalendar colors={ICS_COLORS} isAdmin holidays={HOLIDAYS_FR} label="+ Jours fériés France pour tout le monde" />
+            </div>
+          )}
+        </section>
+        {google && (
+          <form action={disconnectGoogleCalendar} className="mt-auto px-1">
+            <button className="text-xs text-muted underline hover:text-text">Déconnecter mon agenda Google</button>
+          </form>
+        )}
+        {googleOn && !google && !error && (
+          <form action={connectGoogleCalendar} className="mt-auto px-1">
+            <button className="text-xs text-navy underline">Connecter mon agenda Google</button>
+          </form>
+        )}
       </aside>
       <section className="flex min-w-0 flex-1 flex-col">
-        <Header day={day} view={view} days={days} syncedAt={data ? now.toISOString() : undefined} />
+        <Header day={day} view={view} days={days} syncedAt={now.toISOString()} />
         {error ? (
           <div className="p-6">
             <EmptyState title="Agenda indisponible" action={<Link href={href(day, view)} className="btn btn-outline">Réessayer</Link>}>
@@ -317,7 +422,7 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
             </EmptyState>
           </div>
         ) : (
-          <Grid days={days} events={data?.events ?? []} />
+          view === "mois" ? <MonthView day={day} days={days} events={events} /> : <Grid days={days} events={events} />
         )}
       </section>
     </div>
