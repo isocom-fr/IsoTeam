@@ -26,7 +26,7 @@ import { ComposerActions, ComposerHint, useFileDrop } from "@/components/client/
 import { useTypingPing } from "@/components/client/lotb";
 import { ScheduleBanner, useScheduledEdit } from "@/components/client/schedule";
 import { cancelScheduled, hideConversation, scheduleMessage, setConversationMuted, setConversationPinned } from "@/lib/lotb-actions";
-import { ArrowDown, ArrowUp, Bell, BellOff, CheckCheck, ChevronsUp, Eye, EyeOff, FilePen, FolderInput, FolderMinus, FolderPlus, Link2, LogOut, MessageCircle, Pencil, Pin, PinOff, Settings2, Trash2, UserPlus, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, BellOff, CalendarPlus, CheckCheck, ChevronsUp, Eye, EyeOff, FilePen, FolderInput, FolderMinus, FolderPlus, Link2, LogOut, MessageCircle, Pencil, Pin, PinOff, Settings2, Trash2, UserPlus, Users } from "lucide-react";
 import { ContextArea, type MenuItem } from "@/components/client/menu";
 import { createSection, deleteSection, moveConversationToSection, moveSection, renameSection } from "@/lib/list-actions";
 import { ListSearch, useDomFilter } from "@/components/client/list-filter";
@@ -444,6 +444,8 @@ export function ConversationHeaderMenu({
       ],
     },
     { label: "Marquer comme non lu", icon: EyeOff, onSelect: () => start(async () => { await markConversationUnread(conversationId); router.push("/conversations"); }) },
+    // Agenda en écriture (lot C6) : ouvre « Nouvelle réunion » avec les membres de la conversation.
+    { label: "Planifier une réunion", icon: CalendarPlus, onSelect: () => router.push(`/agenda?${new URLSearchParams({ nouvelle: "1", avec: members.filter((m) => m.id !== meId).map((m) => m.id).join(",") })}`) },
     sectionItems(o),
     { label: muted ? "Réactiver les notifications" : "Mettre en sourdine", icon: muted ? Bell : BellOff, onSelect: () => start(() => setConversationMuted(conversationId, !muted)) },
     { label: "Copier le lien", icon: Link2, onSelect: () => copyConversationLink(conversationId) },

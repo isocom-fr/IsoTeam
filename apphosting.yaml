@@ -74,6 +74,10 @@ env:
   # le champ gmail.labels à l'écran de consentement (voir README).
   - variable: GOOGLE_GMAIL
     value: "true"
+  # Agenda en écriture (lot C6) : répondre aux invitations, créer des réunions Meet. Après avoir ajouté le champ
+  # calendar.events à l'écran de consentement OAuth ; chacun accorde la nouvelle autorisation depuis l'agenda.
+  - variable: GOOGLE_CALENDAR_WRITE
+    value: "true"
   - variable: DATABASE_URL
     secret: isoteams-database-url
   - variable: AUTH_SECRET
