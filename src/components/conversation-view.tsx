@@ -227,7 +227,7 @@ export async function ConversationView({
                   {!mine && <div className="msg-av w-8 shrink-0">{!grouped && <Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={32} card />}</div>}
                   <div className={`flex min-w-0 max-w-[85%] flex-col sm:max-w-[75%] ${mine ? "items-end" : "items-start"}`}>
                     {!grouped && (
-                      <p className="mb-0.5 px-1 text-xs text-muted">
+                      <p className="mb-0.5 px-1 text-[12px] text-muted">
                         {!mine && <span className="mr-2 text-text"><ProfileCardTrigger id={m.author.id} inline>{m.author.name}</ProfileCardTrigger></span>}
                         <LocalTime iso={m.createdAt.toISOString()} />
                       </p>
@@ -249,7 +249,7 @@ export async function ConversationView({
                               )}
                             </span>
                           ) : undefined}>
-                          <div className={`min-w-0 rounded-lg px-3 py-2 text-[14px] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ${mine ? "bg-navy-50" : "bg-white"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
+                          <div className={`min-w-0 rounded-md px-[15px] pb-2 pt-1.5 text-[14px] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ${mine ? "bg-navy-50" : "bg-white"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
                             {m.important && <p className="text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
                             {!(m.files.length > 0 && m.html === null && m.body.startsWith("📎 ")) && <RichBody body={m.body} html={m.html} names={names} />}
                             {m.files.length > 0 && (
