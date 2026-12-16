@@ -1,5 +1,6 @@
 "use client";
 
+import { Switch } from "@/components/client/switch";
 import { useState, useTransition } from "react";
 import { setComposePrefs } from "@/lib/compose-actions";
 import { QUICK_REACTIONS, SKIN_TONES, withSkinTone } from "@/lib/emoji";
@@ -108,13 +109,12 @@ export function ComposePrefsForm() {
           Entrée passe à la ligne, Ctrl+Entrée envoie
         </label>
       </fieldset>
-      <label className="flex items-start gap-2">
-        <input type="checkbox" className="mt-0.5" checked={prefs.rightClickActions} onChange={(e) => set({ rightClickActions: e.target.checked })} />
-        <span>
-          Afficher les actions du message au clic droit plutôt qu’au survol
-          <span className="block text-xs text-muted">La barre de survol disparaît ; le clic droit ouvre le menu complet avec les réactions rapides en tête. Sur téléphone, l’appui long reste inchangé.</span>
-        </span>
-      </label>
+      <Switch
+        checked={prefs.rightClickActions}
+        onChange={(v) => set({ rightClickActions: v })}
+        label="Masquer la barre de survol des messages"
+        description="Les actions passent par le clic droit (toujours disponible) : menu complet avec les réactions rapides en tête. Sur téléphone, l’appui long reste inchangé."
+      />
     </div>
   );
 }

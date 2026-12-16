@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { saveNotificationPrefs } from "@/lib/admin-actions";
 import { ActionForm, SubmitButton } from "@/components/client/forms";
+import { Switch } from "@/components/client/switch";
 
 export type KindInfo = { field: string; label: string; help: string; locked: boolean; defaultOn: boolean };
 type Kinds = Record<string, boolean>;
@@ -23,13 +24,7 @@ const PRESETS = [
 
 function Toggle({ name, checked, onChange, label, help }: { name: string; checked: boolean; onChange: (v: boolean) => void; label: string; help?: string }) {
   return (
-    <label className="flex cursor-pointer items-start gap-3 rounded-md p-1.5 hover:bg-navy-50/60">
-      <input type="checkbox" name={name} checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-1 size-4 accent-coral" />
-      <span>
-        <span className="block text-sm font-medium">{label}</span>
-        {help && <span className="block text-xs text-muted">{help}</span>}
-      </span>
-    </label>
+    <Switch name={name} checked={checked} onChange={onChange} label={<span className="font-medium">{label}</span>} description={help} />
   );
 }
 
@@ -125,10 +120,7 @@ export function NotificationPrefs({ initial, kinds, email, mailOff }: { initial:
               <label htmlFor="quietEnd">à</label>
               <input id="quietEnd" name="quietEnd" type="time" step={900} required value={p.quietEnd} onChange={(e) => set("quietEnd", e.target.value)} className="input !w-auto" />
             </div>
-            <label className="flex cursor-pointer items-center gap-2 text-sm">
-              <input type="checkbox" name="quietWeekend" checked={p.quietWeekend} onChange={(e) => set("quietWeekend", e.target.checked)} className="size-4 accent-coral" />
-              Tout le week-end (samedi et dimanche)
-            </label>
+            <Switch name="quietWeekend" checked={p.quietWeekend} onChange={(v) => set("quietWeekend", v)} label="Tout le week-end (samedi et dimanche)" />
           </div>
         )}
       </div>

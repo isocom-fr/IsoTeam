@@ -53,7 +53,7 @@ export function SettingsShell({ groups, children }: { groups: SettingsGroup[]; c
   return (
     <div ref={root} className="mx-auto w-full max-w-4xl p-4 sm:p-8 md:flex md:gap-8">
       <nav aria-label="Rubriques des paramètres" className="z-10 -mx-4 mb-4 bg-paper px-4 pb-2 md:sticky md:top-0 md:mx-0 md:mb-0 md:w-52 md:shrink-0 md:self-start md:px-0 md:pt-1">
-        <h1 className="mb-3 font-display text-xl font-bold text-navy">Mon compte</h1>
+        <h1 className="screen-title mb-3">Paramètres</h1>
         <label className="sr-only" htmlFor="settings-search">Rechercher dans les paramètres</label>
         <input
           id="settings-search"
@@ -86,10 +86,13 @@ export function SettingsShell({ groups, children }: { groups: SettingsGroup[]; c
 }
 
 /** Rubrique de Mon compte. */
-export function SettingsGroupSection({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
+export function SettingsGroupSection({ id, label, icon, children }: { id: string; label: string; /** Icône de la rubrique (lot D5) */ icon?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section id={id} data-settings-group className="scroll-mt-4 space-y-4">
-      <h2 className="font-display text-base font-semibold text-navy">{label}</h2>
+      <h2 className="flex items-center gap-2 text-[18px] font-bold text-text">
+        {icon && <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-navy-50 text-navy" aria-hidden>{icon}</span>}
+        {label}
+      </h2>
       {children}
     </section>
   );

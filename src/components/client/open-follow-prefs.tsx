@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { setOpenFollowPrefs } from "@/lib/list-actions";
+import { Switch } from "@/components/client/switch";
 
 type P = { openAt: string; followStarted: boolean; followReplied: boolean; followMentioned: boolean };
 
@@ -37,9 +38,7 @@ export function OpenFollowPrefs({ initial }: { initial: P }) {
             ["followMentioned", "Où je suis mentionné"],
           ] as const
         ).map(([k, l]) => (
-          <label key={k} className="flex items-center gap-2 py-0.5">
-            <input type="checkbox" checked={p[k]} onChange={(e) => save({ [k]: e.target.checked })} /> {l}
-          </label>
+          <Switch key={k} checked={p[k]} onChange={(v) => save({ [k]: v })} label={l} />
         ))}
         <p className="mt-1 text-xs text-muted">Un fil suivi vous notifie de ses nouvelles réponses. « Ne plus suivre la conversation » reste possible fil par fil.</p>
       </fieldset>

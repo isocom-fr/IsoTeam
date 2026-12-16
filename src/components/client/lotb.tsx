@@ -8,6 +8,7 @@ import { createReminder, restartOnboarding, setChannelMuted, setConversationMute
 import { laterTodayAvailable, reminderHint, remindTime, type ReminderWhen } from "@/lib/reminder-times";
 import { SOUND_KEY, soundEnabled } from "@/components/client/tab-badge";
 import { playSound, SOUNDS } from "@/components/client/sounds";
+import { Switch } from "@/components/client/switch";
 
 /** Sourdine d'une conversation ou d'un canal (cloche barrée). */
 export function MuteToggle({ kind, id, muted }: { kind: "conversation" | "channel"; id: string; muted: boolean }) {
@@ -274,30 +275,24 @@ export function MoreSettings({ weekly, mailOn, sound: initialSound = "carillon",
           ))}
         </div>
       </fieldset>
-      <label className="flex items-start gap-2">
-        <input
-          type="checkbox"
-          className="mt-0.5"
-          checked={flash}
-          onChange={(e) => {
-            setFlash(e.target.checked);
-            start(() => setNotifSound({ tabFlash: e.target.checked }));
-          }}
-        />
-        <span>Faire clignoter l’onglet à l’arrivée d’un message <span className="block text-xs text-muted">Quand IsoTeams est en arrière-plan, le titre de l’onglet alterne avec « Nouveau message de … » jusqu’à votre retour.</span></span>
-      </label>
-      <label className="flex items-start gap-2">
-        <input
-          type="checkbox"
-          className="mt-0.5"
-          checked={digest}
-          onChange={(e) => {
-            setDigest(e.target.checked);
-            start(() => setWeeklyDigest(e.target.checked));
-          }}
-        />
-        <span>Résumé de la semaine par e-mail, le lundi matin {!mailOn && <span className="block text-xs text-muted">L’envoi d’e-mails n’est pas encore activé sur IsoTeams.</span>}</span>
-      </label>
+      <Switch
+        checked={flash}
+        onChange={(v) => {
+          setFlash(v);
+          start(() => setNotifSound({ tabFlash: v }));
+        }}
+        label="Faire clignoter l’onglet à l’arrivée d’un message"
+        description="Quand IsoTeams est en arrière-plan, le titre de l’onglet alterne avec « Nouveau message de … » jusqu’à votre retour."
+      />
+      <Switch
+        checked={digest}
+        onChange={(v) => {
+          setDigest(v);
+          start(() => setWeeklyDigest(v));
+        }}
+        label="Résumé de la semaine par e-mail, le lundi matin"
+        description={!mailOn ? "L’envoi d’e-mails n’est pas encore activé sur IsoTeams." : undefined}
+      />
       <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
         <button type="button" className="btn btn-ghost" onClick={() => start(() => restartOnboarding())}>Revoir la prise en main</button>
         <span className="text-xs text-muted">Raccourcis : Ctrl+K recherche rapide · Ctrl+Maj+F filtrer la liste · Alt+N nouveau message · Alt+R citer le message sous le pointeur (ou le dernier reçu) · Alt+Maj+R répondre au dernier message reçu · ↑ dans une zone de saisie vide : modifier mon dernier message</span>

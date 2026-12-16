@@ -1,16 +1,34 @@
 "use client";
 
+import { useState } from "react";
+
 /**
  * Interrupteur des réglages, comme dans Teams (lot D5) : piste arrondie et état écrit (« Activé » / « Désactivé »).
  * Remplace la case à cocher ; accessible comme un switch (role="switch", Espace ou Entrée).
  */
-export function Switch({ checked, onChange, label, disabled = false, description }: { checked: boolean; onChange: (v: boolean) => void; label: React.ReactNode; disabled?: boolean; description?: React.ReactNode }) {
+export function Switch({
+  checked,
+  onChange,
+  label,
+  disabled = false,
+  description,
+  name,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: React.ReactNode;
+  disabled?: boolean;
+  description?: React.ReactNode;
+  /** Dans un formulaire : champ envoyé avec la valeur « on » quand l'interrupteur est activé (comme une case cochée). */
+  name?: string;
+}) {
   return (
     <div className="flex items-start justify-between gap-4 py-1.5">
       <span className="min-w-0 text-sm">
         {label}
         {description && <span className="mt-0.5 block text-xs text-muted">{description}</span>}
       </span>
+      {name && checked && <input type="hidden" name={name} value="on" />}
       <button
         type="button"
         role="switch"
@@ -26,4 +44,10 @@ export function Switch({ checked, onChange, label, disabled = false, description
       </button>
     </div>
   );
+}
+
+/** Interrupteur non contrôlé pour un formulaire envoyé d'un bloc (valeur initiale, état gardé ici). */
+export function FormSwitch({ name, defaultChecked, label, description }: { name: string; defaultChecked: boolean; label: React.ReactNode; description?: React.ReactNode }) {
+  const [on, setOn] = useState(defaultChecked);
+  return <Switch name={name} checked={on} onChange={setOn} label={label} description={description} />;
 }
