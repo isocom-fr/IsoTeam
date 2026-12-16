@@ -65,7 +65,12 @@ export async function listConversations(user: { id: string; name: string }, opts
   const userId = user.id;
   const include = {
     members: { include: { user: { select: { id: true, name: true, avatarColor: true } } }, orderBy: { joinedAt: "asc" as const } },
-    messages: { where: { deletedAt: null }, orderBy: { createdAt: "desc" as const }, take: 1, include: { author: { select: { id: true, name: true } } } },
+    // Dernier message, supprimé compris (l'aperçu indique alors « Ce message a été supprimé »).
+    messages: {
+      orderBy: { createdAt: "desc" as const },
+      take: 1,
+      include: { author: { select: { id: true, name: true } }, files: { select: { mimeType: true }, take: 5 } },
+    },
   };
   const [page, unread, mentioned] = await Promise.all([
     db.conversation.findMany({
@@ -108,11 +113,37 @@ export async function listConversations(user: { id: string; name: string }, opts
   return { rows: [...pinned, ...rest], next: hasMore ? pageRows.at(-1)!.lastMessageAt : null };
 }
 
+/**
+ * Aperçu lisible du dernier message d'une conversation : « Vous : texte », « Marine : texte »,
+ * « Ce message a été supprimé », « A envoyé un GIF », « Vous avez envoyé une image »…
+ */
+export function messagePreview(
+  m: { body: string; deletedAt: Date | null; author: { id: string; name: string }; files?: { mimeType: string }[] },
+  userId: string,
+  isGroup: boolean,
+) {
+  const mine = m.author.id === userId;
+  const first = m.author.name.split(" ")[0];
+  if (m.deletedAt) return "Ce message a été supprimé";
+  const lines = plainText(m.body).split("\n").map((l) => l.trim()).filter(Boolean);
+  const text = lines.filter((l) => l !== "[GIF]").join(" ");
+  if (text) return `${mine ? "Vous : " : isGroup ? `${first} : ` : ""}${text}`;
+  const files = m.files ?? [];
+  const what = lines.length
+    ? "un GIF"
+    : files.length > 1
+      ? `${files.length} fichiers`
+      : files[0]?.mimeType.startsWith("image/")
+        ? "une image"
+        : files.length
+          ? "un fichier"
+          : "un message";
+  return mine ? `Vous avez envoyé ${what}` : `${isGroup ? `${first} a` : "A"} envoyé ${what}`;
+}
+
 /** Données simples d'une ligne de la liste (voir ConversationRow). */
 export function conversationRowData(c: Awaited<ReturnType<typeof listConversations>>["rows"][number], userId: string) {
-  const preview = c.last
-    ? `${c.last.author.id === userId ? "Vous : " : c.isGroup ? `${c.last.author.name.split(" ")[0]} : ` : ""}${plainText(c.last.body)}`
-    : "Aucun message";
+  const preview = c.last ? messagePreview(c.last, userId, c.isGroup) : "Aucun message";
   return {
     id: c.id,
     title: conversationTitle(c, userId),
@@ -120,7 +151,8 @@ export function conversationRowData(c: Awaited<ReturnType<typeof listConversatio
     others: otherMembers(c, userId),
     photoId: c.photoAt ? `${c.id}?v=${c.photoAt.getTime()}` : null,
     preview,
-    lastMessageAt: c.lastMessageAt.toISOString(),
+    // Heure du message affiché en aperçu (un message supprimé puis effacé ne laisse pas son heure).
+    lastMessageAt: (c.last?.createdAt ?? c.lastMessageAt).toISOString(),
     unread: c.unread,
     mention: c.mention,
     pinned: !!c.pinnedAt,
