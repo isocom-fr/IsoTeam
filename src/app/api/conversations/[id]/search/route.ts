@@ -10,7 +10,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/conversations/[i
   if (!user) return NextResponse.json({ error: "Connectez-vous d’abord." }, { status: 401 });
   const { id } = await ctx.params;
   const q = (new URL(req.url).searchParams.get("q") ?? "").trim().slice(0, 100);
-  const member = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: id, userId: user.id } }, select: { id: true } });
+  const member = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: id, userId: user.id } }, select: { id: true, historyFrom: true } });
   if (!member) return NextResponse.json({ error: "Conversation introuvable." }, { status: 404 });
   const words = searchWords(q);
   if (q.length < 2 || words.length === 0) return NextResponse.json({ results: [], more: false });
@@ -21,7 +21,9 @@ export async function GET(req: Request, ctx: RouteContext<"/api/conversations/[i
     where: {
       conversationId: id,
       deletedAt: null,
-      ...(cursor ? { createdAt: { lt: cursor.createdAt } } : {}),
+      kind: "message",
+      // Historique partagé à l'ajout : rien avant historyFrom.
+      createdAt: { ...(cursor ? { lt: cursor.createdAt } : {}), ...(member.historyFrom ? { gte: member.historyFrom } : {}) },
       // Chaque mot, sans accents ni majuscules, dans le texte ou dans le nom d'une pièce jointe.
       AND: words.map((w) => ({ OR: [{ searchText: { contains: w } }, { files: { some: { searchText: { contains: w } } } }] })),
     },

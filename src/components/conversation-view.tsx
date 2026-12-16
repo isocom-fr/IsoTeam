@@ -54,7 +54,8 @@ export async function ConversationView({
   // Conversation masquée rouverte (recherche, Ctrl+K, lien) : elle revient dans la liste.
   if (conv.members.some((m) => m.userId === user.id && m.hiddenAt)) await db.conversationMember.updateMany({ where: { conversationId: id, userId: user.id }, data: { hiddenAt: null } });
   const me = conv.members.find((m) => m.userId === user.id);
-  const visible = { conversationId: id, OR: [{ deletedAt: null }, { deletedById: user.id }] };
+  // Historique partagé à l'ajout (lot C3) : rien avant historyFrom pour cette personne.
+  const visible = { conversationId: id, OR: [{ deletedAt: null }, { deletedById: user.id }], ...(me?.historyFrom ? { AND: [{ createdAt: { gte: me.historyFrom } }] } : {}) };
   const fenetre = await historyWindow({ visible, userId: user.id, lastReadAt: me?.lastReadAt ?? null, focusId: focusId ?? null, range });
   const [messages, users] = await Promise.all([
     db.chatMessage.findMany({
@@ -129,7 +130,21 @@ export async function ConversationView({
           {messages.map((m, i) => {
             const prev = messages[i - 1];
             const newDay = i === 0 || days[i] !== days[i - 1];
-            const grouped = !newDay && prev && prev.authorId === m.authorId && m.createdAt.getTime() - prev.createdAt.getTime() < GROUP_MS;
+            if (m.kind === "system")
+              return (
+                // Ligne système (ajout, départ, nouveau nom ou image du groupe) : ni bulle, ni actions, ni non-lu.
+                <div key={m.id} id={`msg-${m.id}`} data-at={m.createdAt.getTime()} className="mt-3">
+                  {newDay && (
+                    <div className="my-3 flex items-center gap-3 text-xs text-muted">
+                      <span className="h-px flex-1 bg-line" />{days[i]}<span className="h-px flex-1 bg-line" />
+                    </div>
+                  )}
+                  <p className="text-center text-xs text-muted">
+                    {m.body} · <LocalTime iso={m.createdAt.toISOString()} mode="time" />
+                  </p>
+                </div>
+              );
+            const grouped = !newDay && prev && prev.kind !== "system" && prev.authorId === m.authorId && m.createdAt.getTime() - prev.createdAt.getTime() < GROUP_MS;
             const mine = m.authorId === user.id;
             const byEmoji = new Map<string, { count: number; mine: boolean; names: string[] }>();
             for (const r of m.reactions) {

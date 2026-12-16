@@ -13,6 +13,7 @@ import { notifyChannelMessage, notifyChatMessage, notifyTeamAdded } from "@/lib/
 import { getStorage } from "@/lib/storage";
 import { canWrite, policyError } from "@/lib/channel-policy";
 import { logTeamEvents } from "@/lib/team-events";
+import { namesList, systemMessage } from "@/lib/chat-system";
 import { announcementData, createCrossPosts, indexLinks } from "@/lib/post-extras";
 import { prepareContent } from "@/lib/rich";
 import { purgeDeleted, undoDeadline } from "@/lib/deletion";
@@ -719,6 +720,7 @@ export async function renameConversation(conversationId: string, _: FormState, f
   if (!conv.isGroup) return { error: "Seules les conversations de groupe peuvent être nommées." };
   const title = String(formData.get("title") ?? "").trim().slice(0, 80) || null;
   await db.conversation.update({ where: { id: conversationId }, data: { title } });
+  if (title !== conv.title) await systemMessage(conversationId, user.id, title ? `${user.name} a renommé le groupe en « ${title} »` : `${user.name} a retiré le nom du groupe`);
   refreshAll();
   return { ok: "Nom enregistré." };
 }
@@ -738,7 +740,14 @@ export async function addConversationMembers(conversationId: string, _: FormStat
     refreshAll();
     redirect(`/conversations/${group.id}`);
   }
-  await db.conversationMember.createMany({ data: ids.map((userId) => ({ conversationId, userId })), skipDuplicates: true });
+  // Historique partagé : tout (défaut), aucun, ou les N derniers jours ; la lecture, la recherche et les épinglés le respectent.
+  const history = String(formData.get("history") ?? "all");
+  const days = { "1": 1, "7": 7, "30": 30 }[history];
+  const historyFrom = history === "none" ? new Date() : days ? new Date(Date.now() - days * 86400_000) : null;
+  await db.conversationMember.createMany({ data: ids.map((userId) => ({ conversationId, userId, historyFrom })), skipDuplicates: true });
+  const added = await db.user.findMany({ where: { id: { in: ids } }, select: { name: true }, orderBy: { name: "asc" } });
+  const shared = history === "none" ? " sans partager l’historique" : days ? ` et a partagé l’historique des ${days === 1 ? "dernières 24 heures" : `${days} derniers jours`}` : "";
+  await systemMessage(conversationId, user.id, `${user.name} a ajouté ${namesList(added.map((a) => a.name))}${shared}`);
   refreshAll();
   return { ok: "Personnes ajoutées." };
 }
@@ -750,6 +759,7 @@ export async function leaveConversation(conversationId: string) {
   if (!conv.isGroup) throw new Error("On ne peut pas quitter une conversation à deux.");
   await db.conversationMember.delete({ where: { id: m.id } });
   if ((await db.conversationMember.count({ where: { conversationId } })) === 0) await db.conversation.delete({ where: { id: conversationId } });
+  else await systemMessage(conversationId, user.id, `${user.name} a quitté la conversation`);
   refreshAll();
   redirect("/conversations");
 }

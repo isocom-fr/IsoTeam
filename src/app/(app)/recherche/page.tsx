@@ -56,6 +56,14 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
   // Tous les mots doivent être présents (n'importe quel ordre), sans accents ni majuscules : colonnes searchText générées par Postgres.
   const all = (field = "searchText") => words.map((w) => ({ [field]: { contains: w } }));
   const teamIds = (await db.membership.findMany({ where: { userId: user.id }, select: { teamId: true } })).map((m) => m.teamId);
+  // Historique partagé à l'ajout (lot C3) : dans ces conversations, rien avant la date d'arrivée.
+  const limited = await db.conversationMember.findMany({ where: { userId: user.id, historyFrom: { not: null } }, select: { conversationId: true, historyFrom: true } });
+  const chatScope = {
+    OR: [
+      { conversation: { members: { some: { userId: user.id, historyFrom: null } } } },
+      ...limited.map((m) => ({ conversationId: m.conversationId, createdAt: { gte: m.historyFrom! } })),
+    ],
+  };
 
   const [messages, files, chats, cards] = q.length < 2 || words.length === 0
     ? [[], [], [], []]
@@ -78,7 +86,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
           take: counts.fichiers + 1,
         }),
         db.chatMessage.findMany({
-          where: { conversation: { members: { some: { userId: user.id } } }, deletedAt: null, AND: all() },
+          where: { ...chatScope, deletedAt: null, kind: "message", AND: all() },
           include: { author: true, conversation: { include: { members: { include: { user: { select: { id: true, name: true, avatarColor: true } } } } } } },
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           take: counts.messages + 1,

@@ -32,7 +32,7 @@ export async function unreadByConversation(userId: string) {
     SELECT m."conversationId", COUNT(*)::bigint AS n
     FROM "ChatMessage" m
     JOIN "ConversationMember" cm ON cm."conversationId" = m."conversationId" AND cm."userId" = ${userId}
-    WHERE m."authorId" <> ${userId} AND m."createdAt" > cm."lastReadAt" AND m."deletedAt" IS NULL
+    WHERE m."authorId" <> ${userId} AND m."createdAt" > cm."lastReadAt" AND m."deletedAt" IS NULL AND m."kind" = 'message'
     GROUP BY m."conversationId"`);
   const map = new Map(rows.map((r) => [r.conversationId, Number(r.n)]));
   // « Marquer comme non lu » sans message reçu : la conversation compte comme 1 non lu.
@@ -47,7 +47,8 @@ export async function unreadMentionConversations(user: { id: string; name: strin
     SELECT m."conversationId", m."body"
     FROM "ChatMessage" m
     JOIN "ConversationMember" cm ON cm."conversationId" = m."conversationId" AND cm."userId" = ${user.id}
-    WHERE m."authorId" <> ${user.id} AND m."createdAt" > cm."lastReadAt" AND m."deletedAt" IS NULL
+    WHERE m."authorId" <> ${user.id} AND m."createdAt" > cm."lastReadAt" AND m."deletedAt" IS NULL AND m."kind" = 'message'
+
       AND m."body" ILIKE ${"%@" + user.name.replace(/[%_\\]/g, "") + "%"}
     LIMIT 500`);
   return new Set(rows.filter((r) => findGroupMentions(r.body, [user.name]).size > 0).map((r) => r.conversationId));
@@ -67,6 +68,7 @@ export async function listConversations(user: { id: string; name: string }, opts
     members: { include: { user: { select: { id: true, name: true, avatarColor: true } } }, orderBy: { joinedAt: "asc" as const } },
     // Dernier message, supprimé compris (l'aperçu indique alors « Ce message a été supprimé »).
     messages: {
+      where: { kind: "message" },
       orderBy: { createdAt: "desc" as const },
       take: 1,
       include: { author: { select: { id: true, name: true } }, files: { select: { mimeType: true }, take: 5 } },

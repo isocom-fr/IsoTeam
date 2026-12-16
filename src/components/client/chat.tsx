@@ -635,6 +635,18 @@ export function ParticipantsMenu({
         <form action={addAction} className="space-y-2 border-t border-line pt-3">
           <p className="text-xs text-muted">{isGroup ? "Ajouter des personnes" : "Ajouter des personnes crée un nouveau groupe"}</p>
           <PeoplePicker people={candidates} selected={selected} setSelected={setSelected} />
+          {isGroup && selected.length > 0 && (
+            <label className="block text-xs">
+              <span className="mb-1 block text-muted">Historique de la conversation</span>
+              <select name="history" defaultValue="all" className="input h-8 py-0 text-xs">
+                <option value="all">Inclure tout l’historique</option>
+                <option value="30">Inclure les 30 derniers jours</option>
+                <option value="7">Inclure les 7 derniers jours</option>
+                <option value="1">Inclure le dernier jour</option>
+                <option value="none">Ne pas inclure l’historique</option>
+              </select>
+            </label>
+          )}
           {addState?.error && <p className="text-xs text-red-700">{addState.error}</p>}
           <button className="btn btn-primary w-full justify-center" disabled={adding || selected.length === 0}>Ajouter</button>
         </form>
