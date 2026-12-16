@@ -35,22 +35,25 @@ const notNative = <T extends { label: string }>(l: T) => !NATIVE.has(l.label.nor
 /** Une seule lecture par requête, partagée par la barre latérale, la barre mobile et la pastille. */
 const navData = cache(async () => {
   const user = await requireUser();
-  const [unread, activity, links] = await Promise.all([
+  const [unread, items, links] = await Promise.all([
     unreadByConversation(user.id).then((m) => m.size),
-    loadActivity(user).then((items) => items.filter((i) => !i.read).length),
+    loadActivity(user).then((all) => all.filter((i) => !i.read)),
     db.appLink.findMany({ where: { enabled: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { id: true, label: true, url: true, icon: true, iconUrl: true } }),
   ]);
-  return { user, unread, activity, isAdmin: user.role === "ADMIN", links: links.filter(notNative) };
+  const activity = items.length;
+  // Pastille d'Équipes (lot D4) : canaux où une mention (nominative ou collective) n'est pas encore lue.
+  const teams = new Set(items.filter((i) => i.kind === "mention" && i.channelId).map((i) => i.channelId)).size;
+  return { user, unread, activity, teams, isAdmin: user.role === "ADMIN", links: links.filter(notNative) };
 });
 
 async function Rail() {
-  const { unread, activity, isAdmin, links } = await navData();
-  return <RailNav unread={unread} activity={activity} isAdmin={isAdmin} links={links} mailCounter={gmailEnabled()} />;
+  const { unread, activity, teams, isAdmin, links } = await navData();
+  return <RailNav unread={unread} activity={activity} teams={teams} isAdmin={isAdmin} links={links} mailCounter={gmailEnabled()} />;
 }
 
 async function Mobile() {
-  const { unread, activity } = await navData();
-  return <MobileNav unread={unread} activity={activity} />;
+  const { unread, activity, teams } = await navData();
+  return <MobileNav unread={unread} activity={activity} teams={teams} />;
 }
 
 /** Pastille de l'onglet : valeur initiale calculée côté serveur, puis relue par le navigateur. */
