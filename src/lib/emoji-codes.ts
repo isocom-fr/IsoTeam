@@ -41,11 +41,17 @@ export function emojiSuggestions(query: string, limit = 7) {
     return out;
   }
   for (const [code, e] of Object.entries(CODES)) if (code.startsWith(q)) push(e, `:${code}:`);
+  // D'abord les émojis dont le nom commence par la saisie (« :pou » → pouce vers le haut), puis les autres mots-clés.
+  const ranked: [number, string, string][] = [];
   for (const c of EMOJI_CATEGORIES) {
     for (const [e, k] of c.items) {
-      if (out.length >= limit) break;
-      if (norm(k).split(" ").some((w) => w.startsWith(q))) push(e, LABELS.get(e) ?? k);
+      const words = norm(k).split(" ");
+      const label = LABELS.get(e) ?? k;
+      if (norm(label).startsWith(q)) ranked.push([0, e, label]);
+      else if (words.some((w) => w.startsWith(q))) ranked.push([1, e, label]);
     }
   }
+  ranked.sort((a, b) => a[0] - b[0]);
+  for (const [, e, label] of ranked) push(e, label);
   return out;
 }
