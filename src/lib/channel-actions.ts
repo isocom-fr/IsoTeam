@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
+import { CHANNEL_NOTIF_LEVELS } from "@/lib/channel-notif";
 
 async function channelOf(channelId: string) {
   const user = await requireUser();
@@ -51,4 +52,16 @@ export async function markChannelRead(channelId: string): Promise<boolean> {
   );
   await db.channelState.upsert({ where: key(user.id, channelId), create: { userId: user.id, channelId, lastReadAt: now }, update: { lastReadAt: now } });
   return hadUnread;
+}
+
+/** Notifications du canal : toutes les publications et réponses, publications seulement, mentions seulement, désactivé. */
+export async function setChannelNotifLevel(channelId: string, level: string) {
+  const { user, channel } = await channelOf(channelId);
+  if (!CHANNEL_NOTIF_LEVELS.some((l) => l.id === level)) throw new Error("Réglage inconnu.");
+  await db.channelState.upsert({
+    where: { userId_channelId: { userId: user.id, channelId: channel.id } },
+    create: { userId: user.id, channelId: channel.id, notifLevel: level, lastReadAt: new Date() },
+    update: { notifLevel: level, muted: false },
+  });
+  revalidatePath("/", "layout");
 }

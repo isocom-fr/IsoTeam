@@ -37,7 +37,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
   const isOwner = membership?.role === "OWNER";
   const isMember = !!membership;
   const include = messageInclude(user.id);
-  const [{ members, groups, items: mentions }, roots, pinned, follow, state, scheduled] = await Promise.all([
+  const [{ members, groups, items: mentions }, roots, pinned, state, scheduled] = await Promise.all([
     channelMentionItems(team.id),
     // Triées par dernière activité (déclencheur Postgres sur les réponses), index (channelId, parentId, lastActivityAt).
     db.message.findMany({
@@ -55,8 +55,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
       orderBy: { pinnedAt: "desc" },
       include: { author: { select: { name: true } } },
     }),
-    db.channelFollow.findUnique({ where: { userId_channelId: { userId: user.id, channelId: channel.id } } }),
-    db.channelState.findUnique({ where: { userId_channelId: { userId: user.id, channelId: channel.id } }, select: { muted: true, lastReadAt: true } }),
+    db.channelState.findUnique({ where: { userId_channelId: { userId: user.id, channelId: channel.id } }, select: { notifLevel: true, lastReadAt: true } }),
     db.scheduledMessage.findMany({
       where: { channelId: channel.id, authorId: user.id, OR: [{ sentAt: null }, { error: { not: null } }] },
       orderBy: { sendAt: "asc" },
@@ -89,7 +88,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ChannelHeader team={team} channel={channel} isMember={isMember} following={!!follow} muted={!!state?.muted} />
+      <ChannelHeader team={team} channel={channel} isMember={isMember} notifLevel={state?.notifLevel ?? "mentions"} />
       <PinnedBar
         items={pinned.map((p) => ({ id: p.id, href: `${base}/fil/${p.id}`, author: p.author.name, text: p.subject || plainText(p.body).slice(0, 140) }))}
       />

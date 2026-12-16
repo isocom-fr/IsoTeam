@@ -115,12 +115,14 @@ export function notifyChannelMessage(messageId: string) {
     const policies = await getPolicies();
 
     // Mentions nominatives, puis @canal / @équipe (tous les membres) et groupes de l'administrateur.
+    // Canal « Désactivé » (notifications à 3 niveaux) : ni mentions collectives ni réponses, les mentions personnelles restent.
+    const off = new Set((await db.channelState.findMany({ where: { channelId: channel.id, notifLevel: "off" }, select: { userId: true } })).map((r) => r.userId));
     const mentioned = new Map(findMentions(msg.body, members).map((u) => [u.id, u]));
     const groups = await db.mentionGroup.findMany({ select: { handle: true, members: { select: { userId: true } } } });
     const hits = findGroupMentions(msg.body, [...TEAM_HANDLES, ...groups.map((g) => g.handle)]);
     const everyone = TEAM_HANDLES.some((h) => hits.has(h));
     const groupIds = new Set(groups.filter((g) => hits.has(g.handle)).flatMap((g) => g.members.map((x) => x.userId)));
-    for (const u of members) if (everyone || groupIds.has(u.id)) mentioned.set(u.id, u);
+    for (const u of members) if ((everyone || groupIds.has(u.id)) && !off.has(u.id)) mentioned.set(u.id, u);
 
     for (const u of mentioned.values()) {
       done.add(u.id);
@@ -139,12 +141,9 @@ export function notifyChannelMessage(messageId: string) {
 
     if (msg.parent) {
       const involved = new Set([msg.parent.authorId, ...msg.parent.replies.map((r) => r.authorId)]);
-      // Sourdine du canal ou « Ne plus suivre la conversation » : pas de notification de réponse (les mentions restent).
-      const [mutedChannel, mutedThread] = await Promise.all([
-        db.channelState.findMany({ where: { channelId: channel.id, muted: true }, select: { userId: true } }),
-        db.threadMute.findMany({ where: { messageId: msg.parent.id }, select: { userId: true } }),
-      ]);
-      const silent = new Set([...mutedChannel, ...mutedThread].map((r) => r.userId));
+      // Canal « Désactivé » ou « Ne plus suivre la conversation » : pas de notification de réponse (les mentions restent).
+      const mutedThread = await db.threadMute.findMany({ where: { messageId: msg.parent.id }, select: { userId: true } });
+      const silent = new Set([...off, ...mutedThread.map((r) => r.userId)]);
       for (const u of members) {
         if (done.has(u.id) || !involved.has(u.id) || silent.has(u.id)) continue;
         const own = u.id === msg.parent.authorId;
