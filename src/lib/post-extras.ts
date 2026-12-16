@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { BANNER_COLORS } from "@/lib/announce";
 import { canWrite } from "@/lib/channel-policy";
 import { notifyChannelMessage } from "@/lib/notify";
+import { extractLinks } from "@/lib/links";
 
 /** Champs d'annonce d'une nouvelle publication (lot C3) : titre obligatoire, sous-titre, couleur ou image du canal. */
 export async function announcementData(form: FormData, channelId: string, userId: string) {
@@ -21,32 +22,9 @@ export async function announcementData(form: FormData, channelId: string, userId
   return { kind: "announcement" as const, headline, subheadline, bannerColor: BANNER_COLORS.some((c) => c.id === color) ? color : "navy", bannerFileId };
 }
 
-const URL_RE = /https?:\/\/[^\s<>"')\]]+/gi;
-
-/**
- * Index des liens d'un message (onglet Fichiers › Liens) : adresses du texte et des liens HTML, avec le texte du lien
- * comme titre s'il diffère de l'adresse. Les GIF (images) ne sont pas des liens partagés.
- */
-export function extractLinks(html: string | null, body: string) {
-  const out = new Map<string, string | null>();
-  if (html) {
-    for (const m of html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
-      const url = m[1].replace(/&amp;/g, "&");
-      if (!/^https?:/i.test(url)) continue;
-      const text = m[2].replace(/<[^>]+>/g, "").trim();
-      out.set(url, text && text !== url ? text.slice(0, 200) : null);
-    }
-  }
-  for (const l of body.split("\n")) {
-    if (/^https?:\/\/\S+\.(gif|webp)(\?\S*)?$/i.test(l.trim()) || /klipy/i.test(l)) continue;
-    for (const m of l.matchAll(URL_RE)) if (!out.has(m[0])) out.set(m[0].replace(/[.,;:!?]+$/, ""), null);
-  }
-  return [...out].slice(0, 50).map(([url, title]) => ({ url: url.slice(0, 2000), title }));
-}
-
 /** Met à jour l'index des liens d'un message (création ou modification). */
 export async function indexLinks(m: { id: string; channelId: string; html: string | null; body: string; createdAt: Date }) {
-  const links = extractLinks(m.html, m.body).filter((l) => !/klipy\.com|static\.klipy/i.test(l.url));
+  const links = extractLinks(m.html, m.body);
   await db.$transaction([
     db.messageLink.deleteMany({ where: { messageId: m.id } }),
     ...(links.length ? [db.messageLink.createMany({ data: links.map((l) => ({ messageId: m.id, channelId: m.channelId, url: l.url, title: l.title, createdAt: m.createdAt })) })] : []),
