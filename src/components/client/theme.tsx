@@ -10,6 +10,7 @@ function apply(choice: ThemeChoice) {
   } catch {}
   const dark = choice === "dark" || (choice === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.classList.toggle("dark", dark);
+  document.documentElement.classList.toggle("contrast", choice === "contrast");
 }
 
 /** Recopie sur l'appareil l'apparence enregistrée dans le compte (nouvel appareil, choix fait ailleurs). */
@@ -29,6 +30,7 @@ const OPTIONS: { value: ThemeChoice; label: string; preview: string }[] = [
   { value: "light", label: "Clair", preview: "bg-[#f5f5f5] border border-[#e1e1e1]" },
   { value: "dark", label: "Sombre", preview: "bg-[#1b1b1e] border border-[#36363c]" },
   { value: "auto", label: "Automatique", preview: "bg-[linear-gradient(90deg,#f5f5f5_50%,#1b1b1e_50%)] border border-[#a1a1aa]" },
+  { value: "contrast", label: "Contraste élevé", preview: "bg-white border-2 border-black" },
 ];
 
 /** Choix de l'apparence dans Mon compte : appliqué tout de suite, puis enregistré dans le compte. */
@@ -37,7 +39,7 @@ export function ThemePicker({ initial }: { initial: string | null }) {
   const [pending, start] = useTransition();
   return (
     <div>
-      <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Apparence">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Apparence">
         {OPTIONS.map((o) => (
           <button
             key={o.value}
@@ -57,7 +59,7 @@ export function ThemePicker({ initial }: { initial: string | null }) {
           </button>
         ))}
       </div>
-      <p className="mt-2 text-xs text-muted">Automatique suit le réglage de l’ordinateur ou du téléphone (sombre le soir si l’appareil le fait).</p>
+      <p className="mt-2 text-xs text-muted">Automatique suit le réglage de l’ordinateur ou du téléphone (sombre le soir si l’appareil le fait). Contraste élevé : texte noir sur blanc, liens soulignés, bordures et focus bien visibles.</p>
     </div>
   );
 }
