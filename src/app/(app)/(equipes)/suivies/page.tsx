@@ -20,7 +20,8 @@ async function Followed({ searchParams }: PageProps<"/suivies">) {
   const user = await requireUser();
   const unreadOnly = sp.filtre === "non-lus";
   const fil = typeof sp.fil === "string" && /^[a-z0-9]{6,40}$/.test(sp.fil) ? sp.fil : null;
-  const since = new Date(Date.now() - DAYS * 86400_000);
+  const now = new Date();
+  const since = new Date(now.getTime() - DAYS * 86400_000);
   const teamIds = (await db.membership.findMany({ where: { userId: user.id }, select: { teamId: true } })).map((m) => m.teamId);
   const mention = { body: { contains: `@${user.name}`, mode: "insensitive" as const } };
   const or = [
