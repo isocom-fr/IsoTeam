@@ -79,6 +79,19 @@ model User {
   quickReactions      String[]               @default([])
   skinTone            String?
   rightClickActions   Boolean                @default(false)
+  /// Notifications (lot C4) : aperçu du texte dans les notifications système (null = défaut de l'administrateur),
+  /// pause jusqu'à une date, son choisi (« aucun » = silence), onglet qui clignote
+  notifPreview        Boolean?
+  notifPausedUntil    DateTime?
+  notifSound          String                 @default("carillon")
+  tabFlash            Boolean                @default(true)
+  /// Message de statut affiché en bandeau à quiconque m'écrit
+  statusShowOnWrite   Boolean                @default(false)
+  /// Organisation (renseignée par l'administrateur) : responsable et service
+  managerId           String?
+  department          String?
+  /// Densité des messages : « confortable » ou « compacte »
+  density             String                 @default("confortable")
   /// Résumé hebdomadaire par e-mail le lundi matin, et date du dernier envoi
   weeklyDigest        Boolean                @default(true)
   weeklyDigestAt      DateTime?
@@ -101,6 +114,9 @@ model User {
   conversationSections ConversationSection[]
   teamEventsDone      TeamEvent[]            @relation("TeamEventActor")
   teamEventsAbout     TeamEvent[]            @relation("TeamEventTarget")
+  manager             User?                  @relation("UserManager", fields: [managerId], references: [id], onDelete: SetNull)
+  reports             User[]                 @relation("UserManager")
+  auditLogs           AuditLog[]
   mentionGroups       MentionGroupMember[]
   googleToken         GoogleToken?
   channelFollows      ChannelFollow[]
@@ -936,4 +952,26 @@ model TeamEvent {
   target    User?    @relation("TeamEventTarget", fields: [targetId], references: [id], onDelete: SetNull)
 
   @@index([teamId, createdAt])
+}
+
+/// Journal d'audit de l'administration (lot C4) : actions des administrateurs et actions sensibles des propriétaires.
+/// Lecture seule, réservé aux administrateurs, conservé 2 ans (purge quotidienne).
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  /// Type d'action, ex. « user.create », « team.delete », « channel.merge »
+  action     String
+  /// Cible lisible (nom de la personne, de l'équipe, du canal…) et son identifiant
+  targetType String?
+  targetId   String?
+  targetName String?
+  /// Valeurs avant / après (JSON court)
+  before     Json?
+  after      Json?
+  createdAt  DateTime @default(now())
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
 }
