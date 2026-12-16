@@ -15,7 +15,7 @@ import { Avatar, PageSkeleton } from "@/components/ui";
 import { calendarEnabled, gmailEnabled } from "@/lib/google-calendar";
 import { hasGmailScope } from "@/lib/gmail";
 import { connectGmail, disconnectGmail } from "@/lib/calendar-actions";
-import { ThemePicker } from "@/components/client/theme";
+import { DensityPicker, ThemePicker } from "@/components/client/theme";
 import { MoreSettings } from "@/components/client/lotb";
 import { ListPrefs } from "@/components/client/list-prefs";
 import { ComposePrefsForm, QuickReactionsEditor } from "@/components/client/compose-prefs";
@@ -55,6 +55,8 @@ async function Account() {
       <section id="apparence" className="card scroll-mt-4 space-y-3 p-5">
         <h2 className="font-semibold">Apparence</h2>
         <ThemePicker initial={user.theme} />
+        <h3 className="mb-2 mt-5 text-sm font-semibold">Densité</h3>
+        <DensityPicker initial={user.density} />
       </section>
       <section id="redaction" className="card scroll-mt-4 space-y-4 p-5">
         <h2 className="font-semibold">Rédaction et messages</h2>

@@ -86,7 +86,7 @@ async function Prefs() {
 
 async function Theme() {
   const { user } = await navData();
-  return <ThemeSync theme={user.theme} />;
+  return <ThemeSync theme={user.theme} density={user.density} />;
 }
 
 async function UserMenu() {

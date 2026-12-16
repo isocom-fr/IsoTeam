@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { saveTheme } from "@/lib/theme-actions";
-import { THEME_KEY, normalizeTheme, type ThemeChoice } from "@/lib/theme";
+import { DENSITY_KEY, THEME_KEY, normalizeTheme, type ThemeChoice } from "@/lib/theme";
+import { saveDensity } from "@/lib/theme-actions";
 
 function apply(choice: ThemeChoice) {
   try {
@@ -14,7 +15,17 @@ function apply(choice: ThemeChoice) {
 }
 
 /** Recopie sur l'appareil l'apparence enregistrée dans le compte (nouvel appareil, choix fait ailleurs). */
-export function ThemeSync({ theme }: { theme: string | null }) {
+function applyDensity(d: "compact" | "confortable") {
+  try {
+    localStorage.setItem(DENSITY_KEY, d);
+  } catch {}
+  document.documentElement.classList.toggle("compact", d === "compact");
+}
+
+export function ThemeSync({ theme, density }: { theme: string | null; density?: string | null }) {
+  useEffect(() => {
+    applyDensity(density === "compact" ? "compact" : "confortable");
+  }, [density]);
   useEffect(() => {
     const choice = normalizeTheme(theme);
     let current: string | null = null;
@@ -60,6 +71,32 @@ export function ThemePicker({ initial }: { initial: string | null }) {
         ))}
       </div>
       <p className="mt-2 text-xs text-muted">Automatique suit le réglage de l’ordinateur ou du téléphone (sombre le soir si l’appareil le fait). Contraste élevé : texte noir sur blanc, liens soulignés, bordures et focus bien visibles.</p>
+    </div>
+  );
+}
+
+/** Densité de l'affichage (lot C4) : Confortable (défaut) ou Compacte (avatars plus petits, espacements réduits). */
+export function DensityPicker({ initial }: { initial: string | null }) {
+  const [value, setValue] = useState<"compact" | "confortable">(initial === "compact" ? "compact" : "confortable");
+  const [pending, start] = useTransition();
+  return (
+    <div className="flex flex-wrap gap-4 text-sm" role="radiogroup" aria-label="Densité">
+      {([["confortable", "Confortable"], ["compact", "Compacte (plus de messages à l’écran)"]] as const).map(([v, l]) => (
+        <label key={v} className="flex items-center gap-1.5">
+          <input
+            type="radio"
+            name="density"
+            checked={value === v}
+            disabled={pending}
+            onChange={() => {
+              setValue(v);
+              applyDensity(v);
+              start(() => saveDensity(v));
+            }}
+          />
+          {l}
+        </label>
+      ))}
     </div>
   );
 }

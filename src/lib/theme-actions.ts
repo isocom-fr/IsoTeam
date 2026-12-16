@@ -10,3 +10,9 @@ export async function saveTheme(choice: ThemeChoice) {
   const t = normalizeTheme(choice);
   await db.user.update({ where: { id: user.id }, data: { theme: t === "auto" ? null : t } });
 }
+
+/** Densité de l'affichage, enregistrée dans le compte. */
+export async function saveDensity(d: "compact" | "confortable") {
+  const user = await requireUser();
+  await db.user.update({ where: { id: user.id }, data: { density: d === "compact" ? "compact" : "confortable" } });
+}

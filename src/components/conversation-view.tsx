@@ -179,14 +179,14 @@ export async function ConversationView({
             const seen = mine ? seenBy(m.createdAt) : [];
             const allSeen = readers.length > 0 && seen.length === readers.length;
             return (
-              <div key={m.id} id={`msg-${m.id}`} data-at={m.createdAt.getTime()} data-other={mine ? undefined : "1"} data-own={mine && !m.deletedAt ? m.id : undefined} data-focus={focusId === m.id || undefined} className={`scroll-mt-16 rounded-lg transition-colors data-[focus]:bg-coral/10 data-[focus]:ring-2 data-[focus]:ring-coral/40 ${grouped ? "mt-0.5" : "mt-3"}`}>
+              <div key={m.id} id={`msg-${m.id}`} data-at={m.createdAt.getTime()} data-other={mine ? undefined : "1"} data-own={mine && !m.deletedAt ? m.id : undefined} data-focus={focusId === m.id || undefined} className={`msg-gap scroll-mt-16 rounded-lg transition-colors data-[focus]:bg-coral/10 data-[focus]:ring-2 data-[focus]:ring-coral/40 ${grouped ? "mt-0.5" : "mt-3"}`}>
                 {newDay && (
                   <div className="my-3 flex items-center gap-3 text-xs text-muted">
                     <span className="h-px flex-1 bg-line" />{days[i]}<span className="h-px flex-1 bg-line" />
                   </div>
                 )}
                 <div className={`flex gap-2 ${mine ? "justify-end" : ""}`}>
-                  {!mine && <div className="w-8 shrink-0">{!grouped && <Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={32} card />}</div>}
+                  {!mine && <div className="msg-av w-8 shrink-0">{!grouped && <Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={32} card />}</div>}
                   <div className={`flex min-w-0 max-w-[85%] flex-col sm:max-w-[75%] ${mine ? "items-end" : "items-start"}`}>
                     {!grouped && (
                       <p className="mb-0.5 px-1 text-xs text-muted">
