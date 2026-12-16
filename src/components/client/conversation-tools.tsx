@@ -166,3 +166,39 @@ export function DraftPreview({ conversationId, children }: { conversationId: str
     </span>
   );
 }
+
+/** « Envoyer un fichier » de l'onglet Partagé (lot D3) : envoie le ou les fichiers dans la conversation. */
+export function SharedUpload({ conversationId }: { conversationId: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <span className="flex items-center gap-2">
+      <input
+        ref={input}
+        type="file"
+        multiple
+        hidden
+        onChange={async (e) => {
+          const files = [...(e.target.files ?? [])].slice(0, 10);
+          e.target.value = "";
+          if (!files.length) return;
+          setBusy(true);
+          setError(null);
+          const fd = new FormData();
+          fd.set("conversationId", conversationId);
+          for (const f of files) fd.append("files", f);
+          const res = await fetch("/api/chat-upload", { method: "POST", body: fd }).catch(() => null);
+          setBusy(false);
+          if (!res?.ok) setError(((await res?.json().catch(() => null)) as { error?: string } | null)?.error ?? "L’envoi a échoué.");
+          else router.refresh();
+        }}
+      />
+      <button type="button" disabled={busy} onClick={() => input.current?.click()} className="btn btn-primary h-8 px-3 text-xs">
+        {busy ? "Envoi…" : "Envoyer un fichier"}
+      </button>
+      {error && <span role="alert" className="text-xs text-red-700">{error}</span>}
+    </span>
+  );
+}

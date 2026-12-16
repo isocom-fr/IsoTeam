@@ -15,6 +15,7 @@ import { effectivePresence, PRESENCES, typingNames } from "@/lib/presence";
 import { MuteToggle } from "@/components/client/lotb";
 import { ConversationSearch, GroupTitle } from "@/components/client/conversation-tools";
 import { ConversationHeaderMenu } from "@/components/client/chat";
+import { ConversationShared, type SharedType } from "@/components/conversation-shared";
 import { ProfileCardTrigger } from "@/components/client/presence";
 import { IconBack } from "@/components/icons";
 import { ConvAvatar } from "@/components/conv-avatar";
@@ -40,6 +41,8 @@ export async function ConversationView({
   range = {},
   linkBase,
   details = false,
+  tab = "conversation",
+  shared = { type: "recents", q: "" },
 }: {
   id: string;
   backHref?: string;
@@ -53,6 +56,9 @@ export async function ConversationView({
   openHref?: string;
   /** Panneau Détails ouvert (?details=1, page Messages seulement) */
   details?: boolean;
+  /** Onglet de l'en-tête (lot D3) : Conversation ou Partagé (page Messages seulement) */
+  tab?: "conversation" | "partage";
+  shared?: { type: SharedType; q: string };
 }) {
   const user = await requireUser();
   const conv = await getConversationForUser(id, user.id);
@@ -147,6 +153,24 @@ export async function ConversationView({
         />
         {!linkBase && <DetailsButton href={details ? `/conversations/${conv.id}` : `/conversations/${conv.id}?details=1`} open={details} />}
       </div>
+      {!linkBase && (
+        <nav className="flex shrink-0 gap-4 border-b border-line bg-white px-3 text-sm sm:px-5" aria-label="Onglets de la conversation">
+          {(
+            [
+              ["conversation", "Conversation", `/conversations/${conv.id}`],
+              ["partage", "Partagé", `/conversations/${conv.id}/partage`],
+            ] as const
+          ).map(([k, label, h]) => (
+            <Link key={k} href={h} aria-current={tab === k ? "page" : undefined} className={`-mb-px border-b-2 py-2 ${tab === k ? "border-navy font-semibold text-navy" : "border-transparent text-muted hover:text-text"}`}>
+              {label}
+            </Link>
+          ))}
+        </nav>
+      )}
+      {tab === "partage" ? (
+        <ConversationShared conversationId={conv.id} historyFrom={me?.historyFrom ?? null} type={shared.type} q={shared.q} />
+      ) : (
+      <>
 
       <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
@@ -285,6 +309,8 @@ export async function ConversationView({
       )}
       </div>
       <MarkRead conversationId={conv.id} lastId={last?.id ?? null} />
+      </>
+      )}
       <AutoRefresh ms={3000} />
     </div>
   );
