@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Bell, BellOff, ChevronDown } from "lucide-react";
 import { CHOOSABLE, PRESENCE_DURATIONS, PRESENCES, type PresenceDuration, type PresenceKey } from "@/lib/presence";
 import { PresenceIcon, refreshPresence } from "@/components/client/presence";
-import { createReminder, restartOnboarding, setChannelMuted, setConversationMuted, setNotifPause, setNotifSound, setPresence, setTyping, setWeeklyDigest } from "@/lib/lotb-actions";
+import { createReminder, restartOnboarding, setChannelMuted, setConversationMuted, setNotifPause, setNotifSound, setPresence, setTyping, setWeeklyDigest, setWorkLocation } from "@/lib/lotb-actions";
 import { laterTodayAvailable, reminderHint, remindTime, type ReminderWhen } from "@/lib/reminder-times";
 import { SOUND_KEY, soundEnabled } from "@/components/client/tab-badge";
 import { playSound, SOUNDS } from "@/components/client/sounds";
@@ -302,6 +302,34 @@ export function MoreSettings({ weekly, mailOn, sound: initialSound = "carillon",
         <button type="button" className="btn btn-ghost" onClick={() => start(() => restartOnboarding())}>Revoir la prise en main</button>
         <span className="text-xs text-muted">Raccourcis : Ctrl+K recherche rapide · Ctrl+Maj+F filtrer la liste · Alt+N nouveau message · Alt+R citer le message sous le pointeur (ou le dernier reçu) · Alt+Maj+R répondre au dernier message reçu · ↑ dans une zone de saisie vide : modifier mon dernier message</span>
       </div>
+    </div>
+  );
+}
+
+/** « Définir un lieu de travail » (lot D4) : sous-partie repliable du menu du compte, pour aujourd'hui. */
+export function WorkLocationRow({ location }: { location: "bureau" | "distance" | null }) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState(location);
+  const [, start] = useTransition();
+  const pick = (v: "bureau" | "distance" | null) => {
+    setValue(v);
+    setOpen(false);
+    start(() => setWorkLocation(v));
+  };
+  const label = value === "bureau" ? "🏢 Au bureau aujourd’hui" : value === "distance" ? "🏠 À distance aujourd’hui" : null;
+  return (
+    <div className="mt-2">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm hover:bg-paper">
+        <span className="flex-1">{label ?? "Définir un lieu de travail"}</span>
+        <ChevronDown size={16} className={`text-muted transition ${open ? "rotate-180" : ""}`} aria-hidden />
+      </button>
+      {open && (
+        <ul className="ml-2 border-l-2 border-line py-1 pl-2 text-sm">
+          <li><button type="button" onClick={() => pick("bureau")} className="w-full rounded px-2 py-1.5 text-left hover:bg-paper">🏢 Bureau</button></li>
+          <li><button type="button" onClick={() => pick("distance")} className="w-full rounded px-2 py-1.5 text-left hover:bg-paper">🏠 À distance</button></li>
+          {value && <li><button type="button" onClick={() => pick(null)} className="w-full rounded px-2 py-1.5 text-left text-muted hover:bg-paper">Effacer</button></li>}
+        </ul>
+      )}
     </div>
   );
 }

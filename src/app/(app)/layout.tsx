@@ -19,7 +19,8 @@ import { ServiceWorker } from "@/components/client/service-worker";
 import { getDevicePolicies, wantsDevice } from "@/lib/device-policy";
 import { gmailEnabled } from "@/lib/google-calendar";
 import { ThemeSync } from "@/components/client/theme";
-import { PresencePicker } from "@/components/client/lotb";
+import { PresencePicker, WorkLocationRow } from "@/components/client/lotb";
+import { HeaderMore } from "@/components/client/header-more";
 import { Popover } from "@/components/client/menu";
 import { PrefsSync } from "@/components/client/prefs";
 import { FocusFromNotification, QuoteLinks, ReplyShortcuts } from "@/components/client/message-shortcuts";
@@ -130,10 +131,12 @@ async function UserMenu() {
           durations={STATUS_DURATIONS.map(([v, l]) => [v, l])}
           expiresAt={status.message && user.statusExpiresAt ? user.statusExpiresAt.toISOString() : null}
           showOnWrite={user.statusShowOnWrite}
+          withLocation={false}
         />
+        <WorkLocationRow location={status.location} />
         <div className="mt-3 space-y-0.5 border-t border-line pt-2 text-sm">
+          <Link href="/compte" className="block rounded px-2 py-1.5 hover:bg-paper">Afficher le compte</Link>
           <Link href="/enregistres" className="block rounded px-2 py-1.5 hover:bg-paper">Éléments enregistrés</Link>
-          <Link href="/compte" className="block rounded px-2 py-1.5 hover:bg-paper">Mon compte et mot de passe</Link>
           {user.role === "ADMIN" && <Link href="/admin" className="block rounded px-2 py-1.5 hover:bg-paper">Administration</Link>}
         </div>
         {links.length > 0 && (
@@ -194,7 +197,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <Link href="/recherche" className="ml-auto rounded p-1.5 hover:bg-white/10 sm:hidden" aria-label="Rechercher">
           <IconSearch width={20} height={20} />
         </Link>
-        <div className="sm:ml-0">
+        <div className="flex items-center gap-1 sm:ml-0">
+          <HeaderMore />
           <Suspense fallback={<span className="block h-8 w-8 rounded-full bg-white/15" />}>
             <UserMenu />
           </Suspense>
