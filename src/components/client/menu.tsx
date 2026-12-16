@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { anchorStyle } from "@/lib/anchor";
 
@@ -69,7 +69,14 @@ export function usePlacement(open: boolean, anchor: React.RefObject<HTMLElement 
 
 export type MenuItem = {
   label: string;
-  onSelect: () => void;
+  /** Action de l'élément ; facultative pour un élément qui ouvre un sous-menu. */
+  onSelect?: () => void;
+  /** Sous-menu (flèche à droite) : survol, flèche droite ou Entrée pour l'ouvrir, flèche gauche pour revenir. */
+  children?: MenuItem[];
+  /** Texte grisé à droite (heure calculée d'un rappel…). */
+  hint?: string;
+  /** Coche devant l'élément (choix en cours). */
+  checked?: boolean;
   danger?: boolean;
   hidden?: boolean;
   icon?: LucideIcon;
@@ -80,7 +87,8 @@ export type MenuItem = {
 
 /** Déplacement au clavier entre les éléments [role=menuitem] d'un menu. */
 function onMenuKeys(e: React.KeyboardEvent<HTMLElement>, close: () => void) {
-  const items = [...e.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]")];
+  // Seulement les éléments de ce niveau (les sous-menus gèrent leurs propres touches).
+  const items = [...e.currentTarget.querySelectorAll<HTMLElement>("[role^=menuitem]")].filter((el) => el.closest("[data-menu-level]") === e.currentTarget);
   const i = items.indexOf(document.activeElement as HTMLElement);
   const go = (j: number) => {
     e.preventDefault();
@@ -94,17 +102,33 @@ function onMenuKeys(e: React.KeyboardEvent<HTMLElement>, close: () => void) {
 }
 
 /** Menu « … » : liste d'actions avec icône et raccourci. */
-export function MoreMenu({ items, align = "right", label = "Autres options" }: { items: MenuItem[]; align?: "left" | "right"; label?: string }) {
+export function MoreMenu({
+  items,
+  align = "right",
+  label = "Autres options",
+  header,
+  className = "rounded p-1 text-muted hover:bg-black/5 hover:text-text",
+  icon,
+}: {
+  items: MenuItem[];
+  align?: "left" | "right";
+  label?: string;
+  /** En-tête du menu (rangée de réactions rapides d'un message), reçoit close(). */
+  header?: (close: () => void) => React.ReactNode;
+  className?: string;
+  icon?: React.ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLUListElement>(null);
-  const { style, place } = usePlacement(open, btn, list, 288, align);
+  const list = useRef<HTMLDivElement>(null);
+  const { style, place } = usePlacement(open, btn, list, 300, align);
   const close = (focusBack = false) => {
     setOpen(false);
     if (focusBack) btn.current?.focus();
   };
   useDismiss(open, () => close(), ref, place);
+  const hideMenu = useCallback(() => setOpen(false), []);
   const shown = items.filter((i) => !i.hidden);
   const shownRef = useRef(shown);
   useEffect(() => {
@@ -116,13 +140,14 @@ export function MoreMenu({ items, align = "right", label = "Autres options" }: {
     list.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") btn.current?.focus({ preventScroll: true });
+      if ((e.target as HTMLElement).closest?.("input, textarea, [contenteditable=true]")) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const key = e.key === "Delete" ? "Suppr" : e.key.toUpperCase();
-      const hit = shownRef.current.find((i) => i.kbd === key);
+      const hit = shownRef.current.find((i) => i.kbd === key && i.onSelect);
       if (!hit) return;
       e.preventDefault();
       setOpen(false);
-      hit.onSelect();
+      hit.onSelect?.();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -149,14 +174,17 @@ export function MoreMenu({ items, align = "right", label = "Autres options" }: {
         aria-haspopup="menu"
         aria-label={label}
         title={label}
-        className="rounded p-1 text-muted hover:bg-black/5 hover:text-text"
+        className={className}
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+        {icon ?? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>}
       </button>
       {open && (
-        <ul ref={list} role="menu" aria-label={label} style={style} onKeyDown={(e) => onMenuKeys(e, () => close())} className="z-50 overflow-y-auto rounded-lg border border-line bg-white py-1 text-sm shadow-xl">
-          <MenuItems items={shown} onPicked={(i) => { setOpen(false); i.onSelect(); }} />
-        </ul>
+        <div ref={list} role="menu" aria-label={label} data-menu-level style={style} onKeyDown={(e) => onMenuKeys(e, () => close())} className="z-50 overflow-y-auto rounded-lg border border-line bg-white py-1 text-sm shadow-xl">
+          {header?.(hideMenu)}
+          <ul role="none">
+            <MenuItems items={shown} onPicked={(i) => { setOpen(false); i.onSelect?.(); }} />
+          </ul>
+        </div>
       )}
     </div>
   );
@@ -204,23 +232,106 @@ export function Popover({ button, label, width = 288, align = "right", children 
   );
 }
 
-/** Liste d'actions d'un menu (partagée par « … » et le clic droit). */
+/** Écran étroit (téléphone) : sous-menus dépliés sur place, menu du clic droit en feuille du bas. */
+function narrow() {
+  return typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches;
+}
+
+/** Une ligne de menu : bouton d'action, ou bouton qui ouvre un sous-menu. */
+function MenuRow({ item, onPicked }: { item: MenuItem; onPicked: (i: MenuItem) => void }) {
+  const [sub, setSub] = useState(false);
+  const li = useRef<HTMLLIElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const [pos, setPos] = useState<React.CSSProperties>({ position: "fixed", visibility: "hidden", top: 0, left: 0 });
+  const [inline, setInline] = useState(false);
+  const has = !!item.children?.some((c) => !c.hidden);
+  useLayoutEffect(() => {
+    if (!sub || !li.current || !panel.current) return;
+    if (narrow()) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setInline(true);
+      return;
+    }
+    const r = li.current.getBoundingClientRect();
+    const w = panel.current.offsetWidth;
+    const h = panel.current.scrollHeight;
+    const left = r.right + w - 4 > window.innerWidth - 8 ? Math.max(8, r.left - w + 4) : r.right - 4;
+    const top = Math.max(8, Math.min(r.top - 4, window.innerHeight - h - 8));
+    setPos({ position: "fixed", left, top, maxHeight: window.innerHeight - 16 });
+  }, [sub]);
+  const openSub = (focus: boolean) => {
+    window.clearTimeout(timer.current);
+    setSub(true);
+    if (focus) requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true }));
+  };
+  const rowCls = `flex w-full items-center gap-3 px-3 py-2 text-left outline-none focus-visible:bg-paper ${item.danger ? "text-red-700 hover:bg-red-50" : "hover:bg-paper"} ${sub ? "bg-paper" : ""}`;
+  const icon = item.checked ? <span className="w-4 text-center text-navy" aria-hidden>✓</span> : item.icon ? <item.icon size={16} strokeWidth={2} className={item.danger ? "" : "text-muted"} aria-hidden /> : <span className="w-4" />;
+  return (
+    <li
+      ref={li}
+      role="none"
+      className={item.sep ? "mt-1 border-t border-line pt-1" : ""}
+      onMouseEnter={has && !narrow() ? () => openSub(false) : undefined}
+      onMouseLeave={has && !narrow() ? () => { timer.current = window.setTimeout(() => setSub(false), 180); } : undefined}
+    >
+      <button
+        type="button"
+        role={item.checked !== undefined ? "menuitemradio" : "menuitem"}
+        aria-haspopup={has ? "menu" : undefined}
+        aria-expanded={has ? sub : undefined}
+        aria-checked={item.checked}
+        onClick={() => (has ? (sub ? setSub(false) : openSub(true)) : onPicked(item))}
+        onKeyDown={(e) => {
+          if (has && (e.key === "ArrowRight" || e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            e.stopPropagation();
+            openSub(true);
+          }
+        }}
+        className={rowCls}
+      >
+        {icon}
+        <span className="flex-1">{item.label}</span>
+        {item.hint && <span className="text-xs text-muted">{item.hint}</span>}
+        {item.kbd && <kbd className="font-sans text-xs text-muted">{item.kbd}</kbd>}
+        {has && <span className={`text-muted transition ${inline && sub ? "rotate-90" : ""}`} aria-hidden>›</span>}
+      </button>
+      {has && sub && (
+        <div
+          ref={panel}
+          role="menu"
+          aria-label={item.label}
+          data-submenu
+          data-menu-level
+          style={inline ? undefined : pos}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "ArrowLeft" || e.key === "Escape") {
+              e.preventDefault();
+              setSub(false);
+              li.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
+              return;
+            }
+            onMenuKeys(e, () => setSub(false));
+          }}
+          className={inline ? "border-l-2 border-line bg-paper/60 py-1 pl-3" : "z-[60] w-64 overflow-y-auto rounded-lg border border-line bg-white py-1 shadow-xl"}
+        >
+          <ul role="none">
+            <MenuItems items={item.children!.filter((c) => !c.hidden)} onPicked={onPicked} />
+          </ul>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Liste d'actions d'un menu (partagée par « … », le clic droit et les sous-menus). */
 function MenuItems({ items, onPicked }: { items: MenuItem[]; onPicked: (i: MenuItem) => void }) {
   return (
     <>
       {items.map((i, n) => (
-        <li key={`${n}-${i.label}`} role="none" className={i.sep ? "mt-1 border-t border-line pt-1" : ""}>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => onPicked(i)}
-            className={`flex w-full items-center gap-3 px-3 py-2 text-left outline-none focus-visible:bg-paper ${i.danger ? "text-red-700 hover:bg-red-50" : "hover:bg-paper"}`}
-          >
-            {i.icon ? <i.icon size={16} strokeWidth={2} className={i.danger ? "" : "text-muted"} aria-hidden /> : <span className="w-4" />}
-            <span className="flex-1">{i.label}</span>
-            {i.kbd && <kbd className="font-sans text-xs text-muted">{i.kbd}</kbd>}
-          </button>
-        </li>
+        <MenuRow key={`${n}-${i.label}`} item={i} onPicked={onPicked} />
       ))}
     </>
   );
@@ -232,6 +343,7 @@ function MenuItems({ items, onPicked }: { items: MenuItem[]; onPicked: (i: MenuI
  */
 export function ContextMenu({ at, items, header, onClose, label = "Actions" }: { at: { x: number; y: number }; items: MenuItem[]; header?: React.ReactNode; onClose: () => void; label?: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [sheet] = useState(narrow);
   const [style, setStyle] = useState<React.CSSProperties>({ position: "fixed", left: at.x, top: at.y, visibility: "hidden" });
   useDismiss(true, onClose, ref);
   const shown = items.filter((i) => !i.hidden);
@@ -242,6 +354,12 @@ export function ContextMenu({ at, items, header, onClose, label = "Actions" }: {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    if (sheet) {
+      // Téléphone : feuille du bas, pleine largeur.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setStyle({ position: "fixed", left: 0, right: 0, bottom: 0, maxHeight: "75vh" });
+      return;
+    }
     const w = el.offsetWidth;
     const h = el.scrollHeight;
     const left = Math.max(8, Math.min(at.x, window.innerWidth - w - 8));
@@ -249,26 +367,126 @@ export function ContextMenu({ at, items, header, onClose, label = "Actions" }: {
     // Mesure puis placement avant l'affichage.
     setStyle({ position: "fixed", left, top, maxHeight: window.innerHeight - 16 });
     el.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
-  }, [at.x, at.y]);
+  }, [at.x, at.y, sheet]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest?.("input, textarea, [contenteditable=true]")) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const key = e.key === "Delete" ? "Suppr" : e.key.toUpperCase();
-      const hit = shownRef.current.find((i) => i.kbd === key);
+      const hit = shownRef.current.find((i) => i.kbd === key && i.onSelect);
       if (!hit) return;
       e.preventDefault();
       onClose();
-      hit.onSelect();
+      hit.onSelect?.();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div ref={ref} role="menu" aria-label={label} style={style} onKeyDown={(e) => onMenuKeys(e, onClose)} className="z-50 w-72 overflow-y-auto rounded-lg border border-line bg-white py-1 text-sm shadow-xl">
-      {header}
-      <ul role="none">
-        <MenuItems items={shown} onPicked={(i) => { onClose(); i.onSelect(); }} />
-      </ul>
+    <>
+      {sheet && <div className="fixed inset-0 z-50 bg-black/30" aria-hidden onPointerDown={(e) => { e.preventDefault(); onClose(); }} />}
+      <div
+        ref={ref}
+        role="menu"
+        aria-label={label}
+        data-menu-level
+        style={style}
+        onKeyDown={(e) => onMenuKeys(e, onClose)}
+        onContextMenu={(e) => e.preventDefault()}
+        className={`z-50 overflow-y-auto border border-line bg-white py-1 text-sm shadow-xl ${sheet ? "rounded-t-2xl pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[15px]" : "w-72 rounded-lg"}`}
+      >
+        {sheet && <div className="mx-auto mb-1 mt-1 h-1 w-10 rounded-full bg-line" aria-hidden />}
+        {header}
+        <ul role="none">
+          <MenuItems items={shown} onPicked={(i) => { onClose(); i.onSelect?.(); }} />
+        </ul>
+      </div>
+    </>
+  );
+}
+
+/**
+ * Appui long au doigt (500 ms sans bouger) : ouvre le menu comme un clic droit. Le clic qui suit est ignoré.
+ * Android déclenche aussi « contextmenu » à l'appui long : la zone ignore le second déclenchement.
+ */
+export function useLongPress(onLong: (at: { x: number; y: number }) => void) {
+  const t = useRef<number | undefined>(undefined);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const fired = useRef(false);
+  const cancel = () => {
+    window.clearTimeout(t.current);
+    start.current = null;
+  };
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType !== "touch") return;
+      fired.current = false;
+      start.current = { x: e.clientX, y: e.clientY };
+      t.current = window.setTimeout(() => {
+        if (!start.current) return;
+        fired.current = true;
+        navigator.vibrate?.(10);
+        onLong(start.current);
+      }, 500);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (start.current && Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 10) cancel();
+    },
+    onPointerUp: cancel,
+    onPointerCancel: cancel,
+    onClickCapture: (e: React.MouseEvent) => {
+      if (fired.current) {
+        fired.current = false;
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+  };
+}
+
+/**
+ * Zone qui ouvre un menu au clic droit (ordinateur) et à l'appui long (téléphone), avec les mêmes actions que son « … ».
+ * nativeOn : éléments qui gardent le menu du navigateur (liens d'un message, images…). Une sélection de texte aussi.
+ */
+export function ContextArea({
+  items,
+  header,
+  label,
+  nativeOn = "input, textarea, [contenteditable=true]",
+  className = "contents",
+  children,
+}: {
+  items: MenuItem[] | (() => MenuItem[]);
+  header?: (close: () => void) => React.ReactNode;
+  label?: string;
+  nativeOn?: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const openedAt = useRef(0);
+  const open = (p: { x: number; y: number }) => {
+    if (Date.now() - openedAt.current < 800) return;
+    openedAt.current = Date.now();
+    setAt(p);
+  };
+  const lp = useLongPress(open);
+  const close = () => setAt(null);
+  return (
+    <div
+      className={className}
+      {...lp}
+      onContextMenu={(e) => {
+        const target = e.target as HTMLElement;
+        // Menu imbriqué (message dans une zone qui a déjà son menu) : le plus proche gagne.
+        if (e.defaultPrevented) return;
+        if (target.closest(nativeOn) || window.getSelection()?.toString()) return;
+        e.preventDefault();
+        open({ x: e.clientX, y: e.clientY });
+      }}
+    >
+      {children}
+      {at && <ContextMenu at={at} items={typeof items === "function" ? items() : items} header={header?.(close)} onClose={close} label={label} />}
     </div>
   );
 }
