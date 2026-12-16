@@ -53,9 +53,19 @@ const IDLE_EVERY_MS = 60_000; // rythme ralenti pendant l'inactivité
  * Relit les données du serveur à intervalle régulier tant que l'onglet est visible (en attendant le temps réel).
  * Ralentit à une fois par minute quand la personne n'interagit plus, et rattrape dès qu'elle revient.
  */
-export function AutoRefresh({ ms = 10000 }: { ms?: number }) {
+export function AutoRefresh({ ms = 10000, scope }: { ms?: number; /** Portée suivie par le rechargement intelligent (lot C6) : c:, ch: ou fil: suivi de l'identifiant. */ scope?: string }) {
   const router = useRouter();
+  // Avec une portée : c'est LiveRefresh (barre d'application) qui surveille les changements, plus de rechargement à l'aveugle.
   useEffect(() => {
+    if (!scope) return;
+    liveScope = scope;
+    window.dispatchEvent(new Event(LIVE_EVENT));
+    return () => {
+      if (liveScope === scope) liveScope = null;
+    };
+  }, [scope]);
+  useEffect(() => {
+    if (scope) return;
     let lastInput = Date.now();
     let lastRefresh = Date.now();
     const refresh = () => {
@@ -78,7 +88,81 @@ export function AutoRefresh({ ms = 10000 }: { ms?: number }) {
       clearInterval(t);
       for (const e of events) window.removeEventListener(e, onInput, { capture: true });
     };
-  }, [ms, router]);
+  }, [ms, router, scope]);
+  return null;
+}
+
+/* ---------- Rechargement intelligent (lot C6, option A) ---------- */
+
+let liveScope: string | null = null;
+const LIVE_EVENT = "isoteams:live-scope";
+const LIVE_ACTIVE_MS = 2000; // personne active : toutes les 2 s
+const LIVE_IDLE_MS = 20_000; // inactive depuis 2 min : toutes les 20 s
+
+/**
+ * Une seule surveillance pour toute l'application : demande une empreinte légère (/api/changements) et ne recalcule
+ * la page que si elle a changé. Arrêtée quand l'onglet est caché, relancée tout de suite au retour.
+ */
+export function LiveRefresh() {
+  const router = useRouter();
+  useEffect(() => {
+    let last: string | null = null;
+    let lastScope: string | null = liveScope;
+    let lastInput = Date.now();
+    let busy = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const check = async () => {
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const scope = liveScope;
+        const r = await fetch(`/api/changements${scope ? `?portee=${encodeURIComponent(scope)}` : ""}`, { cache: "no-store" });
+        if (r.ok) {
+          const { v } = (await r.json()) as { v: string };
+          // Changement de page : nouvelle référence, sans recharger (la page vient d'être rendue).
+          if (scope !== lastScope) {
+            lastScope = scope;
+            last = v;
+          } else if (last !== null && v !== last) {
+            last = v;
+            router.refresh();
+          } else last = v;
+        }
+      } catch {
+        /* hors ligne : on réessaie au tour suivant */
+      } finally {
+        busy = false;
+      }
+    };
+    const loop = () => {
+      const idle = Date.now() - lastInput > IDLE_AFTER_MS;
+      timer = setTimeout(async () => {
+        await check();
+        loop();
+      }, idle ? LIVE_IDLE_MS : LIVE_ACTIVE_MS);
+    };
+    const onInput = () => {
+      const wasIdle = Date.now() - lastInput > IDLE_AFTER_MS;
+      lastInput = Date.now();
+      if (wasIdle) void check();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void check();
+    };
+    const onScope = () => void check();
+    const events = ["pointerdown", "keydown", "scroll", "touchstart"] as const;
+    for (const e of events) window.addEventListener(e, onInput, { passive: true, capture: true });
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener(LIVE_EVENT, onScope);
+    void check();
+    loop();
+    return () => {
+      if (timer) clearTimeout(timer);
+      for (const e of events) window.removeEventListener(e, onInput, { capture: true });
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(LIVE_EVENT, onScope);
+    };
+  }, [router]);
   return null;
 }
 
@@ -196,4 +280,14 @@ export function FoldLong({ lines = 8, children }: { lines?: number; children: Re
       )}
     </div>
   );
+}
+
+/** Recharge une fois après un délai (ex. faire disparaître « … est en train d'écrire » qui expire sans changement en base). */
+export function RefreshAfter({ ms, stamp }: { ms: number; stamp: string }) {
+  const router = useRouter();
+  useEffect(() => {
+    const t = setTimeout(() => router.refresh(), ms);
+    return () => clearTimeout(t);
+  }, [ms, stamp, router]);
+  return null;
 }

@@ -208,7 +208,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
         />
       )}
       </div>
-      <AutoRefresh ms={5000} />
+      <AutoRefresh scope={`ch:${channel.id}`} />
       {isMember && <MarkChannelRead channelId={channel.id} stamp={String(threads[0]?.activity ?? 0)} />}
     </div>
   );
