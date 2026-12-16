@@ -1,4 +1,6 @@
 import { lookup } from "node:dns/promises";
+import { request } from "node:https";
+import type { LookupFunction } from "node:net";
 import { isIP } from "node:net";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -38,14 +40,73 @@ export async function checkIcsUrl(raw: string): Promise<string | null> {
   if (u.protocol !== "https:") return "Seules les adresses https:// sont acceptées.";
   if (u.username || u.password) return "L’adresse ne doit pas contenir d’identifiant ni de mot de passe.";
   if (u.port && u.port !== "443") return "Port non autorisé.";
-  const host = u.hostname.replace(/^\[|\]$/g, "");
   try {
-    const addrs = isIP(host) ? [{ address: host }] : await lookup(host, { all: true });
-    if (addrs.length === 0 || addrs.some((a) => privateAddress(a.address))) return "Cette adresse n’est pas accessible depuis IsoTeams.";
-  } catch {
-    return "Serveur introuvable.";
+    await publicAddresses(u.hostname);
+  } catch (e) {
+    return e instanceof Error ? e.message : "Serveur introuvable.";
   }
   return null;
+}
+
+/** Adresses IP publiques d'un hôte ; lève une erreur si l'hôte est introuvable ou si une adresse est privée. */
+async function publicAddresses(hostname: string): Promise<{ address: string; family: number }[]> {
+  const host = hostname.replace(/^\[|\]$/g, "");
+  let addrs: { address: string; family: number }[];
+  try {
+    addrs = isIP(host) ? [{ address: host, family: isIP(host) }] : await lookup(host, { all: true });
+  } catch {
+    throw new Error("Serveur introuvable.");
+  }
+  if (addrs.length === 0 || addrs.some((a) => privateAddress(a.address))) throw new Error("Cette adresse n’est pas accessible depuis IsoTeams.");
+  return addrs;
+}
+
+/**
+ * Résolution DNS utilisée au moment de la connexion : elle revérifie les adresses, donc l'IP contactée est
+ * forcément une IP contrôlée (pas de second tirage DNS entre la vérification et le téléchargement).
+ */
+const checkedLookup: LookupFunction = (hostname, options, callback) => {
+  publicAddresses(hostname).then(
+    (addrs) => {
+      if (options.all) (callback as unknown as (e: null, a: { address: string; family: number }[]) => void)(null, addrs);
+      else callback(null, addrs[0].address, addrs[0].family);
+    },
+    (e: Error) => callback(Object.assign(e, { code: "EBLOCKED" }), "", 0),
+  );
+};
+
+type Fetched = { status: number; location: string | null; body: Buffer | null };
+
+/** Une requête GET https (10 s, 5 Mo), sans suivre les redirections, connectée via checkedLookup. */
+function get(url: string): Promise<Fetched> {
+  return new Promise((resolve, reject) => {
+    const req = request(url, { method: "GET", lookup: checkedLookup, timeout: 10_000, headers: { Accept: "text/calendar, text/plain;q=0.5", "User-Agent": "IsoTeams-agenda" } }, (res) => {
+      const status = res.statusCode ?? 0;
+      if (status >= 300 && status < 400) {
+        res.resume();
+        return resolve({ status, location: res.headers.location ?? null, body: null });
+      }
+      if (status < 200 || status >= 300) {
+        res.resume();
+        return resolve({ status, location: null, body: null });
+      }
+      const chunks: Buffer[] = [];
+      let size = 0;
+      res.on("data", (c: Buffer) => {
+        size += c.byteLength;
+        if (size > MAX_BYTES) {
+          req.destroy(new Error("Calendrier trop volumineux (5 Mo au plus)."));
+          return;
+        }
+        chunks.push(c);
+      });
+      res.on("end", () => resolve({ status, location: null, body: Buffer.concat(chunks) }));
+      res.on("error", reject);
+    });
+    req.on("timeout", () => req.destroy(new Error("Le serveur du calendrier ne répond pas.")));
+    req.on("error", reject);
+    req.end();
+  });
 }
 
 /** https:// à partir d'une adresse saisie (webcal:// accepté). */
@@ -53,34 +114,20 @@ export function normalizeIcsUrl(raw: string) {
   return raw.trim().replace(/^webcal:\/\//i, "https://");
 }
 
-/** Télécharge le fichier (10 s, 5 Mo, 3 redirections https au plus, chacune revérifiée). */
+/** Télécharge le fichier (10 s, 5 Mo, 3 redirections https au plus, chacune revérifiée, IP contrôlée à la connexion). */
 async function download(url: string): Promise<string> {
   let current = url;
   for (let hop = 0; hop < 4; hop++) {
     const bad = await checkIcsUrl(current);
     if (bad) throw new Error(bad);
-    const res = await fetch(current, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { Accept: "text/calendar, text/plain;q=0.5", "User-Agent": "IsoTeams-agenda" }, cache: "no-store" });
+    const res = await get(current);
     if (res.status >= 300 && res.status < 400) {
-      const loc = res.headers.get("location");
-      if (!loc) throw new Error("Redirection sans adresse.");
-      current = new URL(loc, current).toString();
+      if (!res.location) throw new Error("Redirection sans adresse.");
+      current = new URL(res.location, current).toString();
       continue;
     }
-    if (!res.ok || !res.body) throw new Error(`Le serveur du calendrier a répondu ${res.status}.`);
-    const reader = res.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > MAX_BYTES) {
-        await reader.cancel();
-        throw new Error("Calendrier trop volumineux (5 Mo au plus).");
-      }
-      chunks.push(value);
-    }
-    const text = new TextDecoder("utf-8").decode(Buffer.concat(chunks));
+    if (!res.body) throw new Error(`Le serveur du calendrier a répondu ${res.status}.`);
+    const text = new TextDecoder("utf-8").decode(res.body);
     if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error("Ce n’est pas un fichier de calendrier (ICS).");
     return text;
   }

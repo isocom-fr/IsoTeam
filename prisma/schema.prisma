@@ -193,6 +193,8 @@ model Channel {
   /// Canal privé (lot C6) : « standard » (toute l'équipe) ou « private » (membres de ChannelMember seulement)
   visibility  String          @default("standard")
   createdAt   DateTime        @default(now())
+  /// Version tenue par déclencheurs SQL (résumé des changements) : hors client Prisma
+  changeSeq   BigInt          @default(dbgenerated("nextval('iso_change_seq'::regclass)")) @ignore
   team        Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
   channelMembers ChannelMember[]
   messages    Message[]
@@ -300,6 +302,8 @@ model Conversation {
   photoAt       DateTime?
   createdAt     DateTime             @default(now())
   lastMessageAt DateTime             @default(now())
+  /// Version tenue par déclencheurs SQL (résumé des changements) : hors client Prisma
+  changeSeq     BigInt               @default(dbgenerated("nextval('iso_change_seq'::regclass)")) @ignore
   members       ConversationMember[]
   messages      ChatMessage[]
   files         ChatFile[]

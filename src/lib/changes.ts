@@ -9,19 +9,16 @@ import { db } from "@/lib/db";
  */
 export async function fingerprint(userId: string, scope: string | null): Promise<string> {
   const [kind, id] = scope?.includes(":") ? (scope.split(":", 2) as [string, string]) : ["", ""];
-  // Partie commune : conversations (liste, non-lus, lecture, frappe), canaux de mes équipes, réactions, tâches, rappels.
+  // Partie commune. Conversations et canaux : numéro de version tenu par déclencheurs SQL (messages, réactions,
+  // membres, lecture, frappe, titre…) et nombre d'éléments visibles (arrivée, départ, suppression).
+  // Coût proportionnel au nombre de conversations et de canaux, plus au nombre de messages.
   const common = db.$queryRaw<{ v: string }[]>`
     SELECT concat_ws('|',
-      (SELECT concat(count(*), '-', extract(epoch from max(greatest(m."createdAt", coalesce(m."editedAt", m."createdAt"), coalesce(m."deletedAt", m."createdAt"), coalesce(m."pinnedAt", m."createdAt")))))
-         FROM "ChatMessage" m JOIN "ConversationMember" cm ON cm."conversationId" = m."conversationId" AND cm."userId" = ${userId}),
-      (SELECT concat(count(*), '-', extract(epoch from max(greatest(x."lastReadAt", x."seenAt", coalesce(x."typingAt", x."seenAt"), coalesce(x."mutedAt", x."seenAt"), coalesce(x."pinnedAt", x."seenAt"), coalesce(x."hiddenAt", x."seenAt")))))
-         FROM "ConversationMember" x WHERE x."conversationId" IN (SELECT "conversationId" FROM "ConversationMember" WHERE "userId" = ${userId})),
-      (SELECT concat(count(*), '-', extract(epoch from max(r."createdAt")))
-         FROM "ChatReaction" r JOIN "ChatMessage" m ON m."id" = r."messageId" JOIN "ConversationMember" cm ON cm."conversationId" = m."conversationId" AND cm."userId" = ${userId}),
-      (SELECT concat(count(*), '-', extract(epoch from max(greatest(m."lastActivityAt", coalesce(m."editedAt", m."createdAt"), coalesce(m."deletedAt", m."createdAt"), coalesce(m."pinnedAt", m."createdAt")))))
-         FROM "Message" m JOIN "Channel" c ON c."id" = m."channelId" JOIN "Membership" mb ON mb."teamId" = c."teamId" AND mb."userId" = ${userId}),
-      (SELECT concat(count(*), '-', extract(epoch from max(r."createdAt")))
-         FROM "Reaction" r JOIN "Message" m ON m."id" = r."messageId" JOIN "Channel" c ON c."id" = m."channelId" JOIN "Membership" mb ON mb."teamId" = c."teamId" AND mb."userId" = ${userId}),
+      (SELECT concat(count(*), '-', max(c."changeSeq"))
+         FROM "Conversation" c JOIN "ConversationMember" cm ON cm."conversationId" = c."id" AND cm."userId" = ${userId}),
+      (SELECT concat(count(*), '-', max(c."changeSeq"))
+         FROM "Channel" c JOIN "Membership" mb ON mb."teamId" = c."teamId" AND mb."userId" = ${userId}
+         WHERE c."visibility" <> 'private' OR EXISTS (SELECT 1 FROM "ChannelMember" x WHERE x."channelId" = c."id" AND x."userId" = ${userId})),
       (SELECT concat(count(*), '-', extract(epoch from max("createdAt"))) FROM "TaskNotification" WHERE "userId" = ${userId}),
       (SELECT concat(count(*), '-', extract(epoch from max("updatedAt"))) FROM "ActivityState" WHERE "userId" = ${userId}),
       (SELECT concat(count(*), '-', extract(epoch from max(coalesce("sentAt", "createdAt")))) FROM "ScheduledMessage" WHERE "authorId" = ${userId})
