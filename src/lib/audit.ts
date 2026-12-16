@@ -23,6 +23,8 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   "group.save": "Groupe de mention enregistré",
   "group.delete": "Groupe de mention supprimé",
   "files.delete": "Fichiers supprimés",
+  "agenda.add": "Calendrier ajouté pour tout le monde",
+  "agenda.delete": "Calendrier pour tout le monde retiré",
 };
 
 export const AUDIT_FAMILIES: [string, string][] = [
@@ -33,6 +35,7 @@ export const AUDIT_FAMILIES: [string, string][] = [
   ["link", "Barre latérale"],
   ["group", "Groupes de mention"],
   ["files", "Fichiers"],
+  ["agenda", "Agenda"],
 ];
 
 type Entry = {

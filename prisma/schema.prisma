@@ -117,6 +117,7 @@ model User {
   manager             User?                  @relation("UserManager", fields: [managerId], references: [id], onDelete: SetNull)
   reports             User[]                 @relation("UserManager")
   auditLogs           AuditLog[]
+  calendarSubs        CalendarSubscription[]
   mentionGroups       MentionGroupMember[]
   googleToken         GoogleToken?
   channelFollows      ChannelFollow[]
@@ -974,4 +975,21 @@ model AuditLog {
   @@index([createdAt])
   @@index([actorId, createdAt])
   @@index([action, createdAt])
+}
+
+/// Abonnement à un calendrier ICS en lecture seule (lot C5). userId vide : proposé par l'administrateur à tout le monde.
+/// Le fichier est relu au plus toutes les 6 h ; les événements lus sont gardés dans events (JSON).
+model CalendarSubscription {
+  id        String    @id @default(cuid())
+  userId    String?
+  name      String
+  color     String    @default("#3e7c6b")
+  url       String
+  events    Json?
+  fetchedAt DateTime?
+  error     String?
+  createdAt DateTime  @default(now())
+  user      User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
