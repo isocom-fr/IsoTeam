@@ -167,7 +167,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
               const hiddenAuthors = [...new Set(authorPairs.filter((a) => a.parentId === t.id).map((a) => authorNames.get(a.authorId) ?? "?"))];
               return (
                 <article key={t.id} data-at={t.activity} className="rounded-lg bg-white shadow-[0_1px_3px_rgba(0,0,0,0.1)]">
-                  <MessageItem m={t} viewerId={user.id} isOwner={isOwner} isMember={isMember} names={names} mentions={mentions} variant="root" alsoIn={alsoIn(t)} />
+                  <MessageItem m={t} viewerId={user.id} isOwner={isOwner} isMember={isMember} names={names} mentions={mentions} variant="root" alsoIn={alsoIn(t)} viewerName={user.name} />
                   {t.replies.length > 0 && !t.deletedAt && (
                     <div className="border-t border-line">
                       {hiddenCount > 0 && (
@@ -182,7 +182,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
                   {isMember && !t.deletedAt && (
                     <div className="border-t border-line">
                       {canReply ? (
-                        <ReplyBox channelId={channel.id} parentId={t.id} mentions={mentions} />
+                        <ReplyBox channelId={channel.id} parentId={t.id} mentions={mentions} me={{ id: user.id, name: user.name, color: user.avatarColor }} />
                       ) : (
                         <p className="px-4 py-2.5 text-xs text-muted">Seuls les propriétaires de l’équipe peuvent répondre dans ce canal.</p>
                       )}

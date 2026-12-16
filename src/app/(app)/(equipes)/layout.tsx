@@ -165,6 +165,9 @@ async function TeamsPanel() {
             <ChannelLink href="/activite?filtre=mentions">
               <IconAt width={17} height={17} className="text-muted" /> Mentions
             </ChannelLink>
+            <ChannelLink href="/suivies">
+              <IconThread width={17} height={17} className="text-muted" /> Discussions suivies
+            </ChannelLink>
             <ChannelLink href="/activite?filtre=reponses">
               <IconThread width={17} height={17} className="text-muted" /> Réponses à mes messages
             </ChannelLink>

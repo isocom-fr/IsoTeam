@@ -1,5 +1,6 @@
 import { Avatar, FileChip } from "@/components/ui";
 import { RichBody } from "@/components/rich-body";
+import { FoldLong } from "@/components/client/misc";
 import { DeletedNotice, EditableMessage } from "@/components/client/message-actions";
 import { LocalTime } from "@/components/client/misc";
 import { Reactions, type ReactionSummary } from "@/components/client/reactions";
@@ -70,6 +71,7 @@ export function MessageItem({
   mentions,
   variant = "reply",
   alsoIn = [],
+  viewerName,
 }: {
   m: MessageData;
   viewerId: string;
@@ -80,6 +82,8 @@ export function MessageItem({
   variant?: "root" | "reply";
   /** Publication dans plusieurs canaux : noms des autres canaux où elle figure. */
   alsoIn?: string[];
+  /** Nom de la personne qui lit : pastille @ quand la publication la mentionne (lot D4). */
+  viewerName?: string;
 }) {
   const root = variant === "root";
   if (m.deletedAt)
@@ -90,6 +94,8 @@ export function MessageItem({
     );
   const src = m.authorId === viewerId ? editSource(m) : null;
   const announcement = root && m.kind === "announcement" && m.headline;
+  const body = (m.body ?? "").toLowerCase();
+  const mentionsMe = root && !!viewerName && m.authorId !== viewerId && (body.includes(`@${viewerName.toLowerCase()}`) || /@(canal|équipe|equipe)\b/.test(body));
   return (
     <>
     {announcement && (
@@ -105,6 +111,9 @@ export function MessageItem({
       </div>
     )}
     <div id={`msg-${m.id}`} data-thread-id={m.parentId ?? m.id} data-own={m.authorId === viewerId ? m.id : undefined} className={`msg-row group/msg relative flex scroll-mt-24 gap-3 ${root ? "px-4 pb-3 pt-4 sm:px-5" : "px-4 py-2.5 sm:px-5"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
+      {mentionsMe && (
+        <span className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-coral text-[11px] font-bold text-white sm:right-24" title="Vous êtes mentionné" aria-label="Vous êtes mentionné">@</span>
+      )}
       <span className="msg-av shrink-0"><Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={root ? 32 : 28} card /></span>
       <EditableMessage
         id={m.id}
@@ -146,7 +155,7 @@ export function MessageItem({
       >
         {m.important && <p className="mt-0.5 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
         {root && m.subject && <h2 className="mb-1.5 mt-1 font-display text-[17px] font-semibold leading-snug text-text">{m.subject}</h2>}
-        {m.body && <RichBody body={m.body} html={m.html} names={names} />}
+        {m.body && (root ? <FoldLong lines={8}><RichBody body={m.body} html={m.html} names={names} /></FoldLong> : <RichBody body={m.body} html={m.html} names={names} />)}
         {m.files.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-2">
             {m.files.map((f) => <FileChip key={f.id} file={f} />)}

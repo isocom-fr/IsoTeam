@@ -19,7 +19,9 @@ import { ServiceWorker } from "@/components/client/service-worker";
 import { getDevicePolicies, wantsDevice } from "@/lib/device-policy";
 import { gmailEnabled } from "@/lib/google-calendar";
 import { ThemeSync } from "@/components/client/theme";
-import { PresencePicker } from "@/components/client/lotb";
+import { PresencePicker, WorkLocationRow } from "@/components/client/lotb";
+import { HeaderMore } from "@/components/client/header-more";
+import { LiveSearch } from "@/components/client/live-search";
 import { Popover } from "@/components/client/menu";
 import { PrefsSync } from "@/components/client/prefs";
 import { FocusFromNotification, QuoteLinks, ReplyShortcuts } from "@/components/client/message-shortcuts";
@@ -34,22 +36,25 @@ const notNative = <T extends { label: string }>(l: T) => !NATIVE.has(l.label.nor
 /** Une seule lecture par requête, partagée par la barre latérale, la barre mobile et la pastille. */
 const navData = cache(async () => {
   const user = await requireUser();
-  const [unread, activity, links] = await Promise.all([
+  const [unread, items, links] = await Promise.all([
     unreadByConversation(user.id).then((m) => m.size),
-    loadActivity(user).then((items) => items.filter((i) => !i.read).length),
+    loadActivity(user).then((all) => all.filter((i) => !i.read)),
     db.appLink.findMany({ where: { enabled: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { id: true, label: true, url: true, icon: true, iconUrl: true } }),
   ]);
-  return { user, unread, activity, isAdmin: user.role === "ADMIN", links: links.filter(notNative) };
+  const activity = items.length;
+  // Pastille d'Équipes (lot D4) : canaux où une mention (nominative ou collective) n'est pas encore lue.
+  const teams = new Set(items.filter((i) => i.kind === "mention" && i.channelId).map((i) => i.channelId)).size;
+  return { user, unread, activity, teams, isAdmin: user.role === "ADMIN", links: links.filter(notNative) };
 });
 
 async function Rail() {
-  const { unread, activity, isAdmin, links } = await navData();
-  return <RailNav unread={unread} activity={activity} isAdmin={isAdmin} links={links} mailCounter={gmailEnabled()} />;
+  const { unread, activity, teams, isAdmin, links } = await navData();
+  return <RailNav unread={unread} activity={activity} teams={teams} isAdmin={isAdmin} links={links} mailCounter={gmailEnabled()} />;
 }
 
 async function Mobile() {
-  const { unread, activity } = await navData();
-  return <MobileNav unread={unread} activity={activity} />;
+  const { unread, activity, teams } = await navData();
+  return <MobileNav unread={unread} activity={activity} teams={teams} />;
 }
 
 /** Pastille de l'onglet : valeur initiale calculée côté serveur, puis relue par le navigateur. */
@@ -130,10 +135,12 @@ async function UserMenu() {
           durations={STATUS_DURATIONS.map(([v, l]) => [v, l])}
           expiresAt={status.message && user.statusExpiresAt ? user.statusExpiresAt.toISOString() : null}
           showOnWrite={user.statusShowOnWrite}
+          withLocation={false}
         />
+        <WorkLocationRow location={status.location} />
         <div className="mt-3 space-y-0.5 border-t border-line pt-2 text-sm">
+          <Link href="/compte" className="block rounded px-2 py-1.5 hover:bg-paper">Afficher le compte</Link>
           <Link href="/enregistres" className="block rounded px-2 py-1.5 hover:bg-paper">Éléments enregistrés</Link>
-          <Link href="/compte" className="block rounded px-2 py-1.5 hover:bg-paper">Mon compte et mot de passe</Link>
           {user.role === "ADMIN" && <Link href="/admin" className="block rounded px-2 py-1.5 hover:bg-paper">Administration</Link>}
         </div>
         {links.length > 0 && (
@@ -180,21 +187,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             Iso<span className="text-coral">Teams</span>
           </span>
         </Link>
-        <form action="/recherche" className="mx-auto hidden w-full max-w-xl sm:block" role="search">
-          <label className="relative block">
-            <span className="sr-only">Rechercher</span>
-            <IconSearch width={16} height={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-white/70" />
-            <input
-              name="q"
-              placeholder="Rechercher des messages, des fichiers et des tâches"
-              className="h-8 w-full rounded-md border border-white/10 bg-white/12 pl-9 pr-3 text-sm text-white outline-none placeholder:text-white/65 focus:bg-white focus:text-text focus:placeholder:text-muted"
-            />
-          </label>
-        </form>
+        {/* usePathname : dans une limite Suspense (rendu préalable). */}
+        <Suspense fallback={<div className="mx-auto hidden w-full max-w-xl sm:block" />}>
+          <LiveSearch />
+        </Suspense>
         <Link href="/recherche" className="ml-auto rounded p-1.5 hover:bg-white/10 sm:hidden" aria-label="Rechercher">
           <IconSearch width={20} height={20} />
         </Link>
-        <div className="sm:ml-0">
+        <div className="flex items-center gap-1 sm:ml-0">
+          <HeaderMore />
           <Suspense fallback={<span className="block h-8 w-8 rounded-full bg-white/15" />}>
             <UserMenu />
           </Suspense>

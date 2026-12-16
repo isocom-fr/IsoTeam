@@ -9,7 +9,7 @@ import { runScheduled } from "@/lib/cron";
 import { assertCanWrite } from "@/lib/channel-policy";
 import { CHOOSABLE, chosenPresence, type PresenceDuration, type PresenceKey } from "@/lib/presence";
 import { releaseDeferredMail } from "@/lib/mail/outbox";
-import { parisMidnight } from "@/lib/status";
+import { parisDay, parisMidnight } from "@/lib/status";
 import { prepareContent } from "@/lib/rich";
 
 /** Présence choisie dans le menu du compte (null = automatique). */
@@ -202,5 +202,15 @@ export async function setNotifSound(p: { sound?: string; tabFlash?: boolean }) {
   if (typeof p.sound === "string" && ["carillon", "goutte", "ping", "douceur", "tambour", "aucun"].includes(p.sound)) data.notifSound = p.sound;
   if (typeof p.tabFlash === "boolean") data.tabFlash = p.tabFlash;
   await db.user.update({ where: { id: user.id }, data });
+  revalidatePath("/", "layout");
+}
+
+/** « Définir un lieu de travail » du menu du compte (lot D4) : Bureau ou À distance pour aujourd'hui, ou effacer. */
+export async function setWorkLocation(location: "bureau" | "distance" | null) {
+  const user = await requireUser();
+  await db.user.update({
+    where: { id: user.id },
+    data: location ? { workLocation: location, workLocationDay: parisDay() } : { workLocation: null, workLocationDay: null },
+  });
   revalidatePath("/", "layout");
 }

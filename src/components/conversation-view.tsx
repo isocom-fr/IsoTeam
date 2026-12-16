@@ -67,7 +67,9 @@ export async function ConversationView({
   const me = conv.members.find((m) => m.userId === user.id);
   // Historique partagé à l'ajout (lot C3) : rien avant historyFrom pour cette personne.
   const visible = { conversationId: id, OR: [{ deletedAt: null }, { deletedById: user.id }], ...(me?.historyFrom ? { AND: [{ createdAt: { gte: me.historyFrom } }] } : {}) };
-  const fenetre = await historyWindow({ visible, userId: user.id, lastReadAt: me?.lastReadAt ?? null, focusId: focusId ?? null, range });
+  // Réglage « À l'ouverture d'une conversation, m'amener au : message le plus récent » (lot D4) : pas de saut au premier non lu.
+  const latest = user.openAt === "latest";
+  const fenetre = await historyWindow({ visible, userId: user.id, lastReadAt: latest ? null : (me?.lastReadAt ?? null), focusId: focusId ?? null, range });
   const [messages, users] = await Promise.all([
     db.chatMessage.findMany({
       where: { ...visible, createdAt: { gte: fenetre.from, ...(fenetre.to ? { lte: fenetre.to } : {}) } },

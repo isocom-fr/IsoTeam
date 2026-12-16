@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { conversationTitle } from "@/lib/chat";
 import { formatBytes } from "@/lib/utils";
-import { Avatar, EmptyState, FileIcon, PageSkeleton } from "@/components/ui";
+import { Avatar, EmptyState, FileIcon, PageSkeleton, TeamBadge } from "@/components/ui";
 import { channelLabel } from "@/components/channel-header";
 import { LocalTime } from "@/components/client/misc";
 import { plainText } from "@/lib/emojis";
@@ -74,7 +74,12 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
   const skipChannels = dansType === "v";
   const skipChats = dansType === "t" || dansType === "c";
   const skipFiles = dansType === "v" || f.mention;
-  const skipTasks = !!(f.de || f.dans || f.pj || f.mention);
+  // Onglets (lot D4) : Tout / Messages / Fichiers / Personnes / Canaux / Tâches ; chaque onglet ne charge que ce qu'il montre.
+  const TABS = [["tout", "Tout"], ["messages", "Messages"], ["fichiers", "Fichiers"], ["personnes", "Personnes"], ["canaux", "Canaux"], ["taches", "Tâches"]] as const;
+  type Tab = (typeof TABS)[number][0];
+  const tab: Tab = TABS.some(([t]) => t === sp.onglet) ? (sp.onglet as Tab) : "tout";
+  const wants = (t: Tab) => tab === "tout" || tab === t;
+  const skipTasks = !!(f.de || f.dans || f.pj || f.mention) || !wants("taches");
   const words = searchWords(q);
   const counts = Object.fromEntries(
     SECTIONS.map((k) => [k, Math.min(1000, Math.max(STEP, Number(typeof sp[k] === "string" ? sp[k] : STEP) || STEP))]),
@@ -91,10 +96,25 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
     ],
   };
 
+  const tabHref = (t: Tab) => `/recherche?${new URLSearchParams({ q, ...Object.fromEntries(Object.entries(filters).filter(([k]) => k !== "onglet")), ...(t !== "tout" ? { onglet: t } : {}) })}`;
+  // L'onglet suit la recherche (nouvelle recherche, « Plus de résultats »).
+  if (tab !== "tout") filters.onglet = tab;
+  const personFilter = { active: true, AND: words.map((w) => ({ OR: [{ name: { contains: w, mode: "insensitive" as const } }, { email: { contains: w, mode: "insensitive" as const } }, { title: { contains: w, mode: "insensitive" as const } }, { department: { contains: w, mode: "insensitive" as const } }] })) };
+  const [people, channels] = q.length < 2 || words.length === 0
+    ? [[], []]
+    : await Promise.all([
+        wants("personnes") && !f.dans ? db.user.findMany({ where: personFilter, select: { id: true, name: true, title: true, department: true, avatarColor: true }, orderBy: { name: "asc" }, take: tab === "tout" ? 6 : 50 }) : Promise.resolve([]),
+        wants("canaux") && !f.de ? db.channel.findMany({
+          where: { team: { OR: [{ id: { in: teamIds } }, { visibility: "PUBLIC" }] }, AND: words.map((w) => ({ OR: [{ name: { contains: w, mode: "insensitive" as const } }, { description: { contains: w, mode: "insensitive" as const } }, { team: { name: { contains: w, mode: "insensitive" as const } } }] })) },
+          select: { id: true, name: true, slug: true, isDefault: true, description: true, team: { select: { id: true, name: true, slug: true, color: true } } },
+          orderBy: { name: "asc" },
+          take: tab === "tout" ? 6 : 50,
+        }) : Promise.resolve([]),
+      ]);
   const [messages, files, chats, cards] = q.length < 2 || words.length === 0
     ? [[], [], [], []]
     : await Promise.all([
-        skipChannels ? Promise.resolve([]) : db.message.findMany({
+        skipChannels || !wants("messages") ? Promise.resolve([]) : db.message.findMany({
           where: {
             channel: { teamId: { in: dansType === "t" && teamIds.includes(dansId) ? [dansId] : teamIds } },
             ...(dansType === "c" ? { channelId: dansId } : {}),
@@ -110,7 +130,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           take: counts.equipes + 1,
         }),
-        skipFiles ? Promise.resolve([]) : db.file.findMany({
+        skipFiles || !wants("fichiers") ? Promise.resolve([]) : db.file.findMany({
           where: {
             teamId: { in: dansType === "t" && teamIds.includes(dansId) ? [dansId] : teamIds },
             ...(dansType === "c" ? { channelId: dansId } : {}),
@@ -122,7 +142,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           take: counts.fichiers + 1,
         }),
-        skipChats ? Promise.resolve([]) : db.chatMessage.findMany({
+        skipChats || !wants("messages") ? Promise.resolve([]) : db.chatMessage.findMany({
           where: {
             ...chatScope,
             deletedAt: null,
@@ -177,13 +197,63 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
         {Object.entries(filters).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
         <button className="btn btn-primary">Rechercher</button>
       </form>
+      {q.length >= 2 && (
+        <nav className="mb-3 flex gap-4 overflow-x-auto border-b border-line text-sm" aria-label="Type de résultats">
+          {TABS.map(([t, l]) => (
+            <Link key={t} href={tabHref(t)} aria-current={tab === t ? "page" : undefined} className={`-mb-px shrink-0 border-b-2 py-2 ${tab === t ? "border-navy font-semibold text-navy" : "border-transparent text-muted hover:text-text"}`}>
+              {l}
+            </Link>
+          ))}
+        </nav>
+      )}
       <SearchFilters userId={user.id} q={q} f={f} />
       {q.length < 2 ? (
         <EmptyState title="Que cherchez-vous ?">Tapez au moins 2 caractères : un numéro de commande, un client, un nom de fichier…</EmptyState>
-      ) : msgs.length === 0 && fils.length === 0 && chs.length === 0 && cds.length === 0 ? (
+      ) : msgs.length === 0 && fils.length === 0 && chs.length === 0 && cds.length === 0 && people.length === 0 && channels.length === 0 ? (
         <EmptyState title="Aucun résultat">Rien ne correspond à « {q} » dans vos équipes, vos conversations et vos tâches.</EmptyState>
       ) : (
         <div className="space-y-8">
+          {people.length > 0 && (
+            <section id="personnes">
+              <h2 className="mb-2 flex items-baseline justify-between font-display text-base font-semibold text-navy">
+                Personnes ({people.length})
+                {tab === "tout" && people.length >= 6 && <Link href={tabHref("personnes")} className="text-xs font-semibold text-navy hover:underline">Tout afficher</Link>}
+              </h2>
+              <ul className="card grid divide-line sm:grid-cols-2">
+                {people.map((p) => (
+                  <li key={p.id} className="flex items-center gap-3 px-4 py-2.5">
+                    <Avatar id={p.id} name={p.name} color={p.avatarColor} size={36} card />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold"><Highlight text={p.name} words={words} /></span>
+                      <span className="block truncate text-xs text-muted">{[p.title, p.department].filter(Boolean).join(" · ")}</span>
+                    </span>
+                    <Link href={`/conversations/new?avec=${p.id}`} className="shrink-0 text-xs font-semibold text-navy hover:underline">Conversation</Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {channels.length > 0 && (
+            <section id="canaux">
+              <h2 className="mb-2 flex items-baseline justify-between font-display text-base font-semibold text-navy">
+                Canaux ({channels.length})
+                {tab === "tout" && channels.length >= 6 && <Link href={tabHref("canaux")} className="text-xs font-semibold text-navy hover:underline">Tout afficher</Link>}
+              </h2>
+              <ul className="card divide-y divide-line">
+                {channels.map((c) => (
+                  <li key={c.id}>
+                    <Link href={`/t/${c.team.slug}/${c.slug}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-paper">
+                      <TeamBadge id={c.team.id} name={c.team.name} color={c.team.color} size={28} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold"><Highlight text={channelLabel(c)} words={words} /></span>
+                        <span className="block truncate text-xs text-muted">{c.team.name}{c.description ? ` · ${c.description}` : ""}</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {fils.length > 0 && (
             <section id="fichiers">
               <h2 className="mb-2 font-display text-base font-semibold text-navy">Fichiers ({label(fils.length, more.fichiers)})</h2>

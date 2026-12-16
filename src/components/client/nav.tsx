@@ -35,12 +35,15 @@ export function Badge({ n, label = "conversations non lues" }: { n: number; labe
 export function RailNav({
   unread = 0,
   activity = 0,
+  teams = 0,
   isAdmin = false,
   links = [],
   mailCounter = false,
 }: {
   unread?: number;
   activity?: number;
+  /** Canaux avec une mention non lue (pastille d'Équipes, lot D4) */
+  teams?: number;
   isAdmin?: boolean;
   links?: AppLinkData[];
   mailCounter?: boolean;
@@ -110,6 +113,7 @@ export function RailNav({
               <Icon size={24} strokeWidth={active ? 2.5 : 2} aria-hidden />
               {href === "/conversations" && <Badge n={unread} />}
               {href === "/activite" && <Badge n={activity} label="notifications non lues" />}
+              {href === "/teams" && <Badge n={teams} label="canaux avec une mention non lue" />}
             </span>
             {label}
           </Link>
@@ -136,7 +140,7 @@ export function RailNav({
   );
 }
 
-export function MobileNav({ unread = 0, activity = 0 }: { unread?: number; activity?: number }) {
+export function MobileNav({ unread = 0, activity = 0, teams = 0 }: { unread?: number; activity?: number; teams?: number }) {
   const path = usePathname();
   return (
     <nav aria-label="Navigation principale" className="fixed inset-x-0 bottom-0 z-30 flex h-14 border-t border-line bg-white md:hidden">
@@ -153,6 +157,7 @@ export function MobileNav({ unread = 0, activity = 0 }: { unread?: number; activ
               <Icon size={24} strokeWidth={active ? 2.5 : 2} aria-hidden />
               {href === "/conversations" && <Badge n={unread} />}
               {href === "/activite" && <Badge n={activity} label="notifications non lues" />}
+              {href === "/teams" && <Badge n={teams} label="canaux avec une mention non lue" />}
             </span>
             {label}
           </Link>

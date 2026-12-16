@@ -12,6 +12,7 @@ export function StatusForm({
   durations,
   expiresAt,
   showOnWrite = false,
+  withLocation = true,
 }: {
   message: string;
   location: string;
@@ -20,6 +21,8 @@ export function StatusForm({
   expiresAt: string | null;
   /** Afficher le message au-dessus de la zone de saisie quand quelqu'un m'écrit (lot C4). */
   showOnWrite?: boolean;
+  /** Lieu de travail dans ce formulaire ; sinon il est réglé à part (« Définir un lieu de travail », lot D4) et conservé. */
+  withLocation?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(async (prev: Awaited<ReturnType<typeof saveStatus>>, fd: FormData) => {
@@ -32,14 +35,14 @@ export function StatusForm({
   if (!open)
     return (
       <button type="button" onClick={() => setOpen(true)} className="mt-3 block w-full rounded-md border border-line px-2.5 py-2 text-left text-sm hover:bg-paper">
-        {message || locLabel ? (
+        {message || (withLocation && locLabel) ? (
           <>
-            {locLabel && <span className="block text-xs font-semibold text-navy">{location === "bureau" ? "🏢" : "🏠"} {locLabel} aujourd’hui</span>}
+            {withLocation && locLabel && <span className="block text-xs font-semibold text-navy">{location === "bureau" ? "🏢" : "🏠"} {locLabel} aujourd’hui</span>}
             {message && <span className="block truncate">💬 {message}</span>}
             {message && expiresAt && <span className="block text-xs text-muted">Jusqu’à <LocalTime iso={expiresAt} /></span>}
           </>
         ) : (
-          <span className="text-muted">💬 Définir un message de statut</span>
+          <span className="text-muted">💬 Définir le message de statut</span>
         )}
       </button>
     );
@@ -55,12 +58,13 @@ export function StatusForm({
       <label className="flex items-center gap-1.5 text-sm">
         <input type="checkbox" name="showOnWrite" value="1" defaultChecked={showOnWrite} /> Afficher quand des personnes m’écrivent
       </label>
-      <fieldset>
+      {!withLocation && <input type="hidden" name="workLocation" value={location} />}
+      <fieldset hidden={!withLocation}>
         <legend className="mb-1 text-xs font-semibold">Lieu de travail aujourd’hui</legend>
         <div className="flex flex-wrap gap-3 text-sm">
           {[["", "Non précisé"], ...locations].map(([v, l]) => (
             <label key={v} className="flex items-center gap-1.5">
-              <input type="radio" name="workLocation" value={v} defaultChecked={location === v} /> {l}
+              <input type="radio" name={withLocation ? "workLocation" : undefined} value={v} defaultChecked={location === v} /> {l}
             </label>
           ))}
         </div>

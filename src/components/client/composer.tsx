@@ -279,7 +279,7 @@ export function NewPostCard({ channelId, channelName, mentions, me }: { channelI
   );
 }
 
-export function ReplyBox({ channelId, parentId, mentions }: { channelId: string; parentId: string; mentions: MentionItem[] }) {
+export function ReplyBox({ channelId, parentId, mentions, me }: { channelId: string; parentId: string; mentions: MentionItem[]; /** Mon avatar devant la zone « Répondre » (lot D4) */ me?: { id: string; name: string; color: string } }) {
   const [open, setOpen] = useState(false);
   // Alt+Maj+R (répondre au dernier message reçu) ou Alt+R (citer) : ouvre la zone de réponse de ce fil.
   useEffect(() => {
@@ -291,10 +291,13 @@ export function ReplyBox({ channelId, parentId, mentions }: { channelId: string;
   }, [parentId]);
   if (!open)
     return (
-      <button type="button" onClick={() => setOpen(true)} className="flex items-center gap-2 px-4 py-2.5 text-[13px] font-semibold text-navy hover:underline">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 6 6v5" /></svg>
-        Répondre
-      </button>
+      <div className="flex items-center gap-3 px-4 py-2.5">
+        {me && <Avatar id={me.id} name={me.name} color={me.color} size={28} />}
+        <button type="button" onClick={() => setOpen(true)} className="flex h-8 flex-1 items-center gap-2 rounded-md border border-line bg-paper px-3 text-left text-[13px] text-muted hover:border-navy/40 hover:text-text">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 6 6v5" /></svg>
+          Répondre
+        </button>
+      </div>
     );
   return (
     <div className="px-3 py-2.5">

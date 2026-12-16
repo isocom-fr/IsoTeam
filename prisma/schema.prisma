@@ -118,6 +118,12 @@ model User {
   reports             User[]                 @relation("UserManager")
   auditLogs           AuditLog[]
   calendarSubs        CalendarSubscription[]
+  /// À l'ouverture d'une conversation : « lastRead » (dernier message lu) ou « latest » (plus récent), lot D4
+  openAt              String                 @default("lastRead")
+  /// Suivi automatique des fils de canal (lot D4) : démarrés par moi, auxquels je réponds, où je suis mentionné
+  followStarted       Boolean                @default(true)
+  followReplied       Boolean                @default(true)
+  followMentioned     Boolean                @default(true)
   mentionGroups       MentionGroupMember[]
   googleToken         GoogleToken?
   channelFollows      ChannelFollow[]

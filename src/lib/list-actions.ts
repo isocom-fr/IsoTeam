@@ -114,3 +114,13 @@ export async function draftTargets(targets: string[]) {
   }
   return out;
 }
+
+/** Ouverture d'une conversation et suivi automatique des fils (lot D4). */
+export async function setOpenFollowPrefs(p: { openAt?: "lastRead" | "latest"; followStarted?: boolean; followReplied?: boolean; followMentioned?: boolean }) {
+  const user = await requireUser();
+  const data: Record<string, unknown> = {};
+  if (p.openAt === "lastRead" || p.openAt === "latest") data.openAt = p.openAt;
+  for (const k of ["followStarted", "followReplied", "followMentioned"] as const) if (typeof p[k] === "boolean") data[k] = p[k];
+  await db.user.update({ where: { id: user.id }, data });
+  revalidatePath("/compte");
+}
