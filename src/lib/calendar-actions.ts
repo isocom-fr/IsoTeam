@@ -31,6 +31,14 @@ export async function connectGmail() {
   await signIn("google", { redirectTo: "/compte#mail" }, { prompt: "consent", login_hint: user.email, ...offlineParams() });
 }
 
+/** Accueil : autorise l'aperçu des mails non lus (expéditeur et objet, droit gmail.metadata). */
+export async function connectMailPreview() {
+  const user = await requireUser();
+  if (!gmailEnabled()) throw new Error("Le compteur de mails n'est pas activé.");
+  forgetMailUnread(user.id);
+  await signIn("google", { redirectTo: "/accueil" }, { prompt: "consent", login_hint: user.email, ...offlineParams(false, true) });
+}
+
 export async function disconnectGmail() {
   const user = await requireUser();
   await disconnectCalendar(user.id);

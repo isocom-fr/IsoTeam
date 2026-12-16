@@ -1,10 +1,9 @@
 /** Calculs d'affichage de l'agenda (heure de Paris). Pur : testable sans base ni réseau. */
 import { parisDay, parisMidnight, STATUS_TZ } from "@/lib/status";
 
-export type AgendaView = "jour" | "travail" | "semaine" | "mois";
+export type AgendaView = "jour" | "semaine" | "mois";
 export const VIEWS: [AgendaView, string][] = [
   ["jour", "Jour"],
-  ["travail", "Semaine de travail"],
   ["semaine", "Semaine"],
   ["mois", "Mois"],
 ];
@@ -35,7 +34,7 @@ export function viewDays(day: string, view: AgendaView): string[] {
   if (view === "jour") return [day];
   if (view === "mois") return monthGrid(day).flat();
   const mon = mondayOf(day);
-  return Array.from({ length: view === "travail" ? 5 : 7 }, (_, i) => addDays(mon, i));
+  return Array.from({ length: 7 }, (_, i) => addDays(mon, i));
 }
 
 /** Début (minuit à Paris) d'un jour AAAA-MM-JJ. */
