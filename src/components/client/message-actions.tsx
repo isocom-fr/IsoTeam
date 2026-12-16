@@ -14,7 +14,7 @@ import {
   undoDeleteMessage,
 } from "@/lib/actions";
 import { useRouter } from "next/navigation";
-import { AlarmClock, Bell, BellOff, Bookmark, BookmarkMinus, Eye, EyeOff, Forward, Quote, Languages, Link2, ListTodo, Mail, Pencil, Pin, PinOff, SmilePlus, Trash2, type LucideIcon } from "lucide-react";
+import { AlarmClock, Bell, BellOff, Bookmark, BookmarkMinus, Eye, EyeOff, Forward, Quote, Languages, Link2, ListTodo, Mail, Pencil, Pin, PinOff, SmilePlus, Trash2 } from "lucide-react";
 import { markChannelMessageUnread } from "@/lib/forward-actions";
 import { QUICK_REACTIONS } from "@/lib/emoji";
 import { Emoji } from "@/components/emoji";
@@ -25,6 +25,8 @@ import { ReminderPicker } from "@/components/client/lotb";
 import { setThreadFollow } from "@/lib/lotb-actions";
 import { createTaskFromMessage } from "@/lib/task-card-actions";
 import { anchorStyle } from "@/lib/anchor";
+import { MoreMenu, useDismiss, type MenuItem } from "@/components/client/menu";
+export { MoreMenu, type MenuItem };
 import dynamic from "next/dynamic";
 import { messageHtml, FormatToggle, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor-bits";
 
@@ -36,26 +38,6 @@ const RichEditor = dynamic(() => import("@/components/client/rich-editor").then(
 
 export type EditSource = { html: string; gifs: string[] } | null;
 
-/** Ferme un menu au clic extérieur ou sur Échap. */
-function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) close(); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    // Fenêtres en position fixe : on les ferme quand la page défile (sinon elles resteraient décalées).
-    const onScroll = (e: Event) => { if (!ref.current?.contains(e.target as Node)) close(); };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    window.addEventListener("scroll", onScroll, true);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-      window.removeEventListener("scroll", onScroll, true);
-    };
-  }, [open, close, ref]);
-}
-
-export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; hidden?: boolean; icon?: LucideIcon; sep?: boolean; /** Raccourci clavier actif quand le menu est ouvert, comme dans Teams. */ kbd?: string };
 
 /** Flèche ↑ dans une zone de saisie vide : ouvre la modification de ce message (détail : son id). */
 export const EDIT_LAST_EVENT = "isoteams:edit-last";
@@ -87,53 +69,6 @@ function quoteMessage(author: string, text: string, date?: string) {
 }
 
 /** Menu « Autres options » d'un message. */
-export function MoreMenu({ items, align = "right", label = "Autres options" }: { items: MenuItem[]; align?: "left" | "right"; label?: string }) {
-  const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<React.CSSProperties>({});
-  const ref = useRef<HTMLDivElement>(null);
-  useDismiss(open, () => setOpen(false), ref);
-  const shown = items.filter((i) => !i.hidden);
-  const shownRef = useRef(shown);
-  useEffect(() => {
-    shownRef.current = shown;
-  });
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const key = e.key === "Delete" ? "Suppr" : e.key.toUpperCase();
-      const hit = shownRef.current.find((i) => i.kbd === key);
-      if (!hit) return;
-      e.preventDefault();
-      setOpen(false);
-      hit.onSelect();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
-  if (shown.length === 0) return null;
-  return (
-    <div ref={ref} className="relative">
-      <button type="button" onClick={(e) => { setPos(anchorStyle(e.currentTarget, 288, 440, align)); setOpen(!open); }} aria-expanded={open} aria-haspopup="menu" aria-label={label} title={label} className="rounded p-1 text-muted hover:bg-black/5 hover:text-text">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
-      </button>
-      {open && (
-        <ul role="menu" style={pos} className="z-50 overflow-y-auto rounded-lg border border-line bg-white py-1 text-sm shadow-xl">
-          {shown.map((i) => (
-            <li key={i.label} role="none" className={i.sep ? "mt-1 border-t border-line pt-1" : ""}>
-              <button type="button" role="menuitem" onClick={() => { setOpen(false); i.onSelect(); }} className={`flex w-full items-center gap-3 px-3 py-2 text-left ${i.danger ? "text-red-700 hover:bg-red-50" : "hover:bg-paper"}`}>
-                {i.icon ? <i.icon size={16} strokeWidth={2} className={i.danger ? "" : "text-muted"} aria-hidden /> : <span className="w-4" />}
-                <span className="flex-1">{i.label}</span>
-                {i.kbd && <kbd className="font-sans text-xs text-muted">{i.kbd}</kbd>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
 /** Lien direct vers un message (page actuelle + ancre). */
 function messageLink(id: string) {
   const u = new URL(window.location.href);
