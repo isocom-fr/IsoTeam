@@ -639,7 +639,8 @@ export async function markConversationUnread(conversationId: string, messageId?:
     : await db.chatMessage.findFirst({ where: { conversationId, deletedAt: null, authorId: { not: user.id } }, orderBy: { createdAt: "desc" } });
   await db.conversationMember.update({
     where: { id: m.id },
-    data: from && from.authorId !== user.id ? { lastReadAt: new Date(from.createdAt.getTime() - 1), markedUnread: false } : { markedUnread: true },
+    // Message d'autrui : non lu à partir de lui. Mon propre message (lot D2) : même position de lecture, plus la marque « non lu ».
+    data: from ? { lastReadAt: new Date(from.createdAt.getTime() - 1), markedUnread: from.authorId === user.id } : { markedUnread: true },
   });
   refreshAll();
 }

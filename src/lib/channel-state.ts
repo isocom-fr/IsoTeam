@@ -12,7 +12,7 @@ export type ChannelStateLite = { favoriteAt: Date | null; hidden: boolean };
 export async function channelSidebarState(userId: string, channelIds: string[]) {
   if (channelIds.length === 0) return { states: new Map<string, ChannelStateLite>(), unread: new Map<string, number>() };
   const [rows, counts] = await Promise.all([
-    db.channelState.findMany({ where: { userId, channelId: { in: channelIds } }, select: { channelId: true, favoriteAt: true, hidden: true } }),
+    db.channelState.findMany({ where: { userId, channelId: { in: channelIds } }, select: { channelId: true, favoriteAt: true, hidden: true, markedUnread: true } }),
     db.$queryRaw<{ channelId: string; n: number }[]>`
       SELECT m."channelId", COUNT(*)::int AS n
       FROM "Message" m
@@ -27,6 +27,7 @@ export async function channelSidebarState(userId: string, channelIds: string[]) 
   ]);
   return {
     states: new Map(rows.map((r) => [r.channelId, { favoriteAt: r.favoriteAt, hidden: r.hidden }])),
-    unread: new Map(counts.map((c) => [c.channelId, c.n])),
+    // « Marquer comme non lu » sur ma propre publication : au moins 1 (lot D2).
+    unread: new Map([...rows.filter((r) => r.markedUnread).map((r) => [r.channelId, 1] as [string, number]), ...counts.map((c) => [c.channelId, c.n] as [string, number])]),
   };
 }

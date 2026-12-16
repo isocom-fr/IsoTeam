@@ -115,14 +115,15 @@ export async function forwardMessage(srcs: ForwardSource | ForwardSource[], targ
 /** « Marquer comme non lu » sur une publication ou réponse de canal : le canal repasse en gras à partir de ce message. */
 export async function markChannelMessageUnread(messageId: string) {
   const user = await requireUser();
-  const m = await db.message.findFirst({ where: { id: messageId }, select: { channelId: true, createdAt: true, channel: { select: { teamId: true } } } });
+  const m = await db.message.findFirst({ where: { id: messageId }, select: { channelId: true, createdAt: true, authorId: true, channel: { select: { teamId: true } } } });
   if (!m) throw new Error("Ce message n’existe plus.");
   await requireMember(m.channel.teamId, user.id);
   const lastReadAt = new Date(m.createdAt.getTime() - 1);
   await db.channelState.upsert({
     where: { userId_channelId: { userId: user.id, channelId: m.channelId } },
-    create: { userId: user.id, channelId: m.channelId, lastReadAt },
-    update: { lastReadAt },
+    // Ma propre publication : rien d'autrui à compter après elle, la marque garde le canal en gras (lot D2).
+    create: { userId: user.id, channelId: m.channelId, lastReadAt, markedUnread: m.authorId === user.id },
+    update: { lastReadAt, markedUnread: m.authorId === user.id },
   });
   revalidatePath("/", "layout");
 }

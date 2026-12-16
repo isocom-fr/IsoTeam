@@ -45,12 +45,12 @@ export async function setChannelHidden(channelId: string, hidden: boolean) {
 export async function markChannelRead(channelId: string): Promise<boolean> {
   const { user } = await channelOf(channelId);
   const now = new Date();
-  const prev = await db.channelState.findUnique({ where: key(user.id, channelId), select: { lastReadAt: true } });
+  const prev = await db.channelState.findUnique({ where: key(user.id, channelId), select: { lastReadAt: true, markedUnread: true } });
   const since = prev?.lastReadAt ?? (await db.membership.findFirst({ where: { userId: user.id, team: { channels: { some: { id: channelId } } } }, select: { joinedAt: true } }))?.joinedAt ?? now;
-  const hadUnread = Boolean(
+  const hadUnread = Boolean(prev?.markedUnread) || Boolean(
     await db.message.findFirst({ where: { channelId, deletedAt: null, authorId: { not: user.id }, createdAt: { gt: since } }, select: { id: true } }),
   );
-  await db.channelState.upsert({ where: key(user.id, channelId), create: { userId: user.id, channelId, lastReadAt: now }, update: { lastReadAt: now } });
+  await db.channelState.upsert({ where: key(user.id, channelId), create: { userId: user.id, channelId, lastReadAt: now }, update: { lastReadAt: now, markedUnread: false } });
   return hadUnread;
 }
 
