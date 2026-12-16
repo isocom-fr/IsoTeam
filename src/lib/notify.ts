@@ -1,6 +1,8 @@
 import "server-only";
 import { after } from "next/server";
 import { db } from "@/lib/db";
+import { mentionAudience } from "@/lib/channel-access-rules";
+import { privateMemberIds } from "@/lib/channel-access";
 import { enqueue, processOutbox, type QueuedMail } from "@/lib/mail/outbox";
 import { renderMail, type MailContent } from "@/lib/mail/template";
 import { plainText } from "@/lib/emojis";
@@ -106,7 +108,9 @@ export function notifyChannelMessage(messageId: string) {
     if (!msg || msg.deletedAt) return [];
     const { channel, author } = msg;
     const team = channel.team;
-    const members = team.memberships.map((m) => m.user).filter((u) => u.active && u.id !== author.id);
+    // Canal privé (lot C6) : seuls ses membres sont notifiés (mentions nominatives, @canal, @équipe, groupes, réponses).
+    const privateIds = await privateMemberIds(channel);
+    const members = mentionAudience(channel, team.memberships.map((m) => m.user).filter((u) => u.active && u.id !== author.id), privateIds ?? new Set());
     const rootId = msg.parentId ?? msg.id;
     const href = `/t/${team.slug}/${channel.slug}/fil/${rootId}`;
     const where = `${team.name} › ${channel.name}`;

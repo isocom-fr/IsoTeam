@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
+import { canAccessChannel } from "@/lib/channel-access";
 import { deleteFile } from "@/lib/actions";
 import { requireUser } from "@/lib/session";
 import { getStorage } from "@/lib/storage";
@@ -38,6 +39,7 @@ async function Preview({ params }: { params: Promise<{ id: string }> }) {
   if (!file) notFound();
   const membership = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: file.teamId } } });
   if (!membership && file.team.visibility !== "PUBLIC") notFound();
+  if (!(await canAccessChannel(file.channelId, user.id))) notFound(); // canal privé (lot C6)
 
   const kind = fileKind(file.mimeType, file.name);
   const ext = file.name.split(".").pop()?.toLowerCase();

@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { channelVisibleWhere, messageVisibleWhere } from "@/lib/channel-access";
 import { plainText } from "@/lib/emojis";
 import { channelLabel } from "@/components/channel-header";
 import { findGroupMentions, taskNotificationText } from "@/lib/notify";
@@ -53,7 +54,8 @@ export async function loadActivity(user: { id: string; name: string; activityRea
     db.mentionGroup.findMany({ where: { members: { some: { userId } } }, select: { handle: true } }),
   ]);
   const alive = { deletedAt: null, NOT: { parent: { is: { deletedAt: { not: null } } } } };
-  const inMyTeams = { channel: { teamId: { in: teamIds } }, ...alive };
+  // Canaux privés (lot C6) : rien d'un canal dont la personne n'est pas membre.
+  const inMyTeams = { channel: { teamId: { in: teamIds }, ...channelVisibleWhere(userId) }, ...alive };
   const loc = { channel: { include: { team: true } }, author: true } as const;
   const tokens = [user.name, "canal", "équipe", "equipe", ...myGroups.map((g) => g.handle)];
 
@@ -106,6 +108,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       ? db.message.findMany({
           where: {
             ...alive,
+            ...messageVisibleWhere(userId),
             authorId: { not: userId },
             createdAt: { gte: since },
             OR: [{ channelId: { in: follows.map((f) => f.channelId) }, parentId: null }, ...(allIds.length ? [{ channelId: { in: allIds } }] : [])],

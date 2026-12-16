@@ -4,6 +4,7 @@ import { io } from "next/cache";
 import { redirect, notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { channelVisibleWhere } from "@/lib/channel-access-rules";
 
 /** Une seule lecture de la session et de l'utilisateur par requête, quel que soit le nombre d'appels. */
 export const requireUser = cache(async () => {
@@ -42,7 +43,8 @@ export async function getTeamForUser(slug: string, userId: string) {
   const team = await db.team.findUnique({
     where: { slug },
     include: {
-      channels: { orderBy: [{ isDefault: "desc" }, { name: "asc" }] },
+      // Canaux privés (lot C6) : seulement ceux dont la personne est membre.
+      channels: { where: channelVisibleWhere(userId), orderBy: [{ isDefault: "desc" }, { name: "asc" }] },
       memberships: { where: { userId } },
       _count: { select: { memberships: true } },
     },

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
+import { channelVisibleWhere } from "@/lib/channel-access-rules";
 import { requireUser } from "@/lib/session";
 import { conversationTitle } from "@/lib/chat";
 import { plainText } from "@/lib/emojis";
@@ -15,7 +16,8 @@ async function Saved() {
   const user = await requireUser();
   const teamIds = new Set((await db.membership.findMany({ where: { userId: user.id }, select: { teamId: true } })).map((m) => m.teamId));
   const saved = await db.savedItem.findMany({
-    where: { userId: user.id },
+    // Canal privé quitté (lot C6) : ses messages enregistrés ne s'affichent plus.
+    where: { userId: user.id, OR: [{ messageId: null }, { message: { channel: channelVisibleWhere(user.id) } }] },
     orderBy: { createdAt: "desc" },
     take: 200,
     include: {

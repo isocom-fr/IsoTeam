@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
+import { channelVisibleWhere } from "@/lib/channel-access-rules";
 import { conversationTitle } from "@/lib/chat";
 
 /** Données de la recherche rapide (Ctrl+K) : canaux de mes équipes, mes conversations, les personnes. */
@@ -9,7 +10,7 @@ export async function GET() {
   if (!me) return NextResponse.json({ error: "Connectez-vous d’abord." }, { status: 401 });
   const [channels, convs, people] = await Promise.all([
     db.channel.findMany({
-      where: { team: { memberships: { some: { userId: me.id } } } },
+      where: { team: { memberships: { some: { userId: me.id } } }, ...channelVisibleWhere(me.id) },
       select: { name: true, slug: true, team: { select: { name: true, slug: true } } },
       orderBy: [{ team: { name: "asc" } }, { name: "asc" }],
       take: 500,

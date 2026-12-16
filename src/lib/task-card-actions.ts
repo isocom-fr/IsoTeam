@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
+import { assertChannelAccess } from "@/lib/channel-access";
 import { requireUser } from "@/lib/session";
 import { POSITION_GAP, ensurePersonalProject, positionAt, requireCard } from "@/lib/tasks";
 import { notifyComment, recordAction, subscribe } from "@/lib/task-events";
@@ -214,6 +215,7 @@ export async function createTaskFromMessage(kind: "message" | "chat", id: string
     if (!msg) throw new Error("Ce message n’existe plus.");
     const member = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: msg.channel.teamId } } });
     if (!member && msg.channel.team.visibility === "PRIVATE") throw new Error("Ce message n’existe plus.");
+    await assertChannelAccess(msg.channelId, user.id); // canal privé (lot C6)
     text = plainText(msg.body);
     title = msg.subject || text;
     href = `/t/${msg.channel.team.slug}/${msg.channel.slug}/fil/${msg.parentId ?? msg.id}`;

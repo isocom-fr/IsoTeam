@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
+import { channelVisibleWhere } from "@/lib/channel-access-rules";
 import { requireUser } from "@/lib/session";
 import { conversationTitle } from "@/lib/chat";
 import { formatBytes } from "@/lib/utils";
@@ -105,7 +106,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
     : await Promise.all([
         wants("personnes") && !f.dans ? db.user.findMany({ where: personFilter, select: { id: true, name: true, title: true, department: true, avatarColor: true }, orderBy: { name: "asc" }, take: tab === "tout" ? 6 : 50 }) : Promise.resolve([]),
         wants("canaux") && !f.de ? db.channel.findMany({
-          where: { team: { OR: [{ id: { in: teamIds } }, { visibility: "PUBLIC" }] }, AND: words.map((w) => ({ OR: [{ name: { contains: w, mode: "insensitive" as const } }, { description: { contains: w, mode: "insensitive" as const } }, { team: { name: { contains: w, mode: "insensitive" as const } } }] })) },
+          where: { team: { OR: [{ id: { in: teamIds } }, { visibility: "PUBLIC" }] }, ...channelVisibleWhere(user.id), AND: words.map((w) => ({ OR: [{ name: { contains: w, mode: "insensitive" as const } }, { description: { contains: w, mode: "insensitive" as const } }, { team: { name: { contains: w, mode: "insensitive" as const } } }] })) },
           select: { id: true, name: true, slug: true, isDefault: true, description: true, team: { select: { id: true, name: true, slug: true, color: true } } },
           orderBy: { name: "asc" },
           take: tab === "tout" ? 6 : 50,
@@ -116,7 +117,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
     : await Promise.all([
         skipChannels || !wants("messages") ? Promise.resolve([]) : db.message.findMany({
           where: {
-            channel: { teamId: { in: dansType === "t" && teamIds.includes(dansId) ? [dansId] : teamIds } },
+            channel: { teamId: { in: dansType === "t" && teamIds.includes(dansId) ? [dansId] : teamIds }, ...channelVisibleWhere(user.id) },
             ...(dansType === "c" ? { channelId: dansId } : {}),
             ...(f.de ? { authorId: f.de } : {}),
             ...(f.pj ? { files: { some: {} } } : {}),
@@ -133,6 +134,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
         skipFiles || !wants("fichiers") ? Promise.resolve([]) : db.file.findMany({
           where: {
             teamId: { in: dansType === "t" && teamIds.includes(dansId) ? [dansId] : teamIds },
+            channel: channelVisibleWhere(user.id),
             ...(dansType === "c" ? { channelId: dansId } : {}),
             ...(f.de ? { uploaderId: f.de } : {}),
             ...dateWhere,

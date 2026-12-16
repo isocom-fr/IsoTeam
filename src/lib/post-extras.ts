@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { BANNER_COLORS } from "@/lib/announce";
 import { canWrite } from "@/lib/channel-policy";
+import { channelVisibleWhere } from "@/lib/channel-access-rules";
 import { notifyChannelMessage } from "@/lib/notify";
 import { extractLinks } from "@/lib/links";
 
@@ -43,7 +44,7 @@ export async function createCrossPosts(
   const ids = [...new Set(channelIds)].filter((id) => id !== original.channelId).slice(0, 10);
   if (!ids.length) return 0;
   const channels = await db.channel.findMany({
-    where: { id: { in: ids }, team: { memberships: { some: { userId } } } },
+    where: { id: { in: ids }, team: { memberships: { some: { userId } } }, ...channelVisibleWhere(userId) },
     select: { id: true, postPolicy: true, replyPolicy: true, team: { select: { memberships: { where: { userId }, select: { role: true } } } } },
   });
   const allowed = channels.filter((c) => canWrite(c, c.team.memberships[0]?.role, false));

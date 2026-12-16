@@ -14,6 +14,8 @@ import { getStorage } from "@/lib/storage";
 import { canWrite, policyError } from "@/lib/channel-policy";
 import { logTeamEvents } from "@/lib/team-events";
 import { audit } from "@/lib/audit";
+import { assertChannelAccess } from "@/lib/channel-access";
+import { canMerge } from "@/lib/channel-access-rules";
 import { namesList, systemMessage } from "@/lib/chat-system";
 import { announcementData, createCrossPosts, indexLinks } from "@/lib/post-extras";
 import { prepareContent } from "@/lib/rich";
@@ -185,6 +187,8 @@ export async function leaveTeam(teamId: string) {
     if (owners <= 1) throw new Error("Nommez un autre propriétaire avant de quitter l’équipe.");
   }
   await db.membership.delete({ where: { id: m.id } });
+  // Quitter l'équipe retire aussi de ses canaux privés (lot C6).
+  await db.channelMember.deleteMany({ where: { userId: user.id, channel: { teamId } } });
   await logTeamEvents([{ teamId, actorId: user.id, targetId: user.id, kind: "left" }]);
   refreshAll();
   redirect("/teams");
@@ -221,6 +225,7 @@ export async function removeMember(membershipId: string) {
   const user = await requireOwner(m.teamId);
   if (m.userId === user.id) throw new Error("Utilisez « Quitter l’équipe » pour vous retirer.");
   await db.membership.delete({ where: { id: membershipId } });
+  await db.channelMember.deleteMany({ where: { userId: m.userId, channel: { teamId: m.teamId } } }); // canaux privés (lot C6)
   await logTeamEvents([{ teamId: m.teamId, actorId: user.id, targetId: m.userId, kind: "removed" }]);
   refreshAll();
 }
@@ -234,14 +239,30 @@ const channelSchema = z.object({
 
 export async function createChannel(teamId: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  await requireMember(teamId, user.id);
+  const membership = await requireMember(teamId, user.id);
   const parsed = channelSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  // Canal privé (lot C6) : créé par un propriétaire de l'équipe, qui en devient propriétaire, avec les membres choisis dans l'équipe.
+  const isPrivateChannel = formData.get("visibility") === "private";
+  if (isPrivateChannel && membership.role !== "OWNER") return { error: "Seuls les propriétaires de l’équipe peuvent créer un canal privé." };
+  const chosen = isPrivateChannel
+    ? (await db.membership.findMany({ where: { teamId, userId: { in: formData.getAll("members").map(String).filter((id) => id !== user.id) } }, select: { userId: true } })).map((m) => m.userId)
+    : [];
   const RESERVED = ["files", "settings", "new-channel"];
   const base = RESERVED.includes(slugify(parsed.data.name)) ? `${slugify(parsed.data.name)}-channel` : slugify(parsed.data.name);
   let slug = base;
   for (let i = 2; await db.channel.findUnique({ where: { teamId_slug: { teamId, slug } } }); i++) slug = `${base}-${i}`;
-  const channel = await db.channel.create({ data: { ...parsed.data, slug, teamId }, include: { team: true } });
+  const channel = await db.channel.create({
+    data: {
+      ...parsed.data,
+      slug,
+      teamId,
+      ...(isPrivateChannel
+        ? { visibility: "private", channelMembers: { create: [{ userId: user.id, role: "owner" }, ...chosen.map((userId) => ({ userId }))] } }
+        : {}),
+    },
+    include: { team: true },
+  });
   await db.channelAlias.deleteMany({ where: { teamId, slug } }); // l'adresse redevient celle du nouveau canal
   refreshAll();
   redirect(`/t/${channel.team.slug}/${channel.slug}`);
@@ -251,6 +272,7 @@ export async function updateChannel(channelId: string, _: FormState, formData: F
   const channel = await db.channel.findUniqueOrThrow({ where: { id: channelId } });
   const user = await requireUser();
   await requireMember(channel.teamId, user.id);
+  await assertChannelAccess(channelId, user.id);
   const parsed = channelSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   await db.channel.update({ where: { id: channelId }, data: parsed.data });
@@ -262,6 +284,7 @@ export async function deleteChannel(channelId: string) {
   const channel = await db.channel.findUniqueOrThrow({ where: { id: channelId }, include: { team: true } });
   if (channel.isDefault) throw new Error("Le canal Général ne peut pas être supprimé.");
   const owner = await requireOwner(channel.teamId);
+  await assertChannelAccess(channelId, owner.id);
   const files = await db.file.findMany({ where: { channelId }, select: { storageKey: true } });
   await db.channel.delete({ where: { id: channelId } });
   await audit({ actorId: owner.id, action: "channel.delete", targetType: "channel", targetId: channelId, targetName: `${channel.team.name} › ${channel.name}`, before: { files: files.length } });
@@ -287,6 +310,8 @@ export async function mergeChannel(sourceId: string, _: FormState, formData: For
   if (!target) return { error: "Choisissez le canal de destination." };
   if (source.id === target.id) return { error: "Choisissez un autre canal que celui-ci." };
   if (source.isDefault) return { error: "Le canal Général ne peut pas être fusionné dans un autre canal." };
+  // Canal privé (lot C6) : pas de fusion, ses membres choisis ne se mélangent pas à un autre canal.
+  if (!canMerge(source, target)) return { error: "Un canal privé ne peut pas être fusionné." };
   const isAdmin = user.role === "ADMIN";
   if (!isAdmin) {
     if (source.teamId !== target.teamId) return { error: "Seul un administrateur peut fusionner des canaux de deux équipes différentes." };
@@ -322,6 +347,7 @@ export async function setChannelFollow(channelId: string, follow: boolean) {
   const channel = await db.channel.findUnique({ where: { id: channelId } });
   if (!channel) throw new Error("Ce canal n’existe plus.");
   await requireMember(channel.teamId, user.id);
+  await assertChannelAccess(channelId, user.id);
   if (follow) {
     await db.channelFollow.upsert({ where: { userId_channelId: { userId: user.id, channelId } }, create: { userId: user.id, channelId }, update: {} });
   } else {
@@ -336,6 +362,7 @@ export async function postMessage(channelId: string, _: FormState, formData: For
   const user = await requireUser();
   const channel = await db.channel.findUniqueOrThrow({ where: { id: channelId } });
   await requireMember(channel.teamId, user.id);
+  await assertChannelAccess(channelId, user.id);
   const content = prepareContent({ html: formData.get("html")?.toString(), body: formData.get("body")?.toString() });
   if ("error" in content) return content;
   const { body, html } = content;
@@ -371,6 +398,7 @@ export async function editMessage(messageId: string, html: string, subject?: str
   const user = await requireUser();
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId } });
   if (msg.authorId !== user.id || msg.deletedAt) throw new Error("Vous ne pouvez modifier que vos propres messages.");
+  await assertChannelAccess(msg.channelId, user.id);
   const content = prepareContent({ html });
   if ("error" in content) return content;
   if (!content.body && !subject?.trim() && !msg.subject) return { error: "Le message ne peut pas être vide." };
@@ -392,6 +420,7 @@ export async function deleteMessage(messageId: string, applyToCopies = false) {
   const user = await requireUser();
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId }, include: { channel: true } });
   const m = await requireMember(msg.channel.teamId, user.id);
+  await assertChannelAccess(msg.channelId, user.id);
   if (msg.authorId !== user.id && m.role !== "OWNER") throw new Error("Vous ne pouvez pas supprimer ce message.");
   if (!msg.deletedAt) await db.message.update({ where: { id: messageId }, data: { deletedAt: new Date(), deletedById: user.id, pinnedAt: null, pinnedById: null } });
   // Copies d'une publication dans plusieurs canaux : seulement celles de l'auteur.
@@ -420,6 +449,7 @@ export async function pinMessage(messageId: string, pin: boolean) {
   const user = await requireUser();
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId }, include: { channel: true } });
   await requireMember(msg.channel.teamId, user.id);
+  await assertChannelAccess(msg.channelId, user.id);
   if (msg.parentId || msg.deletedAt) throw new Error("Seules les publications peuvent être épinglées.");
   if (pin && !msg.pinnedAt && (await db.message.count({ where: { channelId: msg.channelId, pinnedAt: { not: null }, deletedAt: null } })) >= MAX_PINS)
     throw new Error(`${MAX_PINS} éléments épinglés au maximum. Désépinglez-en un d’abord.`);
@@ -432,6 +462,7 @@ export async function toggleReaction(messageId: string, emoji: string) {
   if (!isKnownEmoji(emoji)) throw new Error("Réaction inconnue.");
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId, deletedAt: null }, include: { channel: true } });
   await requireMember(msg.channel.teamId, user.id);
+  await assertChannelAccess(msg.channelId, user.id);
   const key = { messageId_userId_emoji: { messageId, userId: user.id, emoji } };
   const existing = await db.reaction.findUnique({ where: key });
   if (existing) await db.reaction.delete({ where: { id: existing.id } });
@@ -450,6 +481,7 @@ export async function deleteFile(fileId: string) {
   const user = await requireUser();
   const file = await db.file.findUniqueOrThrow({ where: { id: fileId } });
   const m = await requireMember(file.teamId, user.id);
+  await assertChannelAccess(file.channelId, user.id);
   if (file.uploaderId !== user.id && m.role !== "OWNER") throw new Error("Seul l’auteur du dépôt ou un propriétaire peut supprimer ce fichier.");
   await db.file.delete({ where: { id: fileId } });
   await getStorage().delete(file.storageKey).catch(() => {});
@@ -660,6 +692,7 @@ export async function toggleSaved(kind: "message" | "chat", id: string) {
     const msg = await db.message.findUniqueOrThrow({ where: { id, deletedAt: null }, include: { channel: { include: { team: true } } } });
     const member = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: msg.channel.teamId } } });
     if (!member && msg.channel.team.visibility === "PRIVATE") throw new Error("Message introuvable.");
+    await assertChannelAccess(msg.channelId, user.id); // canal privé (lot C6)
     const existing = await db.savedItem.findUnique({ where: { userId_messageId: { userId: user.id, messageId: id } } });
     if (existing) await db.savedItem.delete({ where: { id: existing.id } });
     else await db.savedItem.create({ data: { userId: user.id, messageId: id } });
@@ -782,4 +815,59 @@ export async function leaveConversation(conversationId: string) {
   else await systemMessage(conversationId, user.id, `${user.name} a quitté la conversation`);
   refreshAll();
   redirect("/conversations");
+}
+
+/* ---------- Canal privé : membres (lot C6) ---------- */
+
+/** Gère les membres d'un canal privé : propriétaire du canal ou propriétaire de l'équipe qui en est membre. */
+async function requirePrivateChannelManager(channelId: string) {
+  const user = await requireUser();
+  const channel = await db.channel.findUniqueOrThrow({ where: { id: channelId }, include: { channelMembers: { where: { userId: user.id } } } });
+  if (channel.visibility !== "private") throw new Error("Ce canal n’est pas privé.");
+  const m = await requireMember(channel.teamId, user.id);
+  const cm = channel.channelMembers[0];
+  if (!cm || (cm.role !== "owner" && m.role !== "OWNER")) throw new Error("Seuls les propriétaires du canal peuvent gérer ses membres.");
+  return { user, channel };
+}
+
+export async function addChannelMembers(channelId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const { channel } = await requirePrivateChannelManager(channelId);
+  const ids = formData.getAll("members").map(String);
+  const valid = (await db.membership.findMany({ where: { teamId: channel.teamId, userId: { in: ids } }, select: { userId: true } })).map((m) => m.userId);
+  if (!valid.length) return { error: "Choisissez au moins une personne de l’équipe." };
+  await db.channelMember.createMany({ data: valid.map((userId) => ({ channelId, userId })), skipDuplicates: true });
+  refreshAll();
+  return { ok: valid.length > 1 ? `${valid.length} personnes ajoutées.` : "Personne ajoutée." };
+}
+
+export async function removeChannelMember(channelId: string, userId: string) {
+  const { user } = await requirePrivateChannelManager(channelId);
+  const owners = await db.channelMember.count({ where: { channelId, role: "owner" } });
+  const target = await db.channelMember.findUnique({ where: { channelId_userId: { channelId, userId } } });
+  if (!target) return;
+  if (target.role === "owner" && owners <= 1) throw new Error("Nommez un autre propriétaire du canal avant.");
+  await db.channelMember.delete({ where: { channelId_userId: { channelId, userId } } });
+  void user;
+  refreshAll();
+}
+
+export async function setChannelMemberRole(channelId: string, userId: string, role: "owner" | "member") {
+  await requirePrivateChannelManager(channelId);
+  if (role === "member" && (await db.channelMember.count({ where: { channelId, role: "owner" } })) <= 1) {
+    const t = await db.channelMember.findUnique({ where: { channelId_userId: { channelId, userId } } });
+    if (t?.role === "owner") throw new Error("Le canal doit garder au moins un propriétaire.");
+  }
+  await db.channelMember.update({ where: { channelId_userId: { channelId, userId } }, data: { role } });
+  refreshAll();
+}
+
+/** Quitter un canal privé (le dernier propriétaire doit d'abord en nommer un autre). */
+export async function leaveChannel(channelId: string) {
+  const user = await requireUser();
+  const cm = await db.channelMember.findUnique({ where: { channelId_userId: { channelId, userId: user.id } }, include: { channel: { include: { team: true } } } });
+  if (!cm) return;
+  if (cm.role === "owner" && (await db.channelMember.count({ where: { channelId, role: "owner" } })) <= 1) throw new Error("Nommez un autre propriétaire du canal avant de le quitter.");
+  await db.channelMember.delete({ where: { channelId_userId: { channelId, userId: user.id } } });
+  refreshAll();
+  redirect(`/t/${cm.channel.team.slug}/general`);
 }
