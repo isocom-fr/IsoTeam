@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { AtSign, Bookmark, CalendarDays, CheckCircle2, Mail, MessageCircle, SquareKanban, Video } from "lucide-react";
+import { AtSign, CalendarDays, CheckCircle2, Mail, MessageCircle, SquareKanban, Users, Video } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { channelVisibleWhere } from "@/lib/channel-access-rules";
@@ -11,8 +11,10 @@ import { plainText } from "@/lib/emojis";
 import { todayAgenda } from "@/lib/agenda-feed";
 import { today, fmtDayLong } from "@/lib/agenda";
 import { calendarEnabled, gmailEnabled } from "@/lib/google-calendar";
-import { mailUnread } from "@/lib/gmail";
-import { loadSaved } from "@/lib/saved";
+import { hasGmailScope, mailPreview, mailUnread } from "@/lib/gmail";
+import { connectMailPreview } from "@/lib/calendar-actions";
+import { effectivePresence, PRESENCES, type PresenceKey } from "@/lib/presence";
+import { currentStatus } from "@/lib/status";
 import { dueState, myCardsWhere } from "@/lib/tasks";
 import { projectBackground } from "@/lib/task-colors";
 import { channelLabel } from "@/components/channel-header";
@@ -264,54 +266,96 @@ async function Mentions() {
   );
 }
 
-/* ---------- Mails non lus (compteur Gmail) ---------- */
+/* ---------- Mails non lus (compteur et aperçu Gmail) ---------- */
 
 async function MailBlock() {
   const user = await requireUser();
-  const n = gmailEnabled() ? await mailUnread(user.id) : null;
+  const on = gmailEnabled();
+  const [n, preview, counterOk] = on ? await Promise.all([mailUnread(user.id), mailPreview(user.id, SHOWN), hasGmailScope(user.id)]) : [null, null, false];
+  const gmail = (thread?: string) => `https://mail.google.com/mail/?authuser=${encodeURIComponent(user.email)}#inbox${thread ? `/${thread}` : ""}`;
   return (
-    <Block title="Mails non lus" icon={<Mail size={18} />}>
-      {!gmailEnabled() ? (
+    <Block title="Mails non lus" icon={<Mail size={18} />} count={n ?? undefined}>
+      {!on ? (
         <Empty>Compteur Gmail non activé sur IsoTeams.</Empty>
-      ) : n === null ? (
+      ) : !counterOk || n === null ? (
         <Empty>
           Compteur non autorisé. <Link href="/compte#mail" className="font-semibold text-navy underline">Activer le compteur Gmail</Link>
         </Empty>
       ) : (
-        <div className="flex items-center gap-4 rounded-md bg-paper px-4 py-3">
-          <span className={`font-display text-3xl font-bold tabular-nums ${n > 0 ? "text-coral" : "text-green-700"}`}>{n}</span>
-          <span className="min-w-0 flex-1 text-sm text-muted">{n === 0 ? "Boîte de réception à jour." : n === 1 ? "conversation non lue dans votre boîte de réception." : "conversations non lues dans votre boîte de réception."}</span>
-          <a href="https://mail.google.com/mail/u/0/#inbox" target="_blank" rel="noopener noreferrer" className="btn btn-outline shrink-0">Ouvrir Gmail ↗</a>
-        </div>
+        <>
+          {n === 0 ? (
+            <Empty><CheckCircle2 size={16} className="text-green-700" aria-hidden />Boîte de réception à jour.</Empty>
+          ) : preview === null ? (
+            <div className="flex flex-wrap items-center gap-3 rounded-md bg-paper px-3 py-2.5 text-sm text-muted">
+              <span className="min-w-0 flex-1">{n} {n === 1 ? "conversation non lue" : "conversations non lues"}. Pour voir l’expéditeur et l’objet, autorisez l’aperçu (en-têtes seulement, jamais le contenu).</span>
+              <form action={connectMailPreview}>
+                <button className="btn btn-primary shrink-0">Autoriser l’aperçu</button>
+              </form>
+            </div>
+          ) : (
+            <ul className="space-y-0.5">
+              {preview.map((m) => (
+                <li key={m.id}>
+                  <a href={gmail(m.threadId)} target="_blank" rel="noopener noreferrer" className={rowClass}>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-navy-50 text-sm font-bold text-navy" aria-hidden>{m.from.charAt(0).toUpperCase()}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold">{m.from}</span>
+                      <span className="block truncate text-xs text-muted">{m.subject}</span>
+                    </span>
+                    {m.date && <span className="shrink-0 text-[11.5px] text-muted"><LocalTime iso={m.date.toISOString()} mode="list" /></span>}
+                  </a>
+                </li>
+              ))}
+              {n > preview.length && <li className="px-2 pt-1 text-xs text-muted">+ {n - preview.length} autres non lus</li>}
+            </ul>
+          )}
+          <div className="mt-2 text-right">
+            <a href={gmail()} target="_blank" rel="noopener noreferrer" className="text-[12.5px] font-semibold text-navy hover:underline">Ouvrir Gmail ↗</a>
+          </div>
+        </>
       )}
     </Block>
   );
 }
 
-/* ---------- Favoris (éléments enregistrés) ---------- */
+/* ---------- Mon équipe aujourd'hui (présence, lieu de travail, statut) ---------- */
 
-async function Favorites() {
-  const user = await requireUser();
-  const rows = await loadSaved(user, SHOWN + 1);
+const PRESENCE_ORDER: PresenceKey[] = ["available", "busy", "dnd", "brb", "away", "offline"];
+
+async function TeamToday() {
+  const me = await requireUser();
+  const people = await db.user.findMany({
+    where: { active: true },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, avatarColor: true, title: true, presence: true, presenceExpiresAt: true, lastSeenAt: true, statusMessage: true, statusExpiresAt: true, workLocation: true, workLocationDay: true },
+  });
+  const now = new Date();
+  const rows = people
+    .map((p) => ({ ...p, state: effectivePresence(p, now.getTime()), status: currentStatus(p, now) }))
+    .sort((a, b) => PRESENCE_ORDER.indexOf(a.state) - PRESENCE_ORDER.indexOf(b.state) || a.name.localeCompare(b.name, "fr"));
+  const office = rows.filter((r) => r.status.location === "bureau").length;
+  const remote = rows.filter((r) => r.status.location === "distance").length;
   return (
-    <Block title="Favoris" icon={<Bookmark size={18} />} href="/enregistres">
-      {rows.length === 0 ? (
-        <Empty>Aucun élément enregistré pour le moment (« … › Enregistrer ce message »).</Empty>
-      ) : (
-        <ul className="space-y-0.5">
-          {rows.slice(0, SHOWN).map((r) => (
-            <li key={r.key}>
-              <Link href={r.href} className={rowClass}>
-                <Avatar name={r.author.name} color={r.author.avatarColor} id={r.author.id} size={32} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm">{r.text}</span>
-                  <span className="block truncate text-xs text-muted">{r.author.name} · {r.where}</span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+    <Block title="Mon équipe aujourd’hui" icon={<Users size={18} />}>
+      <p className="mb-2 px-2 text-xs text-muted">
+        {rows.filter((r) => r.state !== "offline").length} en ligne · {office} au bureau · {remote} à distance
+      </p>
+      <ul className="grid gap-0.5 sm:grid-cols-2">
+        {rows.map((r) => (
+          <li key={r.id} className="flex items-center gap-2.5 rounded-md px-2 py-1.5" title={r.title ?? undefined}>
+            <Avatar name={r.name} color={r.avatarColor} id={r.id} size={30} card />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{r.name}{r.id === me.id ? <span className="font-normal text-muted"> (vous)</span> : null}</span>
+              <span className="flex items-center gap-1.5 truncate text-xs text-muted">
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: PRESENCES[r.state].color }} aria-hidden />
+                {PRESENCES[r.state].label}
+                {r.status.locationLabel && <span className="rounded bg-navy-50 px-1 text-[11px] text-navy">{r.status.locationLabel}</span>}
+              </span>
+              {r.status.message && <span className="block truncate text-xs italic text-muted">« {r.status.message} »</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
     </Block>
   );
 }
@@ -343,7 +387,7 @@ export default function Accueil() {
           <Suspense fallback={<BlockSkeleton />}><MyCards /></Suspense>
           <Suspense fallback={<BlockSkeleton />}><Mentions /></Suspense>
           <Suspense fallback={<BlockSkeleton />}><MailBlock /></Suspense>
-          <Suspense fallback={<BlockSkeleton />}><Favorites /></Suspense>
+          <Suspense fallback={<BlockSkeleton />}><TeamToday /></Suspense>
         </div>
       </div>
     </div>

@@ -18,12 +18,22 @@ export const calendarWriteEnabled = () => calendarEnabled() && process.env.GOOGL
 
 /** Compteur de mails non lus (droit gmail.labels, non sensible : libellés et compteurs, aucun contenu de mail). */
 export const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.labels";
+/**
+ * Aperçu des mails non lus sur l'accueil : expéditeur, objet, date (droit gmail.metadata : en-têtes et libellés,
+ * jamais le contenu ni les pièces jointes). Demandé seulement par le bouton de l'accueil, jamais à la connexion.
+ */
+export const GMAIL_METADATA_SCOPE = "https://www.googleapis.com/auth/gmail.metadata";
 export const gmailEnabled = () =>
   process.env.GOOGLE_GMAIL === "true" && Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
 
 /** Droits Google supplémentaires demandés selon les modules actifs (agenda, compteur de mails). */
-export function extraScopes(withWrite = false) {
-  return [calendarEnabled() ? CALENDAR_SCOPE : null, withWrite && calendarWriteEnabled() ? CALENDAR_EVENTS_SCOPE : null, gmailEnabled() ? GMAIL_SCOPE : null].filter((s): s is string => Boolean(s));
+export function extraScopes(withWrite = false, withMailPreview = false) {
+  return [
+    calendarEnabled() ? CALENDAR_SCOPE : null,
+    withWrite && calendarWriteEnabled() ? CALENDAR_EVENTS_SCOPE : null,
+    gmailEnabled() ? GMAIL_SCOPE : null,
+    withMailPreview && gmailEnabled() ? GMAIL_METADATA_SCOPE : null,
+  ].filter((s): s is string => Boolean(s));
 }
 
 /** Paramètres d'autorisation Google pour obtenir un accès hors ligne aux modules actifs. */
@@ -32,8 +42,8 @@ export function extraScopes(withWrite = false) {
  * jamais à la connexion, pour qu'un écran de consentement incomplet ne bloque pas la connexion Google de tous.
  * include_granted_scopes garde ensuite le droit accordé lors des connexions suivantes.
  */
-export function offlineParams(withWrite = false): Record<string, string> {
-  const extra = extraScopes(withWrite);
+export function offlineParams(withWrite = false, withMailPreview = false): Record<string, string> {
+  const extra = extraScopes(withWrite, withMailPreview);
   return extra.length ? { scope: ["openid", "email", "profile", ...extra].join(" "), access_type: "offline", include_granted_scopes: "true" } : {};
 }
 

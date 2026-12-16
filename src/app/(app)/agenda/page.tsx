@@ -290,7 +290,7 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
   const sp = await searchParams;
   const user = await requireUser();
   const day = isDay(sp.d) ? sp.d : today();
-  const view: AgendaView = VIEWS.some(([v]) => v === sp.vue) ? (sp.vue as AgendaView) : "travail";
+  const view: AgendaView = VIEWS.some(([v]) => v === sp.vue) ? (sp.vue as AgendaView) : "mois"; // vue Mois par défaut (ancienne « Semaine de travail » supprimée)
   const days = viewDays(day, view);
 
   const from = dayStart(days[0]);
