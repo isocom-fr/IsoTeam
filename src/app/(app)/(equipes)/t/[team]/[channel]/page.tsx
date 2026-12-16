@@ -11,6 +11,7 @@ import { EmptyState, PageSkeleton } from "@/components/ui";
 import { ChannelHeader, channelLabel } from "@/components/channel-header";
 import { MessageItem, messageInclude, visibleTo } from "@/components/message";
 import { PinnedBar } from "@/components/pinned-bar";
+import { DetailsButton, DetailsPanel } from "@/components/details-panel";
 import { NewPostCard, ReplyBox } from "@/components/client/composer";
 import { AutoRefresh } from "@/components/client/misc";
 import { MarkChannelRead } from "@/components/client/channel-sidebar";
@@ -33,6 +34,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
   const merged = sp.fusion;
   // Fenêtre d'historique : les publications actives depuis « depuis » (sinon les PAGE plus actives).
   const since = parseDate(sp.depuis);
+  const details = sp.details === "1";
   const user = await requireUser();
   const { team, channel, membership } = await getChannelForUser(teamSlug, channelSlug, user.id);
   const isOwner = membership?.role === "OWNER";
@@ -75,6 +77,13 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
   const authorNames = new Map(members.map((m) => [m.id, m.name.split(" ")[0]]));
   const unknown = [...new Set(authorPairs.map((a) => a.authorId))].filter((id) => !authorNames.has(id));
   if (unknown.length) for (const u of await db.user.findMany({ where: { id: { in: unknown } }, select: { id: true, name: true } })) authorNames.set(u.id, u.name.split(" ")[0]);
+  // Panneau Détails : membres de l'équipe, épinglés, 5 derniers fichiers.
+  const [teamPeople, recentFiles] = details
+    ? await Promise.all([
+        db.membership.findMany({ where: { teamId: team.id, user: { active: true } }, include: { user: true }, orderBy: [{ role: "asc" }, { user: { name: "asc" } }] }),
+        db.file.findMany({ where: { channelId: channel.id }, orderBy: { createdAt: "desc" }, take: 5 }),
+      ])
+    : [[], []];
   // Publications dans plusieurs canaux : « Publié aussi dans … ».
   const crossIds = [...new Set(threads.map((t) => t.crossPostId).filter((x): x is string => !!x))];
   const copies = crossIds.length
@@ -109,7 +118,9 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ChannelHeader team={team} channel={channel} isMember={isMember} notifLevel={state?.notifLevel ?? "mentions"} />
+      <ChannelHeader team={team} channel={channel} isMember={isMember} notifLevel={state?.notifLevel ?? "mentions"} actions={<DetailsButton href={details ? base : `${base}?details=1`} open={details} />} />
+      <div className="flex min-h-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
       <PinnedBar
         items={pinned.map((p) => ({ id: p.id, href: `${base}/fil/${p.id}`, author: p.author.name, text: p.subject || plainText(p.body).slice(0, 140) }))}
       />
@@ -162,6 +173,17 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
           <UnreadMarks key={channel.id} readAt={state?.lastReadAt?.toISOString() ?? null} mode="all" />
           {oldestFirst && <ConversationScroller key={channel.id} firstId={ordered[0]?.id ?? "vide"} lastId={ordered.at(-1)?.id ?? "vide"} />}
         </div>
+      </div>
+      </div>
+      {details && (
+        <DetailsPanel
+          closeHref={base}
+          people={teamPeople.map((m) => ({ id: m.user.id, name: m.user.name, color: m.user.avatarColor, title: m.user.title, role: m.role === "OWNER" ? "Propriétaire" : undefined }))}
+          pinned={pinned.map((p) => ({ id: p.id, href: `${base}/fil/${p.id}`, author: p.author.name, text: p.subject || plainText(p.body).slice(0, 140) }))}
+          files={recentFiles.map((f) => ({ ...f, href: `/files/${f.id}` }))}
+          allFilesHref={`${base}/files`}
+        />
+      )}
       </div>
       <AutoRefresh ms={5000} />
       {isMember && <MarkChannelRead channelId={channel.id} stamp={String(threads[0]?.activity ?? 0)} />}

@@ -479,6 +479,36 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
 
 export type Person = { id: string; name: string; color: string; title: string | null };
 
+/** Ajout de personnes à une conversation (menu Participants et panneau Détails), avec le choix de l'historique partagé. */
+export function AddPeopleForm({ conversationId, isGroup, candidates }: { conversationId: string; isGroup: boolean; candidates: Person[] }) {
+  const [selected, setSelected] = useState<Person[]>([]);
+  const [addState, addAction, adding] = useActionState(async (prev: Awaited<ReturnType<typeof addConversationMembers>>, fd: FormData) => {
+    const res = await addConversationMembers(conversationId, prev, fd);
+    if (res?.ok) setSelected([]);
+    return res;
+  }, undefined);
+  return (
+    <form action={addAction} className="space-y-2 border-t border-line pt-3">
+          <p className="text-xs text-muted">{isGroup ? "Ajouter des personnes" : "Ajouter des personnes crée un nouveau groupe"}</p>
+          <PeoplePicker people={candidates} selected={selected} setSelected={setSelected} />
+          {isGroup && selected.length > 0 && (
+            <label className="block text-xs">
+              <span className="mb-1 block text-muted">Historique de la conversation</span>
+              <select name="history" defaultValue="all" className="input h-8 py-0 text-xs">
+                <option value="all">Inclure tout l’historique</option>
+                <option value="30">Inclure les 30 derniers jours</option>
+                <option value="7">Inclure les 7 derniers jours</option>
+                <option value="1">Inclure le dernier jour</option>
+                <option value="none">Ne pas inclure l’historique</option>
+              </select>
+            </label>
+          )}
+          {addState?.error && <p className="text-xs text-red-700">{addState.error}</p>}
+          <button className="btn btn-primary w-full justify-center" disabled={adding || selected.length === 0}>Ajouter</button>
+    </form>
+  );
+}
+
 function Chip({ p, onRemove }: { p: Person; onRemove: () => void }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-navy-50 py-0.5 pl-0.5 pr-2 text-sm text-navy">
@@ -606,12 +636,6 @@ export function ParticipantsMenu({
   members: Person[];
   people: Person[];
 }) {
-  const [selected, setSelected] = useState<Person[]>([]);
-  const [addState, addAction, adding] = useActionState(async (prev: Awaited<ReturnType<typeof addConversationMembers>>, fd: FormData) => {
-    const res = await addConversationMembers(conversationId, prev, fd);
-    if (res?.ok) setSelected([]);
-    return res;
-  }, undefined);
   const [nameState, nameAction, naming] = useActionState(renameConversation.bind(null, conversationId), undefined);
   const [, start] = useTransition();
   const router = useRouter();
@@ -632,24 +656,7 @@ export function ParticipantsMenu({
             </li>
           ))}
         </ul>
-        <form action={addAction} className="space-y-2 border-t border-line pt-3">
-          <p className="text-xs text-muted">{isGroup ? "Ajouter des personnes" : "Ajouter des personnes crée un nouveau groupe"}</p>
-          <PeoplePicker people={candidates} selected={selected} setSelected={setSelected} />
-          {isGroup && selected.length > 0 && (
-            <label className="block text-xs">
-              <span className="mb-1 block text-muted">Historique de la conversation</span>
-              <select name="history" defaultValue="all" className="input h-8 py-0 text-xs">
-                <option value="all">Inclure tout l’historique</option>
-                <option value="30">Inclure les 30 derniers jours</option>
-                <option value="7">Inclure les 7 derniers jours</option>
-                <option value="1">Inclure le dernier jour</option>
-                <option value="none">Ne pas inclure l’historique</option>
-              </select>
-            </label>
-          )}
-          {addState?.error && <p className="text-xs text-red-700">{addState.error}</p>}
-          <button className="btn btn-primary w-full justify-center" disabled={adding || selected.length === 0}>Ajouter</button>
-        </form>
+        <AddPeopleForm conversationId={conversationId} isGroup={isGroup} candidates={candidates} />
         {isGroup && (
           <>
             <div className="border-t border-line pt-3">

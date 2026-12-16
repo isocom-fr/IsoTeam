@@ -6,6 +6,7 @@ import { dayLabel } from "@/lib/utils";
 import { Avatar, FileChip } from "@/components/ui";
 import { RichBody } from "@/components/rich-body";
 import { PinnedBar } from "@/components/pinned-bar";
+import { DetailsButton, DetailsPanel } from "@/components/details-panel";
 import { editSource, htmlToText, sanitizeRich } from "@/lib/rich";
 import { ScheduledList } from "@/components/client/schedule";
 import { plainText } from "@/lib/emojis";
@@ -16,7 +17,7 @@ import { ConversationSearch, GroupTitle } from "@/components/client/conversation
 import { ProfileCardTrigger } from "@/components/client/presence";
 import { IconBack } from "@/components/icons";
 import { ConvAvatar } from "@/components/conv-avatar";
-import { ChatComposer, MarkRead, ParticipantsMenu } from "@/components/client/chat";
+import { ChatComposer, MarkRead, ParticipantsMenu, AddPeopleForm } from "@/components/client/chat";
 import { ChatBubble, DeletedNotice } from "@/components/client/message-actions";
 import { Reactions } from "@/components/client/reactions";
 import { AutoRefresh, LocalTime } from "@/components/client/misc";
@@ -37,6 +38,7 @@ export async function ConversationView({
   openHref,
   range = {},
   linkBase,
+  details = false,
 }: {
   id: string;
   backHref?: string;
@@ -48,6 +50,8 @@ export async function ConversationView({
   linkBase?: string;
   /** Lien « Ouvrir dans Messages » (affiché depuis les Notifications) */
   openHref?: string;
+  /** Panneau Détails ouvert (?details=1, page Messages seulement) */
+  details?: boolean;
 }) {
   const user = await requireUser();
   const conv = await getConversationForUser(id, user.id);
@@ -97,6 +101,15 @@ export async function ConversationView({
   const names = conv.members.map((m) => m.user.name);
   const mentions = conv.members.filter((x) => x.userId !== user.id).map((x) => ({ id: x.user.id, label: x.user.name, color: x.user.avatarColor }));
   const days = messages.map((m) => dayLabel(m.createdAt));
+  // Panneau Détails : 5 derniers fichiers (dans l'historique visible par la personne).
+  const recentFiles = details
+    ? await db.chatFile.findMany({
+        where: { conversationId: id, message: { deletedAt: null, ...(me?.historyFrom ? { createdAt: { gte: me.historyFrom } } : {}) } },
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: { id: true, name: true, mimeType: true, size: true, createdAt: true },
+      })
+    : [];
   const last = messages.at(-1) ?? null;
 
   return (
@@ -116,8 +129,11 @@ export async function ConversationView({
         <ConversationSearch conversationId={conv.id} />
         <MuteToggle kind="conversation" id={conv.id} muted={!!me?.mutedAt} />
         <ParticipantsMenu conversationId={conv.id} isGroup={conv.isGroup} title={conv.title} hasPhoto={!!conv.photoAt} members={members} people={users.filter((u) => u.id !== user.id).map(toPerson)} />
+        {!linkBase && <DetailsButton href={details ? `/conversations/${conv.id}` : `/conversations/${conv.id}?details=1`} open={details} />}
       </div>
 
+      <div className="flex min-h-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col">
       <PinnedBar items={pinned.map((p) => ({ id: p.id, href: `#msg-${p.id}`, author: p.author.name, text: plainText(p.body).slice(0, 140) }))} />
       <div data-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-paper">
         <div className="mx-auto flex max-w-[920px] flex-col px-3 py-4 sm:px-6">
@@ -234,6 +250,17 @@ export async function ConversationView({
           <ScheduledList items={scheduled.map((x) => ({ id: x.id, sendAt: x.sendAt.toISOString(), text: plainText(htmlToText(sanitizeRich(x.html))), error: x.error, html: sanitizeRich(x.html), important: x.important, subject: null, conversationId: conv.id, channelId: null }))} />
           <ChatComposer conversationId={conv.id} mentions={mentions} placeholder="Taper un message" />
         </div>
+      </div>
+      </div>
+      {details && (
+        <DetailsPanel
+          closeHref={`/conversations/${conv.id}`}
+          people={members}
+          pinned={pinned.map((p) => ({ id: p.id, href: `/conversations/${conv.id}?m=${p.id}`, author: p.author.name, text: plainText(p.body).slice(0, 140) }))}
+          files={recentFiles.map((f) => ({ ...f, href: `/api/files/${f.id}` }))}
+          addPeople={<AddPeopleForm conversationId={conv.id} isGroup={conv.isGroup} candidates={users.filter((u) => u.id !== user.id && !members.some((m) => m.id === u.id)).map(toPerson)} />}
+        />
+      )}
       </div>
       <MarkRead conversationId={conv.id} lastId={last?.id ?? null} />
       <AutoRefresh ms={3000} />
