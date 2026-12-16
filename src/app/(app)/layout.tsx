@@ -138,7 +138,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <Presence />
       <CodeCopy />
       <ReplyShortcuts />
-      <SelectionBar />
+      {/* usePathname : hors du rendu préalable, dans une limite Suspense. */}
+      <Suspense fallback={null}>
+        <SelectionBar />
+      </Suspense>
       <ServiceWorker />
       <Suspense fallback={null}>
         <Badge />
