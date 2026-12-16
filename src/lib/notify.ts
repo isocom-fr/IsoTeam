@@ -100,7 +100,7 @@ export function notifyChannelMessage(messageId: string) {
       include: {
         author: true,
         channel: { include: { team: { include: { memberships: { include: { user: true } } } } } },
-        parent: { include: { replies: { select: { authorId: true } } } },
+        parent: { include: { replies: { select: { authorId: true, body: true } } } },
       },
     });
     if (!msg || msg.deletedAt) return [];
@@ -143,7 +143,15 @@ export function notifyChannelMessage(messageId: string) {
     }
 
     if (msg.parent) {
-      const involved = new Set([msg.parent.authorId, ...msg.parent.replies.map((r) => r.authorId)]);
+      // Suivi automatique (lot D4) : fil démarré, fil auquel j'ai répondu, fil où l'on m'a mentionné ; chaque cas se désactive dans Mon compte.
+      const repliers = new Set(msg.parent.replies.map((r) => r.authorId));
+      const threadText = [msg.parent.body, ...msg.parent.replies.map((r) => r.body)].join("\n");
+      const mentionedInThread = new Set(findMentions(threadText, members).map((u) => u.id));
+      const involved = new Set(
+        members
+          .filter((u) => (u.followStarted && u.id === msg.parent!.authorId) || (u.followReplied && repliers.has(u.id)) || (u.followMentioned && mentionedInThread.has(u.id)))
+          .map((u) => u.id),
+      );
       // Canal « Désactivé » ou « Ne plus suivre la conversation » : pas de notification de réponse (les mentions restent).
       const mutedThread = await db.threadMute.findMany({ where: { messageId: msg.parent.id }, select: { userId: true } });
       const silent = new Set([...off, ...mutedThread.map((r) => r.userId)]);

@@ -20,6 +20,7 @@ import { MoreSettings } from "@/components/client/lotb";
 import { ListPrefs } from "@/components/client/list-prefs";
 import { ComposePrefsForm, QuickReactionsEditor } from "@/components/client/compose-prefs";
 import { SettingsGroupSection, SettingsShell } from "@/components/client/settings-shell";
+import { OpenFollowPrefs } from "@/components/client/open-follow-prefs";
 
 /** Bloc filtrable par « Rechercher dans les paramètres ». */
 function B({ children }: { children: React.ReactNode }) {
@@ -127,6 +128,12 @@ async function Account() {
                 <QuickReactionsEditor />
               </div>
             </details>
+          </section>
+        </B>
+        <B>
+          <section id="ouverture" className="card scroll-mt-4 space-y-3 p-5">
+            <h3 className="font-semibold">Ouverture et suivi des fils</h3>
+            <OpenFollowPrefs initial={{ openAt: user.openAt, followStarted: user.followStarted, followReplied: user.followReplied, followMentioned: user.followMentioned }} />
           </section>
         </B>
         <B>
