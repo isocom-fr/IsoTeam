@@ -179,7 +179,7 @@ export async function ConversationView({
       <div className="flex min-w-0 flex-1 flex-col">
       <PinnedBar items={pinned.map((p) => ({ id: p.id, href: `#msg-${p.id}`, author: p.author.name, text: plainText(p.body).slice(0, 140) }))} />
       <div data-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-paper">
-        <div className="mx-auto flex max-w-[920px] flex-col px-3 py-4 sm:px-6">
+        <div className="mx-auto flex max-w-[798px] flex-col px-3 py-4 sm:px-6">
           {olderHref ? (
             <LoadMore href={olderHref} label="Messages plus anciens" className="mb-2" />
           ) : (
@@ -282,7 +282,8 @@ export async function ConversationView({
       </div>
 
       <div className="shrink-0 border-t border-line bg-paper px-3 pb-3 pt-1 sm:px-6">
-        <div className="mx-auto max-w-[920px]">
+        {/* Zone de saisie centrée, 750 px au plus, alignée sur la colonne des messages (lot D5). */}
+        <div className="mx-auto max-w-[750px]">
           <p className="h-5 px-1 text-xs italic text-muted" aria-live="polite">
             {typing.length > 0 && `${typing.join(", ")} ${typing.length > 1 ? "sont" : "est"} en train d’écrire…`}
           </p>

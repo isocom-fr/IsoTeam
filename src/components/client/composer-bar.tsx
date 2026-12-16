@@ -25,7 +25,7 @@ function PlusMenu({ important, onImportant, onSchedule }: { important: boolean; 
   return (
     <div ref={ref} className="relative">
       <button type="button" className={iconBtn} aria-label="Actions et applications" title="Actions et applications" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Plus size={20} strokeWidth={1.75} aria-hidden />
+        <Plus size={16} strokeWidth={1.75} aria-hidden />
       </button>
       {scheduling && onSchedule && <ScheduleDialog onPick={(at) => { setScheduling(false); onSchedule(at); }} onClose={() => setScheduling(false)} />}
       {open && (
@@ -86,13 +86,13 @@ export function ComposerActions({
       <ExpressionButton onEmoji={onEmoji} onGif={onGif} />
       {onAttach && (
         <button type="button" onClick={onAttach} className={iconBtn} aria-label="Joindre des fichiers" title="Joindre des fichiers">
-          <Paperclip size={18} strokeWidth={1.75} aria-hidden />
+          <Paperclip size={16} strokeWidth={1.75} aria-hidden />
         </button>
       )}
       {(onImportant || onSchedule) && <PlusMenu important={!!important} onImportant={onImportant} onSchedule={onSchedule} />}
       <span className="mx-1 h-5 w-px bg-line" aria-hidden />
       <button type="button" onClick={onSend} disabled={!canSend} className="rounded p-1.5 text-navy hover:bg-navy-50 disabled:text-muted/60 disabled:hover:bg-transparent" aria-label={scheduled ? "Planifier l’envoi" : "Envoyer"} title={scheduled ? "Planifier l’envoi" : "Envoyer"}>
-        {pending ? <span className="block h-5 w-5 animate-spin rounded-full border-2 border-navy border-t-transparent" /> : scheduled ? <ScheduleIcon size={20} /> : <SendHorizontal size={20} strokeWidth={1.75} aria-hidden />}
+        {pending ? <span className="block h-5 w-5 animate-spin rounded-full border-2 border-navy border-t-transparent" /> : scheduled ? <ScheduleIcon size={18} /> : <SendHorizontal size={18} strokeWidth={1.75} aria-hidden />}
       </button>
     </div>
   );
