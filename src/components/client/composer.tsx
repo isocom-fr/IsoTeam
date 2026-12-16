@@ -12,8 +12,8 @@ import { IconX } from "@/components/icons";
 import { GifPreview, type Gif } from "@/components/client/expression-picker";
 import { ComposerActions, useFileDrop } from "@/components/client/composer-bar";
 import { editLastOwn } from "@/components/client/message-actions";
-import { ScheduleBanner } from "@/components/client/schedule";
-import { scheduleMessage } from "@/lib/lotb-actions";
+import { ScheduleBanner, useScheduledEdit } from "@/components/client/schedule";
+import { cancelScheduled, scheduleMessage } from "@/lib/lotb-actions";
 import { loadDraft, saveDraft } from "@/lib/drafts";
 import { messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
 
@@ -74,6 +74,14 @@ export function Composer({
     setSubject(v);
     saveDraft(draftKey, { subject: v });
   };
+  // « Modifier » une publication planifiée (nouvelle publication du canal seulement).
+  const sched = useScheduledEdit(parentId ? {} : { channelId }, (d) => {
+    editor.current?.setContent(d.html);
+    setEmpty(false);
+    setImportant(d.important);
+    if (withSubject) changeSubject(d.subject ?? "");
+    setScheduleAt(new Date(d.sendAt) > new Date(Date.now() + 60_000) ? new Date(d.sendAt) : null);
+  });
 
   function send() {
     if (!canSend) return;
@@ -82,8 +90,9 @@ export function Composer({
     if (scheduleAt) {
       if (files.length) return setError("Les pièces jointes ne peuvent pas être planifiées. Retirez-les ou publiez maintenant.");
       startTransition(async () => {
-        const res = await scheduleMessage({ channelId }, { html, sendAt: scheduleAt.toISOString(), important, subject });
+        const res = await scheduleMessage({ channelId }, { html, sendAt: scheduleAt.toISOString(), important, subject, replaceId: sched.editingId });
         if (res.error) return setError(res.error);
+        sched.done();
         editor.current?.clear();
         setEmpty(true);
         setImportant(false);
@@ -116,6 +125,11 @@ export function Composer({
           if (parentId) fd.set("parentId", parentId);
           const res = await postMessage(channelId, undefined, fd);
           if (res?.error) throw new Error(res.error);
+        }
+        // Publication planifiée modifiée puis publiée tout de suite : l'ancienne planification est annulée.
+        if (sched.editingId) {
+          void cancelScheduled(sched.editingId);
+          sched.done();
         }
         editor.current?.clear();
         setEmpty(true);

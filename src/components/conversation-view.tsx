@@ -216,7 +216,7 @@ export async function ConversationView({
           <p className="h-5 px-1 text-xs italic text-muted" aria-live="polite">
             {typing.length > 0 && `${typing.join(", ")} ${typing.length > 1 ? "sont" : "est"} en train d’écrire…`}
           </p>
-          <ScheduledList items={scheduled.map((x) => ({ id: x.id, sendAt: x.sendAt.toISOString(), text: plainText(htmlToText(sanitizeRich(x.html))), error: x.error }))} />
+          <ScheduledList items={scheduled.map((x) => ({ id: x.id, sendAt: x.sendAt.toISOString(), text: plainText(htmlToText(sanitizeRich(x.html))), error: x.error, html: sanitizeRich(x.html), important: x.important, subject: null, conversationId: conv.id, channelId: null }))} />
           <ChatComposer conversationId={conv.id} mentions={mentions} placeholder="Taper un message" />
         </div>
       </div>

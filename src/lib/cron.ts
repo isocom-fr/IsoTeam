@@ -124,8 +124,8 @@ export async function runWeeklyDigest(now = new Date()) {
 }
 
 /** Messages planifiés arrivés à l'heure : publiés au nom de leur auteur (s'il a toujours accès). */
-export async function runScheduled(now = new Date()) {
-  const due = await db.scheduledMessage.findMany({ where: { sentAt: null, sendAt: { lte: now } }, orderBy: { sendAt: "asc" }, take: 50 });
+export async function runScheduled(now = new Date(), onlyId?: string) {
+  const due = await db.scheduledMessage.findMany({ where: { sentAt: null, sendAt: { lte: now }, ...(onlyId ? { id: onlyId } : {}) }, orderBy: { sendAt: "asc" }, take: 50 });
   let sent = 0;
   for (const s of due) {
     const claimed = await db.scheduledMessage.updateMany({ where: { id: s.id, sentAt: null }, data: { sentAt: now } });

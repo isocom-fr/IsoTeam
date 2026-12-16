@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
+import { runScheduled } from "@/lib/cron";
 import { CHOOSABLE, chosenPresence, type PresenceDuration, type PresenceKey } from "@/lib/presence";
 import { releaseDeferredMail } from "@/lib/mail/outbox";
 import { parisMidnight } from "@/lib/status";
@@ -123,7 +124,7 @@ export async function setWeeklyDigest(on: boolean) {
 /** « Planifier un message » : conversation ou nouvelle publication de canal, envoyé par le réveil programmé. */
 export async function scheduleMessage(
   target: { conversationId: string } | { channelId: string },
-  input: { html: string; sendAt: string; important?: boolean; subject?: string },
+  input: { html: string; sendAt: string; important?: boolean; subject?: string; replaceId?: string | null },
 ): Promise<{ error?: string; id?: string }> {
   const user = await requireUser();
   const sendAt = new Date(input.sendAt);
@@ -146,8 +147,21 @@ export async function scheduleMessage(
   const s = await db.scheduledMessage.create({
     data: { authorId: user.id, ...target, subject, html: input.html, important: !!input.important, sendAt },
   });
+  // Modification d'un message planifié : l'ancienne version est remplacée.
+  if (input.replaceId) await db.scheduledMessage.deleteMany({ where: { id: input.replaceId, authorId: user.id, sentAt: null } });
   revalidatePath("/", "layout");
   return { id: s.id };
+}
+
+/** « Envoyer maintenant » un message planifié. */
+export async function sendScheduledNow(id: string) {
+  const user = await requireUser();
+  const now = new Date();
+  const r = await db.scheduledMessage.updateMany({ where: { id, authorId: user.id, sentAt: null }, data: { sendAt: now, error: null } });
+  if (r.count === 0) return { error: "Ce message a déjà été envoyé ou annulé." };
+  await runScheduled(now, id);
+  revalidatePath("/", "layout");
+  return {};
 }
 
 /** Annule un message planifié pas encore envoyé. */

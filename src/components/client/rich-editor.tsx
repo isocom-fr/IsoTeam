@@ -284,6 +284,10 @@ export function RichEditor({
       focus: () => editor.commands.focus("end"),
       getHTML: () => (editor.isEmpty ? "" : editor.getHTML()),
       isEmpty: () => editor.isEmpty,
+      setContent: (html) => {
+        editor.chain().setContent(html).focus("end").run();
+        emptyRef.current?.(editor.isEmpty);
+      },
     };
     return () => { handleRef.current = null; };
   }, [editor, handleRef]);
