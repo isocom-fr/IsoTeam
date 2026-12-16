@@ -4,6 +4,7 @@ import { announcementData, createCrossPosts, indexLinks } from "@/lib/post-extra
 import { NextResponse } from "next/server";
 import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
+import { canAccessChannel } from "@/lib/channel-access";
 import { notifyChannelMessage } from "@/lib/notify";
 import { prepareContent } from "@/lib/rich";
 import { getStorage } from "@/lib/storage";
@@ -33,6 +34,7 @@ export async function POST(req: Request) {
   if (!channel) return NextResponse.json({ error: "Canal introuvable." }, { status: 404 });
   const member = await db.membership.findUnique({ where: { userId_teamId: { userId, teamId: channel.teamId } } });
   if (!member) return NextResponse.json({ error: "Rejoignez l’équipe pour partager des fichiers." }, { status: 403 });
+  if (!(await canAccessChannel(channelId, userId))) return NextResponse.json({ error: "Canal introuvable." }, { status: 404 }); // canal privé (lot C6)
   if (parentId) {
     const parent = await db.message.findUnique({ where: { id: parentId } });
     if (!parent || parent.channelId !== channelId || parent.parentId || parent.deletedAt) return NextResponse.json({ error: "Cette conversation n’existe plus." }, { status: 404 });

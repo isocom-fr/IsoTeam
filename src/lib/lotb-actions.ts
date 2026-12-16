@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
 import { runScheduled } from "@/lib/cron";
 import { assertCanWrite } from "@/lib/channel-policy";
+import { assertChannelAccess } from "@/lib/channel-access";
 import { CHOOSABLE, chosenPresence, type PresenceDuration, type PresenceKey } from "@/lib/presence";
 import { releaseDeferredMail } from "@/lib/mail/outbox";
 import { parisDay, parisMidnight } from "@/lib/status";
@@ -53,6 +54,7 @@ export async function setChannelMuted(channelId: string, muted: boolean) {
   const channel = await db.channel.findUnique({ where: { id: channelId }, select: { teamId: true } });
   if (!channel) throw new Error("Ce canal n’existe plus.");
   await requireMember(channel.teamId, user.id);
+  await assertChannelAccess(channelId, user.id);
   await db.channelState.upsert({
     where: { userId_channelId: { userId: user.id, channelId } },
     create: { userId: user.id, channelId, muted, lastReadAt: new Date() },
@@ -64,9 +66,10 @@ export async function setChannelMuted(channelId: string, muted: boolean) {
 /** « Ne plus suivre la conversation » (fil de canal) ou la suivre de nouveau. */
 export async function setThreadFollow(messageId: string, follow: boolean) {
   const user = await requireUser();
-  const msg = await db.message.findUnique({ where: { id: messageId }, select: { id: true, parentId: true, channel: { select: { teamId: true } } } });
+  const msg = await db.message.findUnique({ where: { id: messageId }, select: { id: true, parentId: true, channelId: true, channel: { select: { teamId: true } } } });
   if (!msg) throw new Error("Ce message n’existe plus.");
   await requireMember(msg.channel.teamId, user.id);
+  await assertChannelAccess(msg.channelId, user.id);
   const rootId = msg.parentId ?? msg.id;
   if (follow) await db.threadMute.deleteMany({ where: { userId: user.id, messageId: rootId } });
   else await db.threadMute.upsert({ where: { userId_messageId: { userId: user.id, messageId: rootId } }, create: { userId: user.id, messageId: rootId }, update: {} });
@@ -77,9 +80,10 @@ export async function setThreadFollow(messageId: string, follow: boolean) {
 export async function createReminder(kind: "message" | "chat", id: string, when: ReminderWhen | { at: string }) {
   const user = await requireUser();
   if (kind === "message") {
-    const m = await db.message.findUnique({ where: { id }, select: { channel: { select: { teamId: true } } } });
+    const m = await db.message.findUnique({ where: { id }, select: { channelId: true, channel: { select: { teamId: true } } } });
     if (!m) throw new Error("Ce message n’existe plus.");
     await requireMember(m.channel.teamId, user.id);
+    await assertChannelAccess(m.channelId, user.id);
   } else {
     const m = await db.chatMessage.findFirst({ where: { id, conversation: { members: { some: { userId: user.id } } } }, select: { id: true } });
     if (!m) throw new Error("Ce message n’existe plus.");
@@ -133,6 +137,7 @@ export async function scheduleMessage(
     if (!m) return { error: "Conversation introuvable." };
   } else {
     try {
+      await assertChannelAccess(target.channelId, user.id);
       await assertCanWrite(target.channelId, user.id, false);
     } catch (e) {
       return { error: e instanceof Error ? e.message : "Publication impossible." };

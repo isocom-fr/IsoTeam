@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { channelVisibleWhere } from "@/lib/channel-access-rules";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { getTeamForUser, requireUser } from "@/lib/session";
@@ -14,7 +15,7 @@ async function Overview({ params }: { params: Promise<{ team: string }> }) {
   const { team, membership } = await getTeamForUser(slug, user.id);
   const [channels, members] = await Promise.all([
     db.channel.findMany({
-      where: { teamId: team.id },
+      where: { teamId: team.id, ...channelVisibleWhere(user.id) },
       orderBy: [{ isDefault: "desc" }, { name: "asc" }],
       include: {
         _count: { select: { messages: true, files: true } },

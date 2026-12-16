@@ -4,12 +4,14 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
 import { CHANNEL_NOTIF_LEVELS } from "@/lib/channel-notif";
+import { assertChannelAccess, channelVisibleWhere } from "@/lib/channel-access";
 
 async function channelOf(channelId: string) {
   const user = await requireUser();
   const channel = await db.channel.findUnique({ where: { id: channelId }, select: { id: true, teamId: true } });
   if (!channel) throw new Error("Ce canal n’existe plus.");
   await requireMember(channel.teamId, user.id);
+  await assertChannelAccess(channel.id, user.id); // canal privé (lot C6)
   return { user, channel };
 }
 
@@ -97,7 +99,7 @@ export async function setChannelPolicy(channelId: string, postPolicy: string, re
 export async function crossPostTargets(channelId: string) {
   const user = await requireUser();
   const channels = await db.channel.findMany({
-    where: { id: { not: channelId }, team: { memberships: { some: { userId: user.id } } } },
+    where: { id: { not: channelId }, team: { memberships: { some: { userId: user.id } } }, ...channelVisibleWhere(user.id) },
     select: { id: true, name: true, isDefault: true, postPolicy: true, team: { select: { name: true, memberships: { where: { userId: user.id }, select: { role: true } } } } },
     orderBy: [{ team: { name: "asc" } }, { isDefault: "desc" }, { name: "asc" }],
   });

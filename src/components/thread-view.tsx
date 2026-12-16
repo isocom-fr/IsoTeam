@@ -2,6 +2,7 @@ import Link from "next/link";
 import { canWrite } from "@/lib/channel-policy";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
+import { canAccessChannel } from "@/lib/channel-access";
 import { channelMentionItems } from "@/lib/channel-data";
 import { dayLabel } from "@/lib/utils";
 import { TeamBadge } from "@/components/ui";
@@ -27,6 +28,8 @@ export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { 
   const team = root.channel.team;
   const membership = await db.membership.findUnique({ where: { userId_teamId: { userId: viewerId, teamId: team.id } } });
   if (!membership && team.visibility === "PRIVATE") notFound();
+  // Canal privé (lot C6) : fil introuvable pour qui n'en est pas membre.
+  if (!(await canAccessChannel(root.channelId, viewerId))) notFound();
   const { members, groups, items: mentions } = await channelMentionItems(team.id);
   const names = [...members.map((m) => m.name), "canal", "équipe", ...groups.map((g) => g.handle)];
   const isOwner = membership?.role === "OWNER";

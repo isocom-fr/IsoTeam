@@ -14,6 +14,8 @@ import { getStorage } from "@/lib/storage";
 import { canWrite, policyError } from "@/lib/channel-policy";
 import { logTeamEvents } from "@/lib/team-events";
 import { audit } from "@/lib/audit";
+import { assertChannelAccess } from "@/lib/channel-access";
+import { canMerge } from "@/lib/channel-access-rules";
 import { namesList, systemMessage } from "@/lib/chat-system";
 import { announcementData, createCrossPosts, indexLinks } from "@/lib/post-extras";
 import { prepareContent } from "@/lib/rich";
@@ -251,6 +253,7 @@ export async function updateChannel(channelId: string, _: FormState, formData: F
   const channel = await db.channel.findUniqueOrThrow({ where: { id: channelId } });
   const user = await requireUser();
   await requireMember(channel.teamId, user.id);
+  await assertChannelAccess(channelId, user.id);
   const parsed = channelSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   await db.channel.update({ where: { id: channelId }, data: parsed.data });
@@ -262,6 +265,7 @@ export async function deleteChannel(channelId: string) {
   const channel = await db.channel.findUniqueOrThrow({ where: { id: channelId }, include: { team: true } });
   if (channel.isDefault) throw new Error("Le canal Général ne peut pas être supprimé.");
   const owner = await requireOwner(channel.teamId);
+  await assertChannelAccess(channelId, owner.id);
   const files = await db.file.findMany({ where: { channelId }, select: { storageKey: true } });
   await db.channel.delete({ where: { id: channelId } });
   await audit({ actorId: owner.id, action: "channel.delete", targetType: "channel", targetId: channelId, targetName: `${channel.team.name} › ${channel.name}`, before: { files: files.length } });
@@ -287,6 +291,8 @@ export async function mergeChannel(sourceId: string, _: FormState, formData: For
   if (!target) return { error: "Choisissez le canal de destination." };
   if (source.id === target.id) return { error: "Choisissez un autre canal que celui-ci." };
   if (source.isDefault) return { error: "Le canal Général ne peut pas être fusionné dans un autre canal." };
+  // Canal privé (lot C6) : pas de fusion, ses membres choisis ne se mélangent pas à un autre canal.
+  if (!canMerge(source, target)) return { error: "Un canal privé ne peut pas être fusionné." };
   const isAdmin = user.role === "ADMIN";
   if (!isAdmin) {
     if (source.teamId !== target.teamId) return { error: "Seul un administrateur peut fusionner des canaux de deux équipes différentes." };
@@ -322,6 +328,7 @@ export async function setChannelFollow(channelId: string, follow: boolean) {
   const channel = await db.channel.findUnique({ where: { id: channelId } });
   if (!channel) throw new Error("Ce canal n’existe plus.");
   await requireMember(channel.teamId, user.id);
+  await assertChannelAccess(channelId, user.id);
   if (follow) {
     await db.channelFollow.upsert({ where: { userId_channelId: { userId: user.id, channelId } }, create: { userId: user.id, channelId }, update: {} });
   } else {
@@ -336,6 +343,7 @@ export async function postMessage(channelId: string, _: FormState, formData: For
   const user = await requireUser();
   const channel = await db.channel.findUniqueOrThrow({ where: { id: channelId } });
   await requireMember(channel.teamId, user.id);
+  await assertChannelAccess(channelId, user.id);
   const content = prepareContent({ html: formData.get("html")?.toString(), body: formData.get("body")?.toString() });
   if ("error" in content) return content;
   const { body, html } = content;
@@ -371,6 +379,7 @@ export async function editMessage(messageId: string, html: string, subject?: str
   const user = await requireUser();
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId } });
   if (msg.authorId !== user.id || msg.deletedAt) throw new Error("Vous ne pouvez modifier que vos propres messages.");
+  await assertChannelAccess(msg.channelId, user.id);
   const content = prepareContent({ html });
   if ("error" in content) return content;
   if (!content.body && !subject?.trim() && !msg.subject) return { error: "Le message ne peut pas être vide." };
@@ -392,6 +401,7 @@ export async function deleteMessage(messageId: string, applyToCopies = false) {
   const user = await requireUser();
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId }, include: { channel: true } });
   const m = await requireMember(msg.channel.teamId, user.id);
+  await assertChannelAccess(msg.channelId, user.id);
   if (msg.authorId !== user.id && m.role !== "OWNER") throw new Error("Vous ne pouvez pas supprimer ce message.");
   if (!msg.deletedAt) await db.message.update({ where: { id: messageId }, data: { deletedAt: new Date(), deletedById: user.id, pinnedAt: null, pinnedById: null } });
   // Copies d'une publication dans plusieurs canaux : seulement celles de l'auteur.
@@ -420,6 +430,7 @@ export async function pinMessage(messageId: string, pin: boolean) {
   const user = await requireUser();
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId }, include: { channel: true } });
   await requireMember(msg.channel.teamId, user.id);
+  await assertChannelAccess(msg.channelId, user.id);
   if (msg.parentId || msg.deletedAt) throw new Error("Seules les publications peuvent être épinglées.");
   if (pin && !msg.pinnedAt && (await db.message.count({ where: { channelId: msg.channelId, pinnedAt: { not: null }, deletedAt: null } })) >= MAX_PINS)
     throw new Error(`${MAX_PINS} éléments épinglés au maximum. Désépinglez-en un d’abord.`);
@@ -432,6 +443,7 @@ export async function toggleReaction(messageId: string, emoji: string) {
   if (!isKnownEmoji(emoji)) throw new Error("Réaction inconnue.");
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId, deletedAt: null }, include: { channel: true } });
   await requireMember(msg.channel.teamId, user.id);
+  await assertChannelAccess(msg.channelId, user.id);
   const key = { messageId_userId_emoji: { messageId, userId: user.id, emoji } };
   const existing = await db.reaction.findUnique({ where: key });
   if (existing) await db.reaction.delete({ where: { id: existing.id } });
@@ -450,6 +462,7 @@ export async function deleteFile(fileId: string) {
   const user = await requireUser();
   const file = await db.file.findUniqueOrThrow({ where: { id: fileId } });
   const m = await requireMember(file.teamId, user.id);
+  await assertChannelAccess(file.channelId, user.id);
   if (file.uploaderId !== user.id && m.role !== "OWNER") throw new Error("Seul l’auteur du dépôt ou un propriétaire peut supprimer ce fichier.");
   await db.file.delete({ where: { id: fileId } });
   await getStorage().delete(file.storageKey).catch(() => {});
@@ -660,6 +673,7 @@ export async function toggleSaved(kind: "message" | "chat", id: string) {
     const msg = await db.message.findUniqueOrThrow({ where: { id, deletedAt: null }, include: { channel: { include: { team: true } } } });
     const member = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: msg.channel.teamId } } });
     if (!member && msg.channel.team.visibility === "PRIVATE") throw new Error("Message introuvable.");
+    await assertChannelAccess(msg.channelId, user.id); // canal privé (lot C6)
     const existing = await db.savedItem.findUnique({ where: { userId_messageId: { userId: user.id, messageId: id } } });
     if (existing) await db.savedItem.delete({ where: { id: existing.id } });
     else await db.savedItem.create({ data: { userId: user.id, messageId: id } });

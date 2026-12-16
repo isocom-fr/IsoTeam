@@ -1,5 +1,6 @@
 import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
+import { canAccessChannel } from "@/lib/channel-access";
 import { getStorage } from "@/lib/storage";
 
 export async function GET(req: Request, ctx: RouteContext<"/api/files/[id]">) {
@@ -13,6 +14,8 @@ export async function GET(req: Request, ctx: RouteContext<"/api/files/[id]">) {
   if (teamFile) {
     const member = await db.membership.findUnique({ where: { userId_teamId: { userId, teamId: teamFile.teamId } } });
     if (!member && teamFile.team.visibility !== "PUBLIC") return new Response("Not found", { status: 404 });
+    // Canal privé (lot C6) : membres du canal seulement.
+    if (!(await canAccessChannel(teamFile.channelId, userId))) return new Response("Not found", { status: 404 });
     file = teamFile;
   } else {
     // Pièce jointe d'une conversation privée : membres de la conversation seulement.

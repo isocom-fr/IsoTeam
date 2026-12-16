@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
+import { channelVisibleWhere } from "@/lib/channel-access-rules";
 import { requireUser } from "@/lib/session";
 import { plainText } from "@/lib/emojis";
 import { EmptyState, PageSkeleton, TeamBadge } from "@/components/ui";
@@ -35,7 +36,7 @@ async function Followed({ searchParams }: PageProps<"/suivies">) {
           where: {
             parentId: null,
             deletedAt: null,
-            channel: { teamId: { in: teamIds } },
+            channel: { teamId: { in: teamIds }, ...channelVisibleWhere(user.id) },
             lastActivityAt: { gte: since },
             replies: { some: { deletedAt: null } },
             threadMutes: { none: { userId: user.id } },

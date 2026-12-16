@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
+import { canAccessChannel } from "@/lib/channel-access";
 import { plainText } from "@/lib/emojis";
 import { scopedFilters } from "@/lib/scoped-search";
 
@@ -18,6 +19,8 @@ export async function GET(req: Request, ctx: RouteContext<"/api/channels/[id]/se
   if (!channel) return NextResponse.json({ error: "Canal introuvable." }, { status: 404 });
   const member = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: channel.team.id } }, select: { id: true } });
   if (!member && channel.team.visibility !== "PUBLIC") return NextResponse.json({ error: "Canal introuvable." }, { status: 404 });
+  // Canal privé (lot C6) : membres du canal seulement.
+  if (!(await canAccessChannel(id, user.id))) return NextResponse.json({ error: "Canal introuvable." }, { status: 404 });
   if (url.searchParams.get("personnes") === "1") {
     const people = await db.membership.findMany({ where: { teamId: channel.team.id }, select: { user: { select: { id: true, name: true } } }, orderBy: { user: { name: "asc" } } });
     return NextResponse.json({ people: people.map((p) => p.user) }, { headers: { "Cache-Control": "no-store" } });

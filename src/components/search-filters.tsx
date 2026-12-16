@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
+import { channelVisibleWhere } from "@/lib/channel-access-rules";
 import { conversationTitle } from "@/lib/chat";
 
 type F = { de: string; dans: string; date: string; du: string; au: string; pj: boolean; mention: boolean };
@@ -13,7 +14,7 @@ export async function SearchFilters({ userId, q, f }: { userId: string; q: strin
     db.user.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.team.findMany({
       where: { memberships: { some: { userId } } },
-      select: { id: true, name: true, channels: { select: { id: true, name: true, isDefault: true }, orderBy: [{ isDefault: "desc" }, { name: "asc" }] } },
+      select: { id: true, name: true, channels: { where: channelVisibleWhere(userId), select: { id: true, name: true, isDefault: true }, orderBy: [{ isDefault: "desc" }, { name: "asc" }] } },
       orderBy: { name: "asc" },
     }),
     db.conversation.findMany({

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { channelVisibleWhere } from "@/lib/channel-access-rules";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
@@ -63,7 +64,8 @@ async function TeamsPanel() {
     where: { memberships: { some: { userId: user.id } } },
     orderBy: { name: "asc" },
     include: {
-      channels: { orderBy: [{ isDefault: "desc" }, { name: "asc" }] },
+      // Canaux privés (lot C6) : seulement ceux dont la personne est membre.
+      channels: { where: channelVisibleWhere(user.id), orderBy: [{ isDefault: "desc" }, { name: "asc" }] },
       memberships: { where: { userId: user.id }, select: { hidden: true, role: true } },
     },
   });
