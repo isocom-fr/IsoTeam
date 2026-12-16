@@ -46,7 +46,7 @@ export function GroupTitle({ conversationId, title, custom }: { conversationId: 
     );
   return (
     <div className="flex min-w-0 items-center gap-1.5">
-      <h2 className="truncate text-[15px] font-semibold">{title}</h2>
+      <h2 className="truncate text-[18px] font-bold">{title}</h2>
       <button type="button" onClick={() => { setValue(custom ?? ""); setEditing(true); }} className="shrink-0 rounded p-1 text-muted hover:bg-black/5 hover:text-text" aria-label="Renommer le groupe" title="Renommer le groupe">
         <Pencil size={15} strokeWidth={1.75} aria-hidden />
       </button>

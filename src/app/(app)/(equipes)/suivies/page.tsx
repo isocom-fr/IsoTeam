@@ -74,7 +74,7 @@ async function Followed({ searchParams }: PageProps<"/suivies">) {
     <div className="flex min-h-0 flex-1">
       <aside className={`${fil ? "hidden lg:flex" : "flex"} w-full shrink-0 flex-col border-r border-line bg-panel lg:w-[400px]`}>
         <div className="px-4 pb-2 pt-4">
-          <h1 className="font-display text-lg font-bold text-navy">Discussions suivies</h1>
+          <h1 className="screen-title">Discussions suivies</h1>
           <div className="mt-3 flex gap-1.5">
             <Link href={href({ filtre: null })} className={`rounded-full border px-3 py-1 text-xs ${!unreadOnly ? "border-navy bg-navy text-white" : "border-line bg-white hover:bg-paper"}`}>Toutes</Link>
             <Link href={href({ filtre: "non-lus" })} className={`rounded-full border px-3 py-1 text-xs ${unreadOnly ? "border-navy bg-navy text-white" : "border-line bg-white hover:bg-paper"}`}>Non lus</Link>

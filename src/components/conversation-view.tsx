@@ -52,7 +52,7 @@ export async function ConversationView({
   range?: { depuis?: string; jusqua?: string };
   /** Adresse de la vue (avec ses paramètres) à laquelle ajouter depuis / jusqua ; par défaut /conversations/<id> */
   linkBase?: string;
-  /** Lien « Ouvrir dans Messages » (affiché depuis les Notifications) */
+  /** Lien « Ouvrir dans Conversation » (affiché depuis Activité) */
   openHref?: string;
   /** Panneau Détails ouvert (?details=1, page Messages seulement) */
   details?: boolean;
@@ -129,16 +129,17 @@ export async function ConversationView({
 
   return (
     <div data-conv-detail className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-white px-3 sm:px-5">
+      {/* En-tête de 60 px sur le fond de la zone des messages, titre 18 px gras (lot D5). */}
+      <div className="flex h-[60px] shrink-0 items-center gap-3 bg-paper px-3 sm:px-5">
         <Link href={backHref} className="rounded p-1 text-muted hover:bg-black/5 md:hidden" aria-label={backLabel}><IconBack width={20} height={20} /></Link>
         <ConvAvatar isGroup={conv.isGroup} others={others} size={32} card photoId={conv.photoAt ? `${conv.id}?v=${conv.photoAt.getTime()}` : null} />
         <div className="min-w-0 flex-1">
-          {conv.isGroup ? <GroupTitle conversationId={conv.id} title={title} custom={conv.title} /> : <h2 className="truncate text-[15px] font-semibold">{title}</h2>}
+          {conv.isGroup ? <GroupTitle conversationId={conv.id} title={title} custom={conv.title} /> : <h2 className="truncate text-[18px] font-bold">{title}</h2>}
           {subtitle && <p className="truncate text-xs text-muted">{subtitle}</p>}
         </div>
         {openHref && (
           <Link href={openHref} className="hidden shrink-0 rounded px-2 py-1 text-sm text-navy hover:bg-black/5 sm:block">
-            Ouvrir dans Messages
+            Ouvrir dans Conversation
           </Link>
         )}
         <ConversationSearch conversationId={conv.id} />
@@ -156,14 +157,14 @@ export async function ConversationView({
         {!linkBase && <DetailsButton href={details ? `/conversations/${conv.id}` : `/conversations/${conv.id}?details=1`} open={details} />}
       </div>
       {!linkBase && (
-        <nav className="flex shrink-0 gap-4 border-b border-line bg-white px-3 text-sm sm:px-5" aria-label="Onglets de la conversation">
+        <nav className="flex shrink-0 gap-5 border-b border-line bg-paper px-3 text-[14px] sm:px-5" aria-label="Onglets de la conversation">
           {(
             [
               ["conversation", "Conversation", `/conversations/${conv.id}`],
               ["partage", "Partagé", `/conversations/${conv.id}/partage`],
             ] as const
           ).map(([k, label, h]) => (
-            <Link key={k} href={h} aria-current={tab === k ? "page" : undefined} className={`-mb-px border-b-2 py-2 ${tab === k ? "border-navy font-semibold text-navy" : "border-transparent text-muted hover:text-text"}`}>
+            <Link key={k} href={h} aria-current={tab === k ? "page" : undefined} className={`-mb-px border-b-[3px] pb-2 pt-1 ${tab === k ? "border-navy font-semibold text-text" : "border-transparent text-muted hover:text-text"}`}>
               {label}
             </Link>
           ))}
@@ -178,7 +179,7 @@ export async function ConversationView({
       <div className="flex min-w-0 flex-1 flex-col">
       <PinnedBar items={pinned.map((p) => ({ id: p.id, href: `#msg-${p.id}`, author: p.author.name, text: plainText(p.body).slice(0, 140) }))} />
       <div data-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-paper">
-        <div className="mx-auto flex max-w-[920px] flex-col px-3 py-4 sm:px-6">
+        <div className="mx-auto flex max-w-[798px] flex-col px-3 py-4 sm:px-6">
           {olderHref ? (
             <LoadMore href={olderHref} label="Messages plus anciens" className="mb-2" />
           ) : (
@@ -193,9 +194,7 @@ export async function ConversationView({
                 // Ligne système (ajout, départ, nouveau nom ou image du groupe) : ni bulle, ni actions, ni non-lu.
                 <div key={m.id} id={`msg-${m.id}`} data-at={m.createdAt.getTime()} className="mt-3">
                   {newDay && (
-                    <div className="my-3 flex items-center gap-3 text-xs text-muted">
-                      <span className="h-px flex-1 bg-line" />{days[i]}<span className="h-px flex-1 bg-line" />
-                    </div>
+                    <p className="my-3 text-center text-[12px] text-muted">{days[i]}</p>
                   )}
                   <p className="text-center text-xs text-muted">
                     {m.body} · <LocalTime iso={m.createdAt.toISOString()} mode="time" />
@@ -218,15 +217,13 @@ export async function ConversationView({
             return (
               <div key={m.id} id={`msg-${m.id}`} data-at={m.createdAt.getTime()} data-other={mine ? undefined : "1"} data-own={mine && !m.deletedAt ? m.id : undefined} data-focus={focusId === m.id || undefined} className={`msg-gap scroll-mt-16 rounded-lg transition-colors data-[focus]:bg-coral/10 data-[focus]:ring-2 data-[focus]:ring-coral/40 ${grouped ? "mt-0.5" : "mt-3"}`}>
                 {newDay && (
-                  <div className="my-3 flex items-center gap-3 text-xs text-muted">
-                    <span className="h-px flex-1 bg-line" />{days[i]}<span className="h-px flex-1 bg-line" />
-                  </div>
+                  <p className="my-3 text-center text-[12px] text-muted">{days[i]}</p>
                 )}
                 <div className={`flex gap-2 ${mine ? "justify-end" : ""}`}>
                   {!mine && <div className="msg-av w-8 shrink-0">{!grouped && <Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={32} card />}</div>}
                   <div className={`flex min-w-0 max-w-[85%] flex-col sm:max-w-[75%] ${mine ? "items-end" : "items-start"}`}>
                     {!grouped && (
-                      <p className="mb-0.5 px-1 text-xs text-muted">
+                      <p className="mb-0.5 px-1 text-[12px] text-muted">
                         {!mine && <span className="mr-2 text-text"><ProfileCardTrigger id={m.author.id} inline>{m.author.name}</ProfileCardTrigger></span>}
                         <LocalTime iso={m.createdAt.toISOString()} />
                       </p>
@@ -248,7 +245,7 @@ export async function ConversationView({
                               )}
                             </span>
                           ) : undefined}>
-                          <div className={`min-w-0 rounded-lg px-3 py-2 text-[14px] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ${mine ? "bg-navy-50" : "bg-white"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
+                          <div className={`min-w-0 rounded-md px-[15px] pb-2 pt-1.5 text-[14px] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ${mine ? "bg-navy-50" : "bg-white"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
                             {m.important && <p className="text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
                             {!(m.files.length > 0 && m.html === null && m.body.startsWith("📎 ")) && <RichBody body={m.body} html={m.html} names={names} />}
                             {m.files.length > 0 && (
@@ -285,7 +282,8 @@ export async function ConversationView({
       </div>
 
       <div className="shrink-0 border-t border-line bg-paper px-3 pb-3 pt-1 sm:px-6">
-        <div className="mx-auto max-w-[920px]">
+        {/* Zone de saisie centrée, 750 px au plus, alignée sur la colonne des messages (lot D5). */}
+        <div className="mx-auto max-w-[750px]">
           <p className="h-5 px-1 text-xs italic text-muted" aria-live="polite">
             {typing.length > 0 && `${typing.join(", ")} ${typing.length > 1 ? "sont" : "est"} en train d’écrire…`}
           </p>

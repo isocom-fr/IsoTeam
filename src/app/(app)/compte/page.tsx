@@ -15,12 +15,13 @@ import { Avatar, PageSkeleton } from "@/components/ui";
 import { calendarEnabled, gmailEnabled } from "@/lib/google-calendar";
 import { hasGmailScope } from "@/lib/gmail";
 import { connectGmail, disconnectGmail } from "@/lib/calendar-actions";
-import { DensityPicker, ThemePicker } from "@/components/client/theme";
+import { AppNamesToggle, DensityPicker, ThemePicker } from "@/components/client/theme";
 import { MoreSettings } from "@/components/client/lotb";
 import { ListPrefs } from "@/components/client/list-prefs";
 import { ComposePrefsForm, QuickReactionsEditor } from "@/components/client/compose-prefs";
 import { SettingsGroupSection, SettingsShell } from "@/components/client/settings-shell";
 import { OpenFollowPrefs } from "@/components/client/open-follow-prefs";
+import { Bell, CalendarDays, KeyRound, MessagesSquare, Palette, UserRound } from "lucide-react";
 
 /** Bloc filtrable par « Rechercher dans les paramètres ». */
 function B({ children }: { children: React.ReactNode }) {
@@ -49,7 +50,7 @@ async function Account() {
   ];
   return (
     <SettingsShell groups={groups}>
-      <SettingsGroupSection id="general" label="Général">
+      <SettingsGroupSection id="general" icon={<UserRound size={18} />} label="Général">
         <B>
           <div className="card flex items-center gap-3 p-5">
             <Avatar id={user.id} name={user.name} color={user.avatarColor} size={48} />
@@ -68,7 +69,7 @@ async function Account() {
         </B>
       </SettingsGroupSection>
 
-      <SettingsGroupSection id="notif" label="Notifications">
+      <SettingsGroupSection id="notif" icon={<Bell size={18} />} label="Notifications">
         {channels.length > 0 && (
           <B>
             <DevicePrefs
@@ -102,7 +103,7 @@ async function Account() {
         </B>
       </SettingsGroupSection>
 
-      <SettingsGroupSection id="affichage" label="Apparence">
+      <SettingsGroupSection id="affichage" icon={<Palette size={18} />} label="Apparence">
         <B>
           <section id="apparence" className="card scroll-mt-4 space-y-3 p-5">
             <h3 className="font-semibold">Thème</h3>
@@ -115,9 +116,15 @@ async function Account() {
             <DensityPicker initial={user.density} />
           </section>
         </B>
+        <B>
+          <section className="card space-y-3 p-5">
+            <h3 className="font-semibold">Barre de gauche</h3>
+            <AppNamesToggle initial={user.showAppNames} />
+          </section>
+        </B>
       </SettingsGroupSection>
 
-      <SettingsGroupSection id="conversations" label="Conversations et canaux">
+      <SettingsGroupSection id="conversations" icon={<MessagesSquare size={18} />} label="Conversations et canaux">
         <B>
           <section id="redaction" className="card scroll-mt-4 space-y-4 p-5">
             <h3 className="font-semibold">Rédaction et messages</h3>
@@ -145,7 +152,7 @@ async function Account() {
       </SettingsGroupSection>
 
       {googleOn && (
-        <SettingsGroupSection id="agenda" label="Agenda et Google">
+        <SettingsGroupSection id="agenda" icon={<CalendarDays size={18} />} label="Agenda et Google">
           <B>
             <section id="mail" className="card scroll-mt-4 space-y-3 p-5">
               <h3 className="font-semibold">Mails non lus et agenda Google</h3>
@@ -175,7 +182,7 @@ async function Account() {
         </SettingsGroupSection>
       )}
 
-      <SettingsGroupSection id="compte" label="Compte">
+      <SettingsGroupSection id="compte" icon={<KeyRound size={18} />} label="Compte">
         <B>
           <ActionForm action={changeOwnPassword} className="card space-y-4 p-5" resetOnOk>
             <h3 className="font-semibold">Changer de mot de passe</h3>

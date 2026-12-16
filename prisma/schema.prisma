@@ -124,6 +124,8 @@ model User {
   followStarted       Boolean                @default(true)
   followReplied       Boolean                @default(true)
   followMentioned     Boolean                @default(true)
+  /// Noms des applications sous les icônes de la barre de gauche (lot D5, désactivé par défaut)
+  showAppNames        Boolean                @default(false)
   mentionGroups       MentionGroupMember[]
   googleToken         GoogleToken?
   channelFollows      ChannelFollow[]

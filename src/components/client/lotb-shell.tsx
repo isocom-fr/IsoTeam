@@ -111,7 +111,7 @@ export function CommandPalette() {
 
 const STEPS = [
   { icon: Users, title: "Équipes et canaux", text: "Chaque pôle a son équipe, et chaque sujet son canal. Publiez, répondez dans le fil, mentionnez un collègue avec @. Mettez vos canaux préférés en favoris." },
-  { icon: MessageCircle, title: "Messages", text: "Pour échanger en privé avec une personne ou un petit groupe, comme dans Teams. Vous pouvez aussi vous écrire à vous-même pour garder des notes." },
+  { icon: MessageCircle, title: "Conversation", text: "Pour échanger en privé avec une personne ou un petit groupe, comme dans Teams. Vous pouvez aussi vous écrire à vous-même pour garder des notes." },
   { icon: SquareKanban, title: "Tâches", text: "Vos tableaux de tâches, avec échéances et rappels. Une carte peut être créée directement depuis un message (menu « … »)." },
   { icon: CalendarDays, title: "Agenda", text: "Connectez votre compte Google pour voir votre agenda et le nombre de mails non lus dans IsoTeams." },
   { icon: Bell, title: "Restez informé sans être dérangé", text: "Activez les notifications sur cet appareil, choisissez votre présence (Disponible, Occupé, Ne pas déranger) et coupez les conversations trop bavardes avec la cloche." },

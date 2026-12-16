@@ -306,7 +306,7 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
   if (!google && !error && ics.subscriptions.length === 0) {
     return (
       <div id="agenda" className="mx-auto w-full max-w-2xl space-y-4 p-4 sm:p-8">
-        <h1 className="font-display text-xl font-bold text-navy">Agenda</h1>
+        <h1 className="screen-title">Agenda</h1>
         {googleOn ? (
           <EmptyState
             title="Connectez votre agenda Google"
@@ -338,7 +338,7 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
   return (
     <div id="agenda" className="flex min-h-0 flex-1">
       <aside className="hidden w-[250px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-line bg-panel p-3 lg:flex">
-        <h2 className="px-1 font-display text-lg font-bold text-navy">Agenda</h2>
+        <h2 className="screen-title px-1">Agenda</h2>
         <MiniMonth day={day} view={view} days={days} />
         {upcoming.length > 0 && (
           <section>

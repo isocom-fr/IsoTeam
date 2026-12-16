@@ -6,7 +6,7 @@ import { deleteFile } from "@/lib/actions";
 import { getChannelForUser, requireUser } from "@/lib/session";
 import { formatBytes } from "@/lib/utils";
 import { EmptyState, FileIcon, PageSkeleton } from "@/components/ui";
-import { ChannelHeader } from "@/components/channel-header";
+import { ChannelHeader, channelLabel } from "@/components/channel-header";
 import { ConfirmAction } from "@/components/client/forms";
 import { LocalTime } from "@/components/client/misc";
 
@@ -48,6 +48,8 @@ async function Files({ params, searchParams }: PageProps<"/t/[team]/[channel]/fi
         }),
   ]);
   const isOwner = membership?.role === "OWNER";
+  // « … » de l'en-tête aussi sur l'onglet Fichiers (même menu que Publications).
+  const state = membership ? await db.channelState.findUnique({ where: { userId_channelId: { userId: user.id, channelId: channel.id } }, select: { notifLevel: true, favoriteAt: true, hidden: true } }) : null;
   const base = `/t/${team.slug}/${channel.slug}/files`;
   const href = (p: { tri?: string; type?: string }) => {
     const tri = p.tri ?? (byName ? "nom" : "date");
@@ -60,7 +62,29 @@ async function Files({ params, searchParams }: PageProps<"/t/[team]/[channel]/fi
   if (!byName) rows.sort((a, b) => b.at.getTime() - a.at.getTime());
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ChannelHeader team={team} channel={channel} isMember={!!membership} tab="fichiers" />
+      <ChannelHeader
+        team={team}
+        channel={channel}
+        isMember={!!membership}
+        tab="fichiers"
+        menu={
+          membership
+            ? {
+                channelId: channel.id,
+                name: channelLabel(channel),
+                href: `/t/${team.slug}/${channel.slug}`,
+                teamHref: `/t/${team.slug}`,
+                favorite: !!state?.favoriteAt,
+                hidden: !!state?.hidden,
+                unread: false,
+                notifLevel: state?.notifLevel ?? "mentions",
+                isOwner: membership.role === "OWNER",
+                isDefault: channel.isDefault,
+                oldestFirst: user.channelOldestFirst,
+              }
+            : undefined
+        }
+      />
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-paper">
         <div className="mx-auto max-w-[920px] space-y-3 p-3 sm:p-6">
           <div className="flex flex-wrap items-center gap-2">

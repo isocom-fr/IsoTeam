@@ -58,11 +58,7 @@ export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { 
               return (
                 <div key={r.id} className="border-t border-line">
                   {sep && (
-                    <div className="-mb-1 flex items-center gap-3 px-5 pt-2 text-xs text-muted">
-                      <span className="h-px flex-1 bg-line" />
-                      {label}
-                      <span className="h-px flex-1 bg-line" />
-                    </div>
+                    <p className="-mb-1 px-5 pt-2 text-center text-[12px] text-muted">{label}</p>
                   )}
                   <MessageItem m={r} viewerId={viewerId} isOwner={isOwner} isMember={!!membership} names={names} mentions={mentions} />
                 </div>

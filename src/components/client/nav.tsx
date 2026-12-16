@@ -10,8 +10,8 @@ import { useEffect, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 
 const ITEMS = [
-  { href: "/activite", match: ["/activite"], label: "Notifications", Icon: IconActivity },
-  { href: "/conversations", match: ["/conversations"], label: "Messages", Icon: IconChat },
+  { href: "/activite", match: ["/activite"], label: "Activité", Icon: IconActivity },
+  { href: "/conversations", match: ["/conversations"], label: "Conversation", Icon: IconChat },
   { href: "/teams", match: ["/teams", "/t/"], label: "Équipes", Icon: IconTeams },
   { href: "/taches", match: ["/taches"], label: "Tâches", Icon: IconTasks },
   { href: "/agenda", match: ["/agenda"], label: "Agenda", Icon: IconCalendar },
@@ -39,6 +39,7 @@ export function RailNav({
   isAdmin = false,
   links = [],
   mailCounter = false,
+  showNames = false,
 }: {
   unread?: number;
   activity?: number;
@@ -47,6 +48,8 @@ export function RailNav({
   isAdmin?: boolean;
   links?: AppLinkData[];
   mailCounter?: boolean;
+  /** « Afficher les noms d'application » (lot D5) : sinon icônes seules, nom en info-bulle. */
+  showNames?: boolean;
 }) {
   const path = usePathname();
   const mail = useMailUnread(mailCounter && links.some((l) => isGmailUrl(l.url)));
@@ -61,7 +64,7 @@ export function RailNav({
       const top = nav.querySelector<HTMLElement>("[data-rail-sep]");
       if (!top) return;
       const room = nav.clientHeight - (top.offsetTop + top.offsetHeight) - 8;
-      const LINK = 56;
+      const LINK = showNames ? 56 : 48;
       const all = Math.floor(room / LINK);
       setFit(all >= links.length ? links.length : Math.max(0, Math.floor((room - 44) / LINK)));
     };
@@ -69,7 +72,7 @@ export function RailNav({
     const ro = new ResizeObserver(measure);
     ro.observe(nav);
     return () => ro.disconnect();
-  }, [links.length]);
+  }, [links.length, showNames]);
   const shownLinks = links.slice(0, fit);
   const moreLinks = links.slice(fit);
   const linkTile = (l: AppLinkData, inMenu = false) => {
@@ -84,14 +87,14 @@ export function RailNav({
         className={
           inMenu
             ? "flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-paper"
-            : "flex h-[56px] w-[64px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-[10px] tracking-tight text-muted transition hover:bg-black/5 hover:text-navy"
+            : `flex ${showNames ? "h-[56px]" : "h-[48px]"} w-[56px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-[10px] tracking-tight text-muted transition hover:bg-black/5 hover:text-navy`
         }
       >
         <span className="relative">
           <AppIcon icon={l.icon} iconUrl={l.iconUrl} />
           {count !== null && <Badge n={count} label="mails non lus" />}
         </span>
-        <span className={inMenu ? "" : "max-w-full truncate px-0.5"}>{l.label}</span>
+        {(inMenu || showNames) && <span className={inMenu ? "" : "max-w-full truncate px-0.5"}>{l.label}</span>}
       </a>
     );
   };
@@ -104,18 +107,21 @@ export function RailNav({
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`relative flex w-[64px] shrink-0 flex-col items-center gap-0.5 rounded-md py-1.5 text-[10.5px] tracking-tight transition ${
-              active ? "font-bold text-navy" : "text-text/75 hover:bg-black/5 hover:text-navy"
+            title={showNames ? undefined : label}
+            aria-label={showNames ? undefined : label}
+            className={`relative flex w-[56px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-[10.5px] tracking-tight transition ${showNames ? "h-[56px]" : "h-[48px]"} ${
+              active ? "bg-white font-bold text-navy shadow-sm" : "text-text/75 hover:bg-black/5 hover:text-navy"
             }`}
           >
-            {active && <span className="absolute left-[-4px] top-1.5 bottom-1.5 w-1 rounded-full bg-navy" />}
-            <span className={`relative flex rounded-lg px-2.5 py-1 ${active ? "bg-navy-50" : ""}`}>
-              <Icon size={24} strokeWidth={active ? 2.5 : 2} aria-hidden />
+            {/* Élément actif comme dans Teams (lot D5) : fond plus clair et trait vertical de 2 × 36 px à gauche. */}
+            {active && <span className="absolute -left-1.5 top-1/2 h-9 w-[2px] -translate-y-1/2 rounded-full bg-navy" aria-hidden />}
+            <span className="relative flex">
+              <Icon size={24} strokeWidth={active ? 2.25 : 1.75} aria-hidden />
               {href === "/conversations" && <Badge n={unread} />}
               {href === "/activite" && <Badge n={activity} label="notifications non lues" />}
               {href === "/teams" && <Badge n={teams} label="canaux avec une mention non lue" />}
             </span>
-            {label}
+            {showNames && label}
           </Link>
         );
       })}

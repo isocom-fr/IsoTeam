@@ -219,7 +219,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
         threadId: `c:${m.conversationId}`,
         conversationId: m.conversationId,
         messageId: m.id,
-        team: "Messages",
+        team: "Conversation",
         channel: convLabel(m.conversation),
       })),
     ...chatReactions.map((r) => ({
@@ -232,7 +232,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       threadId: `c:${r.message.conversationId}`,
       conversationId: r.message.conversationId,
       messageId: r.messageId,
-      team: "Messages",
+      team: "Conversation",
       channel: convLabel(r.message.conversation),
       emoji: r.emoji,
     })),

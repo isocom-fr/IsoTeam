@@ -224,7 +224,7 @@ export async function createTaskFromMessage(kind: "message" | "chat", id: string
     text = plainText(msg.body);
     title = text;
     href = `/conversations/${msg.conversationId}`;
-    label = `Message de ${msg.author.name} dans Messages`;
+    label = `Message de ${msg.author.name} dans une conversation`;
   }
   const name = (title.replace(/\s+/g, " ").trim() || "Tâche issue d’un message").slice(0, 120);
   const project = await ensurePersonalProject(user);

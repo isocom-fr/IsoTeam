@@ -9,7 +9,7 @@ import { ConversationView } from "@/components/conversation-view";
 import { TaskCardPane } from "@/components/task-card-pane";
 import { LocalTime } from "@/components/client/misc";
 
-export const metadata = { title: "Notifications" };
+export const metadata = { title: "Activité" };
 
 const FILTERS = [
   ["tout", "Tout"],
@@ -67,7 +67,7 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
       <aside className={`${selected ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-r border-line bg-panel md:w-[380px]`}>
         <div className="px-4 pb-2 pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h1 className="font-display text-lg font-bold text-navy">Notifications</h1>
+            <h1 className="screen-title">Activité</h1>
             <ActivityTools hasUnread={unreadCount > 0} />
           </div>
           <div className="mt-3 flex flex-wrap gap-1.5">
@@ -75,7 +75,7 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
               <Link
                 key={v}
                 href={href(v)}
-                className={`rounded-full border px-3 py-1 text-xs transition ${filtre === v ? "border-navy bg-navy text-white" : "border-line bg-white hover:bg-paper"}`}
+                className={`flex h-6 items-center rounded-full border px-2.5 text-xs transition ${filtre === v ? "border-navy bg-navy text-white" : "border-line bg-transparent hover:border-text/40"}`}
               >
                 {l}
               </Link>

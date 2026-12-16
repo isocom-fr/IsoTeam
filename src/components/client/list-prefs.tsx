@@ -2,27 +2,22 @@
 
 import { useState, useTransition } from "react";
 import { setListPref } from "@/lib/list-actions";
+import { Switch } from "@/components/client/switch";
 
 /** Réglages personnels de la liste des conversations (Mon compte). */
 export function ListPrefs({ mutedSection, preview, oldestFirst = false }: { mutedSection: boolean; preview: boolean; oldestFirst?: boolean }) {
   const [v, setV] = useState({ listMutedSection: mutedSection, listPreview: preview, channelOldestFirst: oldestFirst });
   const [, start] = useTransition();
   const box = (field: keyof typeof v, label: string, help: string) => (
-    <label className="flex items-start gap-2">
-      <input
-        type="checkbox"
-        className="mt-0.5"
-        checked={v[field]}
-        onChange={(e) => {
-          const on = e.target.checked;
-          setV({ ...v, [field]: on });
-          start(() => setListPref(field, on));
-        }}
-      />
-      <span>
-        {label} <span className="block text-xs text-muted">{help}</span>
-      </span>
-    </label>
+    <Switch
+      checked={v[field]}
+      label={label}
+      description={help}
+      onChange={(on) => {
+        setV({ ...v, [field]: on });
+        start(() => setListPref(field, on));
+      }}
+    />
   );
   return (
     <div className="space-y-3 text-sm">

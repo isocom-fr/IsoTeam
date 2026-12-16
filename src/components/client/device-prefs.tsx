@@ -3,6 +3,7 @@
 import { saveDevicePrefs } from "@/lib/admin-actions";
 import { ActionForm, SubmitButton } from "@/components/client/forms";
 import { PushDeviceCard } from "@/components/client/push";
+import { FormSwitch } from "@/components/client/switch";
 
 export type DeviceChannelInfo = { field: string; label: string; help: string; locked: boolean; value: boolean };
 
@@ -17,13 +18,7 @@ export function DevicePrefs({ channels, push }: { channels: DeviceChannelInfo[];
         <p className="text-sm text-muted">S’applique à tous vos navigateurs et appareils.</p>
       </div>
       {free.map((c) => (
-        <label key={c.field} className="flex cursor-pointer items-start gap-3 rounded-md p-1.5 hover:bg-navy-50/60">
-          <input type="checkbox" name={c.field} defaultChecked={c.value} className="mt-1 size-4 accent-coral" />
-          <span>
-            <span className="block text-sm font-medium">{c.label}</span>
-            <span className="block text-xs text-muted">{c.help}</span>
-          </span>
-        </label>
+        <FormSwitch key={c.field} name={c.field} defaultChecked={c.value} label={<span className="font-medium">{c.label}</span>} description={c.help} />
       ))}
       {push && <PushDeviceCard vapidKey={push.vapidKey} devices={push.devices} />}
       {locked.length > 0 && (
