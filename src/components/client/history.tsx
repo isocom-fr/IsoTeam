@@ -42,11 +42,15 @@ export function LoadMore({ href, label, auto = true, className = "" }: { href: s
  */
 export function ConversationScroller({ firstId, lastId, focusId, unreadId }: { firstId: string; lastId: string; focusId?: string | null; unreadId?: string | null }) {
   const ref = useRef<HTMLDivElement>(null);
-  const prev = useRef<{ first: string; last: string; fromBottom: number; atBottom: boolean } | null>(null);
+  /** État de lecture : en bas de la conversation ou non, position gardée, dernier message vu. */
+  const st = useRef<{ first: string; last: string; atBottom: boolean; top: number; fromBottom: number; adjustedAt: number } | null>(null);
+  const [fresh, setFresh] = useState(false);
+
+  // Ouverture, ajout des plus anciens en haut, arrivée d'un nouveau message.
   useLayoutEffect(() => {
     const el = ref.current?.closest("[data-scroll]") as HTMLElement | null;
     if (!el) return;
-    const p = prev.current;
+    const p = st.current;
     if (!p) {
       const target = (focusId && document.getElementById(`msg-${focusId}`)) || (unreadId && document.getElementById(`msg-${unreadId}`));
       if (target) target.scrollIntoView({ block: focusId ? "center" : "start" });
@@ -54,18 +58,66 @@ export function ConversationScroller({ firstId, lastId, focusId, unreadId }: { f
     } else if (p.first !== firstId) {
       // Plus anciens ajoutés en haut : même distance au bas qu'avant.
       el.scrollTop = el.scrollHeight - el.clientHeight - p.fromBottom;
-    } else if (p.last !== lastId && p.atBottom) {
-      el.scrollTop = el.scrollHeight;
+    } else if (p.last !== lastId) {
+      // Nouveau message : on descend si la personne était déjà en bas ou vient d'écrire ; sinon repère « Nouveaux messages ».
+      const mineNow = document.getElementById(`msg-${lastId}`)?.hasAttribute("data-own");
+      if (p.atBottom || mineNow) el.scrollTop = el.scrollHeight;
+      else {
+        el.scrollTop = p.top;
+        setFresh(true);
+      }
     }
-    const remember = () => {
-      const fromBottom = el.scrollHeight - el.clientHeight - el.scrollTop;
-      prev.current = { first: firstId, last: lastId, fromBottom, atBottom: fromBottom < 80 };
-    };
-    remember();
-    el.addEventListener("scroll", remember, { passive: true });
-    return () => el.removeEventListener("scroll", remember);
+    const fromBottom = el.scrollHeight - el.clientHeight - el.scrollTop;
+    st.current = { first: firstId, last: lastId, atBottom: fromBottom < 80, top: el.scrollTop, fromBottom, adjustedAt: Date.now() };
   }, [firstId, lastId, focusId, unreadId]);
-  return <div ref={ref} />;
+
+  // Suivi de la position, et maintien de cette position quand le contenu change de hauteur
+  // (rafraîchissement automatique, images, réactions, « Vu ») : collé en bas si on y était, sinon immobile.
+  useEffect(() => {
+    const el = ref.current?.closest("[data-scroll]") as HTMLElement | null;
+    const content = el?.firstElementChild as HTMLElement | null;
+    if (!el || !content) return;
+    const onScroll = () => {
+      const s = st.current;
+      if (!s || Date.now() - s.adjustedAt < 120) return; // défilement provoqué par nos corrections
+      const fromBottom = el.scrollHeight - el.clientHeight - el.scrollTop;
+      s.atBottom = fromBottom < 80;
+      s.top = el.scrollTop;
+      s.fromBottom = fromBottom;
+      if (s.atBottom) setFresh(false);
+    };
+    const ro = new ResizeObserver(() => {
+      const s = st.current;
+      if (!s) return;
+      s.adjustedAt = Date.now();
+      if (s.atBottom) el.scrollTop = el.scrollHeight;
+      else if (Math.abs(el.scrollTop - s.top) > 1) el.scrollTop = s.top;
+    });
+    ro.observe(content);
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      ro.disconnect();
+      el.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
+  return (
+    <div ref={ref} className="pointer-events-none sticky bottom-2 z-10 flex justify-center">
+      {fresh && (
+        <button
+          type="button"
+          onClick={() => {
+            const el = ref.current?.closest("[data-scroll]") as HTMLElement | null;
+            if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+            setFresh(false);
+          }}
+          className="pointer-events-auto rounded-full bg-navy px-3 py-1.5 text-xs font-semibold text-white shadow-lg hover:bg-navy-600"
+        >
+          Nouveaux messages ↓
+        </button>
+      )}
+    </div>
+  );
 }
 
 /**
