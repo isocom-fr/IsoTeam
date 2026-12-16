@@ -22,6 +22,8 @@ const userSchema = z.object({
   name: z.string().trim().min(2, "Indiquez le nom.").max(60),
   email: z.string().trim().toLowerCase().email("Adresse e-mail invalide."),
   title: z.string().trim().max(80).optional(),
+  department: z.string().optional(),
+  managerId: z.string().optional(),
   role: z.enum(["ADMIN", "USER"]).default("USER"),
 });
 
@@ -56,7 +58,9 @@ export async function adminCreateUser(_: FormState, formData: FormData): Promise
   const access = readAccess(formData);
   const user = await db.user.create({
     data: {
-      ...parsed.data,
+      name: parsed.data.name,
+      email: parsed.data.email,
+      role: parsed.data.role,
       title: parsed.data.title || null,
       passwordHash: await bcrypt.hash(password, 10),
       avatarColor: AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)],
@@ -78,7 +82,17 @@ export async function adminUpdateUser(userId: string, _: FormState, formData: Fo
     if (userId === admin.id) return { error: "Vous ne pouvez pas retirer vos propres droits d’administrateur." };
     if ((await activeAdminCount(userId)) === 0) return { error: "Il doit rester au moins un administrateur actif." };
   }
-  await db.user.update({ where: { id: userId }, data: { ...parsed.data, title: parsed.data.title || null } });
+  const department = String(formData.get("department") ?? "").trim().slice(0, 60) || null;
+  let managerId = String(formData.get("managerId") ?? "") || null;
+  if (managerId === userId) return { error: "Une personne ne peut pas être sa propre responsable." };
+  // Pas de boucle : le responsable choisi ne doit pas dépendre (directement ou non) de cette personne.
+  for (let cur = managerId, i = 0; cur && i < 50; i++) {
+    const up = await db.user.findUnique({ where: { id: cur }, select: { managerId: true } });
+    if (up?.managerId === userId) return { error: "Ce choix créerait une boucle de responsables." };
+    cur = up?.managerId ?? null;
+  }
+  if (managerId && !(await db.user.findUnique({ where: { id: managerId } }))) managerId = null;
+  await db.user.update({ where: { id: userId }, data: { name: parsed.data.name, email: parsed.data.email, role: parsed.data.role, title: parsed.data.title || null, department, managerId } });
   done();
   return { ok: "Profil enregistré." };
 }
