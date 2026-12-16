@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { channelMentionItems } from "@/lib/channel-data";
 import { plainText } from "@/lib/emojis";
 import { getChannelForUser, requireUser } from "@/lib/session";
+import { canWrite } from "@/lib/channel-policy";
 import { EmptyState, PageSkeleton } from "@/components/ui";
 import { ChannelHeader, channelLabel } from "@/components/channel-header";
 import { MessageItem, messageInclude, visibleTo } from "@/components/message";
@@ -88,7 +89,11 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
   // Réglage « plus anciennes d'abord » : même fenêtre (pagination du lot A), affichée du plus ancien au plus récent.
   const oldestFirst = user.channelOldestFirst;
   const ordered = oldestFirst ? [...threads].reverse() : threads;
-  const newPost = isMember && <NewPostCard channelId={channel.id} channelName={channelLabel(channel)} mentions={mentions} me={{ id: user.id, name: user.name, color: user.avatarColor }} />;
+  const canPost = canWrite(channel, membership?.role, false);
+  const canReply = canWrite(channel, membership?.role, true);
+  const newPost = isMember && !canPost ? (
+    <p className="rounded-lg border border-dashed border-line bg-white px-4 py-3 text-sm text-muted">Canal modéré : seuls les propriétaires de l’équipe peuvent y publier. Vous pouvez {canReply ? "répondre aux publications et " : ""}réagir.</p>
+  ) : isMember && <NewPostCard channelId={channel.id} channelName={channelLabel(channel)} mentions={mentions} me={{ id: user.id, name: user.name, color: user.avatarColor }} />;
   const older_ = moreHref ? (
     <LoadMore href={moreHref} label="Afficher les publications plus anciennes" />
   ) : (
@@ -135,7 +140,11 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
                   )}
                   {isMember && !t.deletedAt && (
                     <div className="border-t border-line">
-                      <ReplyBox channelId={channel.id} parentId={t.id} mentions={mentions} />
+                      {canReply ? (
+                        <ReplyBox channelId={channel.id} parentId={t.id} mentions={mentions} />
+                      ) : (
+                        <p className="px-4 py-2.5 text-xs text-muted">Seuls les propriétaires de l’équipe peuvent répondre dans ce canal.</p>
+                      )}
                     </div>
                   )}
                 </article>

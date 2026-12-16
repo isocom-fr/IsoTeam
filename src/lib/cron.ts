@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { plainText } from "@/lib/emojis";
 import { mailTaskNotifications, notifyChannelMessage, notifyChatMessage } from "@/lib/notify";
 import { prepareContent } from "@/lib/rich";
+import { canWrite, policyError } from "@/lib/channel-policy";
 import { boardAudience } from "@/lib/task-events";
 import { renderMail } from "@/lib/mail/template";
 import { mailDriver } from "@/lib/mail/transport";
@@ -146,9 +147,10 @@ export async function runScheduled(now = new Date(), onlyId?: string) {
       notifyChatMessage(s.conversationId, s.authorId, content.body, s.important);
       sent++;
     } else if (s.channelId) {
-      const channel = await db.channel.findUnique({ where: { id: s.channelId }, select: { teamId: true } });
+      const channel = await db.channel.findUnique({ where: { id: s.channelId }, select: { teamId: true, postPolicy: true, replyPolicy: true } });
       const member = channel && (await db.membership.findUnique({ where: { userId_teamId: { userId: s.authorId, teamId: channel.teamId } } }));
       if (!member) { await fail("Vous ne faites plus partie de l’équipe."); continue; }
+      if (!canWrite(channel, member.role, false)) { await fail(policyError(false)); continue; }
       const m = await db.message.create({ data: { channelId: s.channelId, authorId: s.authorId, ...content, subject: s.subject, important: s.important } });
       notifyChannelMessage(m.id);
       sent++;

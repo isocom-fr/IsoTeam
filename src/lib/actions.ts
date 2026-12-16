@@ -11,6 +11,7 @@ import { requireMember, requireUser } from "@/lib/session";
 import { requireConversationMember } from "@/lib/chat";
 import { notifyChannelMessage, notifyChatMessage, notifyTeamAdded } from "@/lib/notify";
 import { getStorage } from "@/lib/storage";
+import { canWrite, policyError } from "@/lib/channel-policy";
 import { prepareContent } from "@/lib/rich";
 import { purgeDeleted, undoDeadline } from "@/lib/deletion";
 import { parisDay, statusExpiry, WORK_LOCATIONS } from "@/lib/status";
@@ -335,6 +336,9 @@ export async function postMessage(channelId: string, _: FormState, formData: For
     const parent = await db.message.findUnique({ where: { id: parentId } });
     if (!parent || parent.channelId !== channelId || parent.parentId || parent.deletedAt) return { error: "Cette conversation n’existe plus." };
   }
+  // Canal modéré : contrôle côté serveur, pas seulement dans l'interface.
+  const membership = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: channel.teamId } }, select: { role: true } });
+  if (!canWrite(channel, membership?.role, !!parentId)) return { error: policyError(!!parentId) };
   const created = await db.message.create({ data: { channelId, authorId: user.id, body, html, parentId, subject, important } });
   notifyChannelMessage(created.id);
   refreshAll();

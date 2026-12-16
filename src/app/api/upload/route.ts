@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { canWrite, policyError } from "@/lib/channel-policy";
 import { NextResponse } from "next/server";
 import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
@@ -35,6 +36,8 @@ export async function POST(req: Request) {
     const parent = await db.message.findUnique({ where: { id: parentId } });
     if (!parent || parent.channelId !== channelId || parent.parentId || parent.deletedAt) return NextResponse.json({ error: "Cette conversation n’existe plus." }, { status: 404 });
   }
+  // Canal modéré : les fichiers postés comme message suivent la même règle que les publications et réponses.
+  if ((asMessage || body) && !canWrite(channel, member.role, !!parentId)) return NextResponse.json({ error: policyError(!!parentId) }, { status: 403 });
   if (files.length === 0 && !body) return NextResponse.json({ error: "Rien à envoyer." }, { status: 400 });
   if (files.length > 10) return NextResponse.json({ error: "10 fichiers maximum à la fois." }, { status: 400 });
 

@@ -65,3 +65,16 @@ export async function setChannelNotifLevel(channelId: string, level: string) {
   });
   revalidatePath("/", "layout");
 }
+
+/** Canal modéré : réservé aux propriétaires de l'équipe (et aux administrateurs). */
+export async function setChannelPolicy(channelId: string, postPolicy: string, replyPolicy: string) {
+  const user = await requireUser();
+  const channel = await db.channel.findUnique({ where: { id: channelId }, select: { teamId: true } });
+  if (!channel) return { error: "Ce canal n’existe plus." };
+  const m = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: channel.teamId } }, select: { role: true } });
+  if (m?.role !== "OWNER" && user.role !== "ADMIN") return { error: "Réservé aux propriétaires de l’équipe." };
+  const ok = (v: string) => (v === "owners" ? "owners" : "all");
+  await db.channel.update({ where: { id: channelId }, data: { postPolicy: ok(postPolicy), replyPolicy: ok(replyPolicy) } });
+  revalidatePath("/", "layout");
+  return {};
+}
