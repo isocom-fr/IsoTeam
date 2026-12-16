@@ -21,6 +21,10 @@ type Row = {
   unread: number;
   favorite: boolean;
   hidden: boolean;
+  notifLevel: string;
+  isOwner: boolean;
+  isDefault: boolean;
+  teamHref: string;
 };
 
 /** Ligne d'un canal : nom (gras si non lu), nombre de non-lus, date de dernière activité, menu « … ». */
@@ -28,6 +32,9 @@ function ChannelRow({ r, showTeam = false }: { r: Row; showTeam?: boolean }) {
   const bold = r.unread > 0;
   return (
     <div data-row data-filter-text={`${r.name} ${r.teamName}`} className="group/ch flex items-center gap-0.5">
+      <ChannelRowMenu
+        data={{ channelId: r.id, name: r.name, href: r.href, teamHref: r.teamHref, favorite: r.favorite, hidden: r.hidden, unread: bold, notifLevel: r.notifLevel, isOwner: r.isOwner, isDefault: r.isDefault }}
+      >
       <ChannelLink href={r.href} className="min-w-0 flex-1">
         {showTeam && <TeamBadge id={r.teamId} name={r.teamName} color={r.teamColor} size={22} />}
         <span className="min-w-0 flex-1">
@@ -45,7 +52,7 @@ function ChannelRow({ r, showTeam = false }: { r: Row; showTeam?: boolean }) {
           </span>
         )}
       </ChannelLink>
-      <ChannelRowMenu channelId={r.id} href={r.href} favorite={r.favorite} hidden={r.hidden} unread={bold} />
+      </ChannelRowMenu>
     </div>
   );
 }
@@ -57,7 +64,7 @@ async function TeamsPanel() {
     orderBy: { name: "asc" },
     include: {
       channels: { orderBy: [{ isDefault: "desc" }, { name: "asc" }] },
-      memberships: { where: { userId: user.id }, select: { hidden: true } },
+      memberships: { where: { userId: user.id }, select: { hidden: true, role: true } },
     },
   });
   const isHidden = (t: (typeof teams)[number]) => Boolean(t.memberships[0]?.hidden);
@@ -88,6 +95,10 @@ async function TeamsPanel() {
         unread: unread.get(c.id) ?? 0,
         favorite: Boolean(st?.favoriteAt),
         hidden: Boolean(st?.hidden),
+        notifLevel: st?.notifLevel ?? "mentions",
+        isOwner: t.memberships[0]?.role === "OWNER",
+        isDefault: c.isDefault,
+        teamHref: `/t/${t.slug}`,
       };
     });
   const favorites = teams
@@ -98,11 +109,12 @@ async function TeamsPanel() {
   const teamBlock = (t: (typeof teams)[number]) => (
     <details key={t.id} open data-group className="group/team mb-1">
       <summary className="group/sum flex cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1.5 hover:bg-black/[0.04] [&::-webkit-details-marker]:hidden">
+        <TeamMenu teamId={t.id} href={`/t/${t.slug}`} name={t.name} hidden={isHidden(t)} isOwner={t.memberships[0]?.role === "OWNER"}>
         <span className="w-2 text-[11px] text-muted transition group-open/team:rotate-90">›</span>
         <TeamBadge id={t.id} name={t.name} color={t.color} size={24} />
         <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold uppercase tracking-wide text-text/90">{t.name}</span>
         {t.visibility === "PRIVATE" && <IconLock width={13} height={13} className="shrink-0 text-muted" />}
-        <TeamMenu teamId={t.id} href={`/t/${t.slug}`} name={t.name} hidden={isHidden(t)} />
+        </TeamMenu>
       </summary>
       <div className="ml-[26px] space-y-px">
         {(() => {

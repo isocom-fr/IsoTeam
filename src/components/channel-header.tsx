@@ -5,6 +5,7 @@ import { MobileBack, JoinBanner } from "@/components/team-bits";
 import { ChannelNotifMenu } from "@/components/client/follow-channel";
 import { ChannelSearch } from "@/components/client/conversation-tools";
 import { Files } from "lucide-react";
+import { ChannelHeaderMenu, type ChannelMenuData } from "@/components/client/channel-sidebar";
 
 export function channelLabel(c: { name: string; isDefault?: boolean }) {
   return c.isDefault ? "Général" : c.name;
@@ -16,6 +17,7 @@ export function ChannelHeader({
   isMember,
   notifLevel,
   actions,
+  menu,
 }: {
   team: { id: string; name: string; slug: string; color: string };
   channel: { id: string; name: string; slug: string; description: string | null; isDefault: boolean };
@@ -23,6 +25,8 @@ export function ChannelHeader({
   /** Notifications du canal pour la personne (menu affiché pour les membres) */
   notifLevel?: string;
   actions?: React.ReactNode;
+  /** « … » de l'en-tête (lot D2) : remplace la cloche et la roue, qui passent dans le menu. */
+  menu?: ChannelMenuData & { oldestFirst: boolean };
 }) {
   return (
     <div className="shrink-0 border-b border-line bg-white">
@@ -41,7 +45,7 @@ export function ChannelHeader({
         <div className="ml-auto flex items-center gap-1">
           <ChannelSearch channelId={channel.id} />
           {actions}
-          {isMember && notifLevel !== undefined && <ChannelNotifMenu channelId={channel.id} level={notifLevel} />}
+          {!menu && isMember && notifLevel !== undefined && <ChannelNotifMenu channelId={channel.id} level={notifLevel} />}
           <Link
             href={`/t/${team.slug}/${channel.slug}/files`}
             className="inline-flex items-center gap-1.5 rounded px-2 py-1.5 text-sm text-muted hover:bg-black/5 hover:text-navy"
@@ -51,7 +55,8 @@ export function ChannelHeader({
             <Files size={18} strokeWidth={1.75} aria-hidden />
             <span className="hidden sm:inline">Fichiers</span>
           </Link>
-          {isMember && (
+          {menu && <ChannelHeaderMenu data={menu} oldestFirst={menu.oldestFirst} />}
+          {!menu && isMember && (
             <Link
               href={`/t/${team.slug}/${channel.slug}/about`}
               className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-navy"

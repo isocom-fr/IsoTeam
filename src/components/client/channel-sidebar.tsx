@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { markChannelRead, setChannelFavorite, setChannelHidden } from "@/lib/channel-actions";
-import { setTeamHidden } from "@/lib/list-actions";
-import { MoreMenu } from "@/components/client/message-actions";
+import { hideAllChannels, markChannelRead, setChannelFavorite, setChannelHidden, setChannelNotifLevel } from "@/lib/channel-actions";
+import { setListPref, setTeamHidden } from "@/lib/list-actions";
+import { deleteChannel, deleteTeam, leaveTeam } from "@/lib/actions";
+import { CHANNEL_NOTIF_LEVELS } from "@/lib/channel-notif";
+import { ContextArea, MoreMenu, type MenuItem } from "@/components/client/menu";
 import { ListSearch, useDomFilter } from "@/components/client/list-filter";
-import { Eye, EyeOff, LayoutGrid } from "lucide-react";
-import { IconCheck, IconEye, IconEyeOff, IconLink, IconMore, IconStar } from "@/components/icons";
+import { ArrowDownToLine, Bell, CheckCheck, Eye, EyeOff, LayoutGrid, Link2, LogOut, Pencil, Plus, Settings2, Star, Trash2, UserPlus, Users } from "lucide-react";
 
 /** Marque le canal ouvert comme lu, à l'ouverture puis à chaque nouveau message affiché. */
 export function MarkChannelRead({ channelId, stamp }: { channelId: string; stamp: string }) {
@@ -45,106 +46,81 @@ export function HiddenChannels({ count, children }: { count: number; children: R
   );
 }
 
-/** Menu « … » d'un canal dans la liste : favori, masquer, marquer comme lu, copier le lien. */
-export function ChannelRowMenu({
-  channelId,
-  href,
-  favorite,
-  hidden,
-  unread,
-}: {
+export type ChannelMenuData = {
   channelId: string;
+  name: string;
   href: string;
+  teamHref: string;
   favorite: boolean;
   hidden: boolean;
   unread: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [pending, start] = useTransition();
+  notifLevel: string;
+  isOwner: boolean;
+  isDefault: boolean;
+};
+
+const copyUrl = (href: string) => void navigator.clipboard?.writeText(new URL(href, window.location.origin).toString());
+
+/** Menu d'un canal, dans l'ordre de Teams (lot D2) : partagé par la liste et l'en-tête du canal. */
+export function channelMenuItems(c: ChannelMenuData, start: (fn: () => Promise<unknown>) => void, push: (href: string) => void, extra: MenuItem[] = []): MenuItem[] {
+  return [
+    ...extra,
+    {
+      label: "Gérer les notifications",
+      icon: Bell,
+      sep: extra.length > 0,
+      children: CHANNEL_NOTIF_LEVELS.map((l) => ({ label: l.label, checked: l.id === c.notifLevel, onSelect: () => start(() => setChannelNotifLevel(c.channelId, l.id)) })),
+    },
+    { label: c.favorite ? "Retirer des favoris" : "Ajouter aux favoris", icon: Star, onSelect: () => start(() => setChannelFavorite(c.channelId, !c.favorite)) },
+    { label: c.hidden ? "Afficher" : "Masquer", icon: c.hidden ? Eye : EyeOff, onSelect: () => start(() => setChannelHidden(c.channelId, !c.hidden)) },
+    c.unread
+      ? { label: "Marquer comme lu", icon: CheckCheck, onSelect: () => start(() => markChannelRead(c.channelId)) }
+      : { label: "Marquer comme non lu", icon: EyeOff, hidden: true, onSelect: () => {} },
+    { label: "Modifier le canal", icon: Pencil, sep: true, onSelect: () => push(`${c.href}/about#parametres`) },
+    { label: "Gérer le canal", icon: Settings2, onSelect: () => push(`${c.href}/about`) },
+    { label: "Accéder à l’équipe", icon: Users, onSelect: () => push(c.teamHref) },
+    { label: "Copier le lien", icon: Link2, onSelect: () => copyUrl(c.href) },
+    {
+      label: "Supprimer le canal",
+      icon: Trash2,
+      danger: true,
+      sep: true,
+      hidden: !c.isOwner || c.isDefault,
+      onSelect: () => {
+        if (window.confirm(`Supprimer le canal ${c.name} avec ses publications et ses fichiers ? Cette action est définitive.`)) start(() => deleteChannel(c.channelId));
+      },
+    },
+  ];
+}
+
+function useStart() {
+  const [, startT] = useTransition();
   const router = useRouter();
-  const ref = useRef<HTMLDivElement>(null);
+  const start = (fn: () => Promise<unknown>) => startT(async () => { await fn(); router.refresh(); });
+  return { start, push: (h: string) => router.push(h) };
+}
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  const run = (fn: () => Promise<unknown>) => () =>
-    start(async () => {
-      await fn();
-      setOpen(false);
-      router.refresh();
-    });
-
-  const item = "flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] text-text hover:bg-black/[0.05] disabled:opacity-50";
+/** Ligne d'un canal dans la liste : « … », clic droit et appui long (lot D2). */
+export function ChannelRowMenu({ data, children }: { data: ChannelMenuData; children: React.ReactNode }) {
+  const { start, push } = useStart();
+  const items = channelMenuItems(data, start, push);
   return (
-    <div ref={ref} className="relative shrink-0">
-      <button
-        type="button"
-        aria-label="Options du canal"
-        aria-expanded={open}
-        aria-haspopup="menu"
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setOpen(!open);
-        }}
-        className="rounded p-0.5 text-muted opacity-0 hover:bg-black/5 hover:text-text focus:opacity-100 group-hover/ch:opacity-100 aria-expanded:opacity-100"
-      >
-        <IconMore width={16} height={16} />
-      </button>
-      {open && (
-        <div role="menu" className="absolute right-0 top-full z-40 mt-1 w-56 overflow-hidden rounded-lg border border-line bg-white py-1 shadow-xl">
-          <button role="menuitem" type="button" disabled={pending} className={item} onClick={run(() => setChannelFavorite(channelId, !favorite))}>
-            <IconStar width={16} height={16} className={favorite ? "fill-current text-orange" : "text-muted"} />
-            {favorite ? "Retirer des favoris" : "Ajouter aux favoris"}
-          </button>
-          <button role="menuitem" type="button" disabled={pending} className={item} onClick={run(() => setChannelHidden(channelId, !hidden))}>
-            {hidden ? <IconEye width={16} height={16} className="text-muted" /> : <IconEyeOff width={16} height={16} className="text-muted" />}
-            {hidden ? "Afficher" : "Masquer"}
-          </button>
-          {unread && (
-            <button role="menuitem" type="button" disabled={pending} className={item} onClick={run(() => markChannelRead(channelId))}>
-              <IconCheck width={16} height={16} className="text-muted" />
-              Marquer comme lu
-            </button>
-          )}
-          <button
-            role="menuitem"
-            type="button"
-            className={item}
-            onClick={() => {
-              navigator.clipboard
-                ?.writeText(new URL(href, window.location.origin).toString())
-                .then(() => {
-                  setCopied(true);
-                  setTimeout(() => {
-                    setCopied(false);
-                    setOpen(false);
-                  }, 900);
-                })
-                .catch(() => {});
-            }}
-          >
-            <IconLink width={16} height={16} className="text-muted" />
-            {copied ? "Lien copié" : "Copier le lien"}
-          </button>
-        </div>
-      )}
-    </div>
+    <ContextArea items={items} label={`Options du canal ${data.name}`}>
+      {children}
+      <span className="shrink-0 opacity-0 focus-within:opacity-100 group-hover/ch:opacity-100 max-md:opacity-100 [&:has([aria-expanded=true])]:opacity-100">
+        <MoreMenu label="Options du canal" items={items} className="rounded p-0.5 text-muted hover:bg-black/5 hover:text-text" />
+      </span>
+    </ContextArea>
   );
+}
+
+/** « … » de l'en-tête d'un canal (lot D2). */
+export function ChannelHeaderMenu({ data, oldestFirst }: { data: ChannelMenuData; oldestFirst: boolean }) {
+  const { start, push } = useStart();
+  const items = channelMenuItems(data, start, push, [
+    { label: "Consulter les nouvelles publications en bas", icon: ArrowDownToLine, checked: oldestFirst, onSelect: () => start(() => setListPref("channelOldestFirst", !oldestFirst)) },
+  ]);
+  return <MoreMenu label="Autres options du canal" items={items} />;
 }
 
 /** Filtre texte de la liste des équipes et canaux (Ctrl+Maj+F), insensible aux accents. */
@@ -168,24 +144,51 @@ export function TeamsFilter({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Menu « … » d'une équipe dans la liste : vue d'ensemble, masquer / afficher. */
-export function TeamMenu({ teamId, href, name, hidden }: { teamId: string; href: string; name: string; hidden: boolean }) {
-  const router = useRouter();
-  const [, start] = useTransition();
-  return (
+/** Menu d'une équipe dans la liste (lot D2) : « … », clic droit et appui long. Un membre ne voit que ce qu'il peut faire. */
+export function TeamMenu({ teamId, href, name, hidden, isOwner, children }: { teamId: string; href: string; name: string; hidden: boolean; isOwner: boolean; children?: React.ReactNode }) {
+  const { start, push } = useStart();
+  const items: MenuItem[] = [
+    { label: "Masquer tous les canaux", icon: EyeOff, onSelect: () => start(() => hideAllChannels(teamId)) },
+    hidden
+      ? { label: "Afficher l’équipe", icon: Eye, onSelect: () => start(() => setTeamHidden(teamId, false)) }
+      : { label: "Masquer l’équipe", icon: EyeOff, onSelect: () => start(() => setTeamHidden(teamId, true)) },
+    { label: "Ajouter un membre", icon: UserPlus, sep: true, hidden: !isOwner, onSelect: () => push(`${href}/settings#membres`) },
+    { label: "Ajouter un canal", icon: Plus, onSelect: () => push(`${href}/new-channel`) },
+    { label: isOwner ? "Gérer l’équipe" : "Membres de l’équipe", icon: Settings2, onSelect: () => push(`${href}/settings`) },
+    { label: "Vue d’ensemble, membres et fichiers", icon: LayoutGrid, onSelect: () => push(href) },
+    { label: "Copier le lien", icon: Link2, onSelect: () => copyUrl(href) },
+    {
+      label: "Quitter l’équipe",
+      icon: LogOut,
+      sep: true,
+      onSelect: () => {
+        if (window.confirm(`Quitter l’équipe ${name} ?`)) start(() => leaveTeam(teamId));
+      },
+    },
+    {
+      label: "Supprimer l’équipe",
+      icon: Trash2,
+      danger: true,
+      hidden: !isOwner,
+      onSelect: () => {
+        if (window.confirm(`Supprimer l’équipe ${name}, ses canaux, publications et fichiers ? Cette action est définitive.`)) start(() => deleteTeam(teamId));
+      },
+    },
+  ];
+  const menu = (
     <span
       onClick={(e) => e.preventDefault()}
       className="opacity-0 group-hover/sum:opacity-100 focus-within:opacity-100 [&:has([aria-expanded=true])]:opacity-100 max-md:opacity-100"
     >
-      <MoreMenu
-        label={`Options de l’équipe ${name}`}
-        items={[
-          { label: "Vue d’ensemble, membres et fichiers", icon: LayoutGrid, onSelect: () => router.push(href) },
-          hidden
-            ? { label: "Afficher l’équipe", icon: Eye, onSelect: () => start(() => setTeamHidden(teamId, false)) }
-            : { label: "Masquer l’équipe", icon: EyeOff, onSelect: () => start(() => setTeamHidden(teamId, true)) },
-        ]}
-      />
+      <MoreMenu label={`Options de l’équipe ${name}`} items={items} className="rounded p-0.5 text-muted hover:bg-black/5 hover:text-text" />
     </span>
+  );
+  return children ? (
+    <ContextArea as="span" className="flex min-w-0 flex-1 items-center gap-2" items={items} label={`Options de l’équipe ${name}`}>
+      {children}
+      {menu}
+    </ContextArea>
+  ) : (
+    menu
   );
 }

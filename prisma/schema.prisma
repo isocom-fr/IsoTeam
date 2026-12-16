@@ -448,6 +448,8 @@ model ActivityState {
   userId    String
   key       String
   read      Boolean
+  /// Retirée de ma liste Activité (« Supprimer », lot D2)
+  dismissed Boolean  @default(false)
   updatedAt DateTime @updatedAt
 
   @@id([userId, key])
@@ -508,6 +510,8 @@ model ChannelState {
   /// Notifications du canal : « all » (publications et réponses), « posts », « mentions » (défaut), « off » (même @canal)
   notifLevel String    @default("mentions")
   lastReadAt DateTime?
+  /// « Marquer comme non lu » sans message d'autrui après lastReadAt (sur ma propre publication, lot D2)
+  markedUnread Boolean @default(false)
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   channel    Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
 

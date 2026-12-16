@@ -66,7 +66,7 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
     <div className="flex min-h-0 flex-1">
       <aside className={`${selected ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-r border-line bg-panel md:w-[380px]`}>
         <div className="px-4 pb-2 pt-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h1 className="font-display text-lg font-bold text-navy">Notifications</h1>
             <ActivityTools hasUnread={unreadCount > 0} />
           </div>
@@ -82,7 +82,7 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
             ))}
           </div>
         </div>
-        <ul className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+        <ul id="activity-list" className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-2 pb-4">
           {items.length === 0 && (
             <li className="p-4">
               <EmptyState title={filtre === "non-lus" ? "Tout est lu" : filtre === "taches" ? "Aucune notification de tâche" : "Rien de neuf"}>
@@ -97,7 +97,8 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
           {items.map((i) => {
             const active = selected === i.threadId && (!i.messageId || !focus || focus === i.messageId);
             return (
-              <li key={i.key} data-unread={!i.read || undefined} className="group/item relative">
+              <li key={i.key} data-row data-filter-text={`${i.who.name} ${i.text} ${i.team} ${i.channel}`} data-unread={!i.read || undefined} className="group/item relative">
+                <ActivityItemMenu activityKey={i.key} read={i.read} channelId={i.channelId} conversationId={i.conversationId ?? (i.threadId.startsWith("c:") ? i.threadId.slice(2) : undefined)}>
                 <Link
                   href={href(filtre, i.threadId, i.messageId)}
                   className={`mb-1 flex gap-3 rounded-md px-3 py-2.5 pr-8 transition ${active ? "bg-white" : "hover:bg-white"}`}
@@ -120,9 +121,7 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
                     <span className="block truncate text-[11.5px] uppercase tracking-wide text-muted">{i.team} › <span className="normal-case">{i.channel}</span></span>
                   </span>
                 </Link>
-                <div className="absolute right-1 top-2 opacity-100 sm:opacity-0 sm:group-hover/item:opacity-100 sm:focus-within:opacity-100 [&:has([aria-expanded=true])]:opacity-100">
-                  <ActivityItemMenu activityKey={i.key} read={i.read} />
-                </div>
+                </ActivityItemMenu>
               </li>
             );
           })}

@@ -46,7 +46,7 @@ async function About({ params }: { params: Promise<{ team: string; channel: stri
         <p className="text-sm text-muted">Créé le {channel.createdAt.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" })}.</p>
 
         {membership ? (
-          <ActionForm action={updateChannel.bind(null, channel.id)} className="card space-y-4 p-5">
+          <div id="parametres" className="scroll-mt-4"><ActionForm action={updateChannel.bind(null, channel.id)} className="card space-y-4 p-5">
             <h2 className="font-display text-lg font-bold text-ink">Paramètres du canal</h2>
             <div>
               <label className="label" htmlFor="name">Nom</label>
@@ -58,7 +58,7 @@ async function About({ params }: { params: Promise<{ team: string; channel: stri
               <textarea className="input min-h-20" id="description" name="description" defaultValue={channel.description ?? ""} maxLength={200} />
             </div>
             <div className="flex justify-end"><SubmitButton pendingText="Enregistrement…">Enregistrer</SubmitButton></div>
-          </ActionForm>
+          </ActionForm></div>
         ) : (
           <div className="card p-5">
             <h2 className="font-display text-lg font-bold text-ink">À propos de ce canal</h2>

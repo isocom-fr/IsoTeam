@@ -40,6 +40,7 @@ export function ConversationRow({ c, preview = true }: { c: ConversationRowData;
       data-muted={c.muted || undefined}
       className="group/row relative"
     >
+      <ConversationRowMenu conversationId={c.id} unread={unread} pinned={c.pinned} muted={c.muted} sectionId={c.sectionId} isGroup={c.isGroup}>
       <ChannelLink href={`/conversations/${c.id}`} className={`${preview ? "!items-start !py-2" : "!py-1.5"} !gap-3 pr-8`}>
         <ConvAvatar isGroup={c.isGroup} others={c.others} photoId={c.photoId} size={preview ? undefined : 24} />
         <span className="min-w-0 flex-1">
@@ -58,9 +59,7 @@ export function ConversationRow({ c, preview = true }: { c: ConversationRowData;
           )}
         </span>
       </ChannelLink>
-      <div className="absolute right-1 top-1.5 opacity-100 sm:opacity-0 sm:group-hover/row:opacity-100 sm:focus-within:opacity-100 [&:has([aria-expanded=true])]:opacity-100">
-        <ConversationRowMenu conversationId={c.id} unread={unread} pinned={c.pinned} muted={c.muted} sectionId={c.sectionId} />
-      </div>
+      </ConversationRowMenu>
     </li>
   );
 }

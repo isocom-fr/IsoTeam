@@ -1,5 +1,7 @@
 "use server";
 
+import { remindTime, type ReminderWhen } from "@/lib/reminder-times";
+
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
@@ -71,20 +73,8 @@ export async function setThreadFollow(messageId: string, follow: boolean) {
   revalidatePath("/", "layout");
 }
 
-const DELAYS = { "20m": 20 * 60_000, "1h": 3600_000, "3h": 3 * 3600_000 } as const;
-export type ReminderWhen = keyof typeof DELAYS | "tomorrow" | "monday";
-
-/** Heure de rappel : délai, demain 9 h ou lundi prochain 9 h (heure de Paris). */
-function remindTime(when: ReminderWhen, now = new Date()) {
-  if (when in DELAYS) return new Date(now.getTime() + DELAYS[when as keyof typeof DELAYS]);
-  const wd = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", weekday: "short" }).format(now);
-  const idx = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(wd);
-  const days = when === "tomorrow" ? 1 : 7 - Math.max(idx, 0);
-  return new Date(parisMidnight(now, days).getTime() + 9 * 3600_000);
-}
-
 /** « Rappelez-le moi » sur un message de canal ou de conversation. */
-export async function createReminder(kind: "message" | "chat", id: string, when: ReminderWhen) {
+export async function createReminder(kind: "message" | "chat", id: string, when: ReminderWhen | { at: string }) {
   const user = await requireUser();
   if (kind === "message") {
     const m = await db.message.findUnique({ where: { id }, select: { channel: { select: { teamId: true } } } });
@@ -96,7 +86,9 @@ export async function createReminder(kind: "message" | "chat", id: string, when:
   }
   const pending = await db.reminder.count({ where: { userId: user.id, sentAt: null } });
   if (pending >= 200) throw new Error("Trop de rappels en attente.");
-  const remindAt = remindTime(when);
+  // Heure personnalisée : dans le futur, au plus un an.
+  const remindAt = typeof when === "object" ? new Date(when.at) : remindTime(when);
+  if (Number.isNaN(remindAt.getTime()) || remindAt.getTime() < Date.now() - 60_000 || remindAt.getTime() > Date.now() + 366 * 86400_000) throw new Error("Choisissez une date à venir.");
   await db.reminder.create({ data: { userId: user.id, remindAt, ...(kind === "message" ? { messageId: id } : { chatMessageId: id }) } });
   return { remindAt: remindAt.toISOString() };
 }
