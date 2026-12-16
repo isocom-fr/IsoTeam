@@ -22,7 +22,7 @@ import { ConvAvatar } from "@/components/conv-avatar";
 import { ChatComposer, MarkRead, ParticipantsMenu, AddPeopleForm } from "@/components/client/chat";
 import { ChatBubble, DeletedNotice } from "@/components/client/message-actions";
 import { Reactions } from "@/components/client/reactions";
-import { AutoRefresh, LocalTime } from "@/components/client/misc";
+import { AutoRefresh, LocalTime, RefreshAfter } from "@/components/client/misc";
 import { ConversationScroller, LoadMore, UnreadMarks } from "@/components/client/history";
 import { historyWindow, MAX_WINDOW } from "@/lib/history";
 
@@ -311,7 +311,9 @@ export async function ConversationView({
       <MarkRead conversationId={conv.id} lastId={last?.id ?? null} />
       </>
       )}
-      <AutoRefresh ms={3000} />
+      <AutoRefresh scope={`c:${conv.id}`} />
+      {/* Frappe : l'indication expire au bout de 8 s sans changement en base, une relecture la fait disparaître. */}
+      {typing.length > 0 && <RefreshAfter ms={8500} stamp={conv.members.map((m) => m.typingAt?.getTime() ?? 0).join(",")} />}
     </div>
   );
 }

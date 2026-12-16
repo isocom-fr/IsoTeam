@@ -79,7 +79,7 @@ export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { 
           </div>
         </div>
       )}
-      <AutoRefresh ms={5000} />
+      <AutoRefresh scope={`fil:${root.id}`} />
     </div>
   );
 }

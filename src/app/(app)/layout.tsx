@@ -5,7 +5,7 @@ import { LogoMark } from "@/components/logo";
 import { Avatar } from "@/components/ui";
 import { IconSearch } from "@/components/icons";
 import { AppLinksGrid, MobileNav, RailNav } from "@/components/client/nav";
-import { Presence, CodeCopy } from "@/components/client/misc";
+import { Presence, CodeCopy, LiveRefresh } from "@/components/client/misc";
 import { unreadByConversation } from "@/lib/chat";
 import { loadActivity } from "@/lib/activity";
 import { currentStatus, STATUS_DURATIONS, WORK_LOCATIONS } from "@/lib/status";
@@ -160,6 +160,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <div className="flex h-dvh flex-col overflow-clip">
       <Presence />
       <CodeCopy />
+      <LiveRefresh />
       <ReplyShortcuts />
       <FocusFromNotification />
       <QuoteLinks />
