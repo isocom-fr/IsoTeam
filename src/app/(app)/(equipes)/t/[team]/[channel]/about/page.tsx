@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { db } from "@/lib/db";
-import { deleteChannel, mergeChannel, updateChannel } from "@/lib/actions";
+import { addChannelMembers, deleteChannel, mergeChannel, updateChannel } from "@/lib/actions";
+import { ChannelMemberRow } from "@/components/client/private-channel";
 import { getChannelForUser, requireUser } from "@/lib/session";
 import { PageSkeleton } from "@/components/ui";
 import { ChannelHeader } from "@/components/channel-header";
@@ -11,7 +12,17 @@ async function About({ params }: { params: Promise<{ team: string; channel: stri
   const { team: teamSlug, channel: channelSlug } = await params;
   const user = await requireUser();
   const { team, channel, membership } = await getChannelForUser(teamSlug, channelSlug, user.id);
-  const canMerge = !channel.isDefault && (membership?.role === "OWNER" || user.role === "ADMIN");
+  const privateChannel = channel.visibility === "private";
+  // Canal privé (lot C6) : pas de fusion.
+  const canMerge = !channel.isDefault && !privateChannel && (membership?.role === "OWNER" || user.role === "ADMIN");
+  const channelMembers = privateChannel
+    ? await db.channelMember.findMany({ where: { channelId: channel.id }, include: { user: { select: { id: true, name: true, title: true } } }, orderBy: [{ role: "desc" }, { user: { name: "asc" } }] })
+    : [];
+  const me = channelMembers.find((m) => m.userId === user.id);
+  const canManage = !!me && (me.role === "owner" || membership?.role === "OWNER");
+  const candidates = canManage
+    ? await db.membership.findMany({ where: { teamId: team.id, user: { active: true }, userId: { notIn: channelMembers.map((m) => m.userId) } }, select: { user: { select: { id: true, name: true } } }, orderBy: { user: { name: "asc" } } })
+    : [];
   const [messages, files, posters, targets] = await Promise.all([
     db.message.count({ where: { channelId: channel.id, deletedAt: null } }),
     db.file.count({ where: { channelId: channel.id } }),
@@ -20,7 +31,7 @@ async function About({ params }: { params: Promise<{ team: string; channel: stri
       ? db.team.findMany({
           where: user.role === "ADMIN" ? {} : { id: team.id },
           orderBy: { name: "asc" },
-          include: { channels: { where: { id: { not: channel.id } }, orderBy: [{ isDefault: "desc" }, { name: "asc" }] } },
+          include: { channels: { where: { id: { not: channel.id }, visibility: { not: "private" } }, orderBy: [{ isDefault: "desc" }, { name: "asc" }] } },
         })
       : Promise.resolve([]),
   ]);
@@ -43,6 +54,28 @@ async function About({ params }: { params: Promise<{ team: string; channel: stri
             </div>
           ))}
         </dl>
+        {privateChannel && (
+          <section className="card space-y-3 p-5">
+            <h2 className="flex items-center gap-1.5 font-semibold">🔒 Membres du canal privé ({channelMembers.length})</h2>
+            <p className="text-xs text-muted">Seules ces personnes voient le canal, ses messages et ses fichiers. Quitter l’équipe retire aussi du canal.</p>
+            <ul className="divide-y divide-line">
+              {channelMembers.map((m) => (
+                <ChannelMemberRow key={m.userId} channelId={channel.id} person={m.user} role={m.role} canManage={canManage} isMe={m.userId === user.id} />
+              ))}
+            </ul>
+            {canManage && candidates.length > 0 && (
+              <ActionForm action={addChannelMembers.bind(null, channel.id)} className="space-y-2 border-t border-line pt-3" resetOnOk>
+                <p className="text-xs font-semibold">Ajouter des membres de l’équipe</p>
+                <div className="flex max-h-40 flex-wrap gap-x-4 gap-y-1 overflow-y-auto text-sm">
+                  {candidates.map((c) => (
+                    <label key={c.user.id} className="flex items-center gap-1.5"><input type="checkbox" name="members" value={c.user.id} /> {c.user.name}</label>
+                  ))}
+                </div>
+                <SubmitButton pendingText="Ajout…">Ajouter</SubmitButton>
+              </ActionForm>
+            )}
+          </section>
+        )}
         <p className="text-sm text-muted">Créé le {channel.createdAt.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" })}.</p>
 
         {membership ? (

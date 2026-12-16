@@ -143,6 +143,7 @@ export async function adminSetUserAccess(userId: string, _: FormState, formData:
     }
     if (!next) {
       ops.push(db.membership.delete({ where: { id: current!.id } }));
+      ops.push(db.channelMember.deleteMany({ where: { userId, channel: { teamId: t.id } } })); // canaux privés (lot C6)
       events.push({ teamId: t.id, actorId: admin.id, targetId: userId, kind: "removed" });
     } else if (current) {
       ops.push(db.membership.update({ where: { id: current.id }, data: { role: next } }));
@@ -193,7 +194,10 @@ export async function adminSetTeamRole(membershipId: string, role: "OWNER" | "ME
     const owners = await db.membership.count({ where: { teamId: m.teamId, role: "OWNER" } });
     if (owners <= 1) throw new Error("Une équipe doit garder au moins un propriétaire.");
   }
-  if (role === "NONE") await db.membership.delete({ where: { id: membershipId } });
+  if (role === "NONE") {
+    await db.membership.delete({ where: { id: membershipId } });
+    await db.channelMember.deleteMany({ where: { userId: m.userId, channel: { teamId: m.teamId } } }); // canaux privés (lot C6)
+  }
   else await db.membership.update({ where: { id: membershipId }, data: { role } });
   if (role !== m.role) {
     await logTeamEvents([{ teamId: m.teamId, actorId: admin.id, targetId: m.userId, kind: role === "NONE" ? "removed" : role === "OWNER" ? "owner" : "member" }]);

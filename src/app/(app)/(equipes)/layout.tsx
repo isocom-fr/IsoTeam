@@ -26,6 +26,7 @@ type Row = {
   isOwner: boolean;
   isDefault: boolean;
   teamHref: string;
+  private: boolean;
 };
 
 /** Ligne d'un canal : nom (gras si non lu), nombre de non-lus, date de dernière activité, menu « … ». */
@@ -39,7 +40,10 @@ function ChannelRow({ r, showTeam = false }: { r: Row; showTeam?: boolean }) {
       <ChannelLink href={r.href} className="min-w-0 flex-1">
         {showTeam && <TeamBadge id={r.teamId} name={r.teamName} color={r.teamColor} size={22} />}
         <span className="min-w-0 flex-1">
-          <span className={`block truncate ${bold ? "font-bold text-text" : ""}`}>{r.name}</span>
+          <span className={`flex items-center gap-1 truncate ${bold ? "font-bold text-text" : ""}`}>
+            <span className="truncate">{r.name}</span>
+            {r.private && <IconLock width={12} height={12} className="shrink-0 text-muted" aria-label="Canal privé" />}
+          </span>
           {showTeam && <span className="block truncate text-[11px] font-normal uppercase tracking-wide text-muted">{r.teamName}</span>}
         </span>
         {bold && (
@@ -101,6 +105,7 @@ async function TeamsPanel() {
         isOwner: t.memberships[0]?.role === "OWNER",
         isDefault: c.isDefault,
         teamHref: `/t/${t.slug}`,
+        private: c.visibility === "private",
       };
     });
   const favorites = teams

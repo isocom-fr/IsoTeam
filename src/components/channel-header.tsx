@@ -20,7 +20,7 @@ export function ChannelHeader({
   tab,
 }: {
   team: { id: string; name: string; slug: string; color: string };
-  channel: { id: string; name: string; slug: string; description: string | null; isDefault: boolean };
+  channel: { id: string; name: string; slug: string; description: string | null; isDefault: boolean; visibility?: string };
   isMember: boolean;
   /** Notifications du canal pour la personne (menu affiché pour les membres) */
   notifLevel?: string;
@@ -40,6 +40,7 @@ export function ChannelHeader({
           <div className="min-w-0">
             <h1 className="truncate text-[18px] font-bold leading-tight text-text" title={channel.description ?? undefined}>
               {channelLabel(channel)}
+              {channel.visibility === "private" && <span className="ml-1.5 align-middle text-sm" title="Canal privé : visible des seuls membres choisis" aria-label="Canal privé">🔒</span>}
             </h1>
             <p className="truncate text-xs text-muted">{team.name}</p>
           </div>
