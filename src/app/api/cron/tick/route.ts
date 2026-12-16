@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { processOutbox, purgeOutbox } from "@/lib/mail/outbox";
 import { purgeDeleted } from "@/lib/deletion";
+import { purgeAudit } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
 import { runDueReminders, runReminders, runScheduled, runWeeklyDigest } from "@/lib/cron";
 
@@ -33,6 +34,8 @@ export async function POST(req: Request) {
   if (now.getUTCMinutes() === 0) {
     await step("purgeEmails", () => purgeOutbox());
     await step("purgeMessages", () => purgeDeleted());
+    // Journal d'audit : lignes de plus de 2 ans, une fois par jour (3 h UTC).
+    if (now.getUTCHours() === 3) await step("purgeJournal", () => purgeAudit(now));
   }
   if (Number(result.planifies) > 0) revalidatePath("/", "layout");
   return NextResponse.json(result);
