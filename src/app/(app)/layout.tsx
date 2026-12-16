@@ -93,7 +93,21 @@ async function UserMenu() {
   const { user, links } = await navData();
   const status = currentStatus(user);
   return (
-    <Popover label="Mon compte" width={288} button={<span className="rounded-full ring-2 ring-white/70"><Avatar id={user.id} name={user.name} color={user.avatarColor} size={30} /></span>}>
+    <Popover
+      label="Mon compte"
+      width={288}
+      button={
+        <span className="relative rounded-full ring-2 ring-white/70">
+          <Avatar id={user.id} name={user.name} color={user.avatarColor} size={30} />
+          {/* Notifications suspendues : petite pastille cloche barrée. */}
+          {user.notifPausedUntil && user.notifPausedUntil > new Date() && (
+            <span className="absolute -left-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-[9px] text-navy" title="Notifications suspendues" aria-label="Notifications suspendues">
+              🔕
+            </span>
+          )}
+        </span>
+      }
+    >
       <div>
         <div className="mb-2 flex items-center justify-between">
           <span className="font-display text-sm font-bold text-navy">ISOCOM</span>
@@ -108,7 +122,7 @@ async function UserMenu() {
           </div>
         </div>
         {/* La personne affiche ce menu : elle utilise IsoTeams en ce moment (son dernier signal peut dater de son arrivée). */}
-        <PresencePicker userId={user.id} chosen={chosenPresence(user)} current={effectivePresence({ ...user, lastSeenAt: new Date() })} until={chosenPresence(user) && user.presenceExpiresAt ? user.presenceExpiresAt.toISOString() : null} />
+        <PresencePicker userId={user.id} chosen={chosenPresence(user)} current={effectivePresence({ ...user, lastSeenAt: new Date() })} until={chosenPresence(user) && user.presenceExpiresAt ? user.presenceExpiresAt.toISOString() : null} pausedUntil={user.notifPausedUntil && user.notifPausedUntil > new Date() ? user.notifPausedUntil.toISOString() : null} />
         <StatusForm
           message={status.message ?? ""}
           location={status.location ?? ""}

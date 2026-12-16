@@ -72,7 +72,7 @@ async function Account() {
       </section>
       <section id="preferences" className="card scroll-mt-4 space-y-3 p-5">
         <h2 className="font-semibold">Son, résumé et prise en main</h2>
-        <MoreSettings weekly={user.weeklyDigest} mailOn={mailDriver() !== "off"} />
+        <MoreSettings weekly={user.weeklyDigest} mailOn={mailDriver() !== "off"} sound={user.notifSound} tabFlash={user.tabFlash} />
       </section>
       {gmailEnabled() && (
         <section id="mail" className="card scroll-mt-4 space-y-3 p-5">

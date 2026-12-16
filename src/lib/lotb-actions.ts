@@ -189,3 +189,26 @@ export async function hideConversation(conversationId: string) {
   if (r.count === 0) throw new Error("Conversation introuvable.");
   revalidatePath("/conversations", "layout");
 }
+
+/** Suspendre les notifications (lot C4) : 1 h, 2 h, jusqu'à demain 8 h (heure de Paris), ou reprendre (null). */
+export async function setNotifPause(until: "1h" | "2h" | "tomorrow" | null) {
+  const user = await requireUser();
+  const now = new Date();
+  // Demain 8 h à Paris : minuit de demain à Paris + 8 h.
+  const end = until === "1h" ? new Date(now.getTime() + 3600_000) : until === "2h" ? new Date(now.getTime() + 2 * 3600_000) : until === "tomorrow" ? new Date(parisMidnight(now, 1).getTime() + 8 * 3600_000) : null;
+  await db.user.update({ where: { id: user.id }, data: { notifPausedUntil: end } });
+  // Reprise : les e-mails mis en attente partent maintenant (ou à la fin de la période de tranquillité).
+  if (!end) await releaseDeferredMail(user);
+  revalidatePath("/", "layout");
+  return end?.toISOString() ?? null;
+}
+
+/** Son des notifications (lot C4) et onglet qui clignote. */
+export async function setNotifSound(p: { sound?: string; tabFlash?: boolean }) {
+  const user = await requireUser();
+  const data: { notifSound?: string; tabFlash?: boolean } = {};
+  if (typeof p.sound === "string" && ["carillon", "goutte", "ping", "douceur", "tambour", "aucun"].includes(p.sound)) data.notifSound = p.sound;
+  if (typeof p.tabFlash === "boolean") data.tabFlash = p.tabFlash;
+  await db.user.update({ where: { id: user.id }, data });
+  revalidatePath("/", "layout");
+}

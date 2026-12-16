@@ -4,8 +4,9 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Bell, BellOff, ChevronDown } from "lucide-react";
 import { CHOOSABLE, PRESENCE_DURATIONS, PRESENCES, type PresenceDuration, type PresenceKey } from "@/lib/presence";
 import { PresenceIcon, refreshPresence } from "@/components/client/presence";
-import { createReminder, restartOnboarding, setChannelMuted, setConversationMuted, setPresence, setTyping, setWeeklyDigest, type ReminderWhen } from "@/lib/lotb-actions";
-import { playChime, SOUND_KEY, soundEnabled } from "@/components/client/tab-badge";
+import { createReminder, restartOnboarding, setChannelMuted, setConversationMuted, setNotifPause, setNotifSound, setPresence, setTyping, setWeeklyDigest, type ReminderWhen } from "@/lib/lotb-actions";
+import { SOUND_KEY, soundEnabled } from "@/components/client/tab-badge";
+import { playSound, SOUNDS } from "@/components/client/sounds";
 
 /** Sourdine d'une conversation ou d'un canal (cloche barrée). */
 export function MuteToggle({ kind, id, muted }: { kind: "conversation" | "channel"; id: string; muted: boolean }) {
@@ -107,8 +108,57 @@ export function ReminderPicker({ kind, id, align = "right", onClose }: { kind: "
   );
 }
 
+/**
+ * « Suspendre les notifications » (lot C4) : ni notification système ni son ; e-mails différés jusqu'à la reprise.
+ */
+function NotifPause({ pausedUntil }: { pausedUntil: string | null }) {
+  const [until, setUntil] = useState(pausedUntil);
+  const [open, setOpen] = useState(false);
+  const [pending, start] = useTransition();
+  const active = until && new Date(until) > new Date();
+  const label = active ? new Date(until!).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }) : null;
+  const set = (v: "1h" | "2h" | "tomorrow" | null) => {
+    setOpen(false);
+    start(async () => {
+      setUntil(await setNotifPause(v));
+    });
+  };
+  if (active)
+    return (
+      <div className="mt-2 flex items-center gap-2 rounded-md bg-amber-50 px-2.5 py-2 text-xs text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
+        <BellOff size={14} aria-hidden />
+        <span className="flex-1">Notifications suspendues jusqu’à {label}</span>
+        <button type="button" disabled={pending} onClick={() => set(null)} className="font-semibold underline">Reprendre</button>
+      </div>
+    );
+  return (
+    <div className="mt-2">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} disabled={pending} className="flex w-full items-center gap-2 rounded-md border border-line px-2.5 py-2 text-left text-sm hover:bg-paper">
+        <BellOff size={14} className="text-muted" aria-hidden />
+        <span className="flex-1">Suspendre les notifications</span>
+        <ChevronDown size={16} className="text-muted" aria-hidden />
+      </button>
+      {open && (
+        <ul className="mt-1 overflow-hidden rounded-md border border-line bg-white py-1 text-sm">
+          {(
+            [
+              ["1h", "Pendant 1 heure"],
+              ["2h", "Pendant 2 heures"],
+              ["tomorrow", "Jusqu’à demain 8 h"],
+            ] as const
+          ).map(([v, l]) => (
+            <li key={v}>
+              <button type="button" onClick={() => set(v)} className="w-full px-2.5 py-1.5 text-left hover:bg-paper">{l}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** Choix de la présence dans le menu du compte, comme dans Teams. */
-export function PresencePicker({ userId, chosen, current, until }: { userId: string; chosen: string | null; current: PresenceKey; until?: string | null }) {
+export function PresencePicker({ userId, chosen, current, until, pausedUntil }: { userId: string; chosen: string | null; current: PresenceKey; until?: string | null; pausedUntil?: string | null }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState<PresenceKey>(current);
   const [duration, setDuration] = useState<PresenceDuration>("never");
@@ -156,32 +206,60 @@ export function PresencePicker({ userId, chosen, current, until }: { userId: str
           </ul>
         </div>
       )}
+      <NotifPause pausedUntil={pausedUntil ?? null} />
     </div>
   );
 }
 
 /** Mon compte : son, résumé du lundi, prise en main, raccourcis. */
-export function MoreSettings({ weekly, mailOn }: { weekly: boolean; mailOn: boolean }) {
-  const [sound, setSound] = useState(() => (typeof window === "undefined" ? true : soundEnabled()));
+export function MoreSettings({ weekly, mailOn, sound: initialSound = "carillon", tabFlash = true }: { weekly: boolean; mailOn: boolean; sound?: string; tabFlash?: boolean }) {
+  // Son : choix du compte ; l'ancien interrupteur « off » de cet appareil vaut « Aucun » tant que le compte garde le défaut.
+  const [sound, setSound] = useState(() => (typeof window !== "undefined" && initialSound === "carillon" && !soundEnabled("carillon") ? "aucun" : initialSound));
+  const [flash, setFlash] = useState(tabFlash);
   const [digest, setDigest] = useState(weekly);
   const [, start] = useTransition();
   return (
     <div className="space-y-3 text-sm">
+      <fieldset className="space-y-1.5">
+        <legend className="mb-1">Son à l’arrivée d’un nouveau message ou d’une notification <span className="block text-xs text-muted">Quand IsoTeams est ouvert. Sons créés par IsoTeams, sans service extérieur.</span></legend>
+        <div className="flex flex-wrap gap-2">
+          {SOUNDS.map((x) => (
+            <label key={x.id} className={`flex items-center gap-1.5 rounded-md border px-2 py-1 ${sound === x.id ? "border-navy bg-navy-50" : "border-line"}`}>
+              <input
+                type="radio"
+                name="notif-sound"
+                suppressHydrationWarning
+                checked={sound === x.id}
+                onChange={() => {
+                  setSound(x.id);
+                  try {
+                    localStorage.setItem(SOUND_KEY, x.id === "aucun" ? "off" : "on");
+                  } catch {}
+                  playSound(x.id);
+                  start(() => setNotifSound({ sound: x.id }));
+                }}
+              />
+              {x.label}
+              {x.id !== "aucun" && (
+                <button type="button" onClick={() => playSound(x.id)} className="text-xs text-navy hover:underline" aria-label={`Écouter ${x.label}`}>
+                  ▶
+                </button>
+              )}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <label className="flex items-start gap-2">
         <input
           type="checkbox"
           className="mt-0.5"
-          suppressHydrationWarning
-          checked={sound}
+          checked={flash}
           onChange={(e) => {
-            setSound(e.target.checked);
-            try {
-              localStorage.setItem(SOUND_KEY, e.target.checked ? "on" : "off");
-            } catch {}
-            if (e.target.checked) playChime();
+            setFlash(e.target.checked);
+            start(() => setNotifSound({ tabFlash: e.target.checked }));
           }}
         />
-        <span>Son à l’arrivée d’un nouveau message ou d’une notification <span className="block text-xs text-muted">Sur cet appareil, quand IsoTeams est ouvert.</span></span>
+        <span>Faire clignoter l’onglet à l’arrivée d’un message <span className="block text-xs text-muted">Quand IsoTeams est en arrière-plan, le titre de l’onglet alterne avec « Nouveau message de … » jusqu’à votre retour.</span></span>
       </label>
       <label className="flex items-start gap-2">
         <input
