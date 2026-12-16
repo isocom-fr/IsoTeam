@@ -54,3 +54,9 @@ test("ics : récurrence hebdomadaire avec heure d'été et EXDATE", () => {
   // 22/10 (été, 07:30 Z), 26/10 (hiver, 08:30 Z), 29/10 exclu, 2/11
   assert.deepEqual(hebdo.map((o) => o.start.toISOString()), ["2026-10-22T07:30:00.000Z", "2026-10-26T08:30:00.000Z", "2026-11-02T08:30:00.000Z"]);
 });
+
+test("ics : UNTIL en date seule inclut le dernier jour (RFC 5545)", () => {
+  const ev = parseIcs(["BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:u", "DTSTART;TZID=Europe/Paris:20261026T093000", "DTEND;TZID=Europe/Paris:20261026T100000", "RRULE:FREQ=DAILY;UNTIL=20261028", "SUMMARY:Quotidien", "END:VEVENT", "END:VCALENDAR"].join("\r\n"));
+  const occ = expandIcs(ev, new Date("2026-10-25T00:00:00Z"), new Date("2026-11-05T00:00:00Z"));
+  assert.equal(occ.length, 3);
+});
