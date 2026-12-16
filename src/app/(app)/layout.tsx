@@ -67,7 +67,8 @@ async function Badge() {
 async function PushPrompt() {
   const [{ user }, policies] = await Promise.all([navData(), getDevicePolicies()]);
   if (!pushConfigured() || !wantsDevice(user, "push", policies)) return null;
-  return <PushBanner vapidKey={vapidPublicKey()} />;
+  // Proposée une fois la prise en main terminée (lot D5).
+  return <PushBanner vapidKey={vapidPublicKey()} ready={!!user.onboardedAt} />;
 }
 
 /** Prise en main à la première connexion. */

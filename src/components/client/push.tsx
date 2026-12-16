@@ -73,7 +73,12 @@ function usePush(vapidKey: string) {
 const DISMISS_KEY = "isoteams.push.plusTard";
 
 /** Bandeau discret proposant d'activer les notifications système sur cet appareil (ou d'installer l'app sur iPhone). */
-export function PushBanner({ vapidKey }: { vapidKey: string }) {
+/**
+ * Proposition d'activer les notifications (lot D5) : plus de bandeau permanent, une petite fenêtre en bas à droite,
+ * une fois la prise en main terminée. « Plus tard » (ou la croix) ne la remontre pas avant 14 jours ;
+ * l'activation reste possible à tout moment dans Mon compte.
+ */
+export function PushBanner({ vapidKey, ready = true }: { vapidKey: string; ready?: boolean }) {
   const { state, enable } = usePush(vapidKey);
   const [hidden, setHidden] = useState(() => {
     if (typeof window === "undefined") return true;
@@ -83,26 +88,37 @@ export function PushBanner({ vapidKey }: { vapidKey: string }) {
       return false;
     }
   });
+  const [shown, setShown] = useState(false);
+  // Un court délai après l'arrivée sur la page : la fenêtre ne s'affiche pas en même temps que tout le reste.
+  useEffect(() => {
+    if (!ready || hidden) return;
+    const t = setTimeout(() => setShown(true), 4000);
+    return () => clearTimeout(t);
+  }, [ready, hidden]);
   const later = () => {
     try {
       localStorage.setItem(DISMISS_KEY, String(Date.now() + 14 * 86400_000));
     } catch {
-      /* stockage indisponible : masqué jusqu'au rechargement */
+      /* stockage indisponible : masquée jusqu'au rechargement */
     }
     setHidden(true);
   };
-  if (hidden || (state !== "off" && state !== "ios-browser")) return null;
+  if (!shown || hidden || (state !== "off" && state !== "ios-browser")) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-line bg-navy-50 px-3 py-2 text-sm">
+    <div role="dialog" aria-label="Notifications sur cet appareil" className="fixed bottom-16 right-3 z-50 w-[min(340px,calc(100vw-1.5rem))] rounded-xl border border-line bg-white p-4 text-sm shadow-2xl md:bottom-4">
+      <div className="mb-2 flex items-start justify-between gap-2">
+        <p className="font-semibold">🔔 Ne manquez aucun message</p>
+        <button type="button" onClick={later} className="-mr-1 -mt-1 rounded p-1 text-muted hover:bg-black/5" aria-label="Fermer">✕</button>
+      </div>
       {state === "off" ? (
-        <>
-          <span className="flex-1">Recevoir les notifications d’IsoTeams sur cet appareil, même application fermée ?</span>
-          <button type="button" onClick={enable} className="btn btn-primary h-8 px-3 text-sm">Activer</button>
-        </>
+        <p className="text-muted">Recevez les notifications d’IsoTeams sur cet appareil, même application fermée.</p>
       ) : (
-        <span className="flex-1">Sur iPhone, ajoutez IsoTeams à l’écran d’accueil (Partager › « Sur l’écran d’accueil ») puis ouvrez-le depuis l’icône pour recevoir les notifications.</span>
+        <p className="text-muted">Sur iPhone, ajoutez IsoTeams à l’écran d’accueil (Partager › « Sur l’écran d’accueil ») puis ouvrez-le depuis l’icône pour recevoir les notifications.</p>
       )}
-      <button type="button" onClick={later} className="h-8 px-2 text-sm text-muted hover:text-text">Plus tard</button>
+      <div className="mt-3 flex justify-end gap-2">
+        <button type="button" onClick={later} className="btn btn-ghost h-8 px-3 text-sm">Plus tard</button>
+        {state === "off" && <button type="button" onClick={() => { enable(); setHidden(true); }} className="btn btn-primary h-8 px-3 text-sm">Activer</button>}
+      </div>
     </div>
   );
 }
