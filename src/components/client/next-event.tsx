@@ -16,7 +16,8 @@ const time = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: 
  */
 export function NextEvent() {
   const [event, setEvent] = useState<NextEventData | null>(null);
-  const [now, setNow] = useState(() => new Date());
+  // Heure lue seulement dans le navigateur (jamais au rendu préalable, refusé par Next avec cacheComponents).
+  const [now, setNow] = useState<Date | null>(null);
 
   const load = useCallback(async () => {
     if (document.visibilityState !== "visible") return;
@@ -25,6 +26,7 @@ export function NextEvent() {
       if (!r.ok) return;
       const body = (await r.json()) as { event: NextEventData | null };
       setEvent(body.event);
+      setNow(new Date());
     } catch {
       /* réseau indisponible : on garde le dernier événement connu */
     }
@@ -44,14 +46,14 @@ export function NextEvent() {
   }, [load]);
 
   // Événement terminé : on passe au suivant.
-  const ended = event ? new Date(event.end) <= now : false;
+  const ended = event && now ? new Date(event.end) <= now : false;
   useEffect(() => {
     if (!ended) return;
     const t = setTimeout(load, 0);
     return () => clearTimeout(t);
   }, [ended, load]);
 
-  if (!event || ended) return null;
+  if (!event || !now || ended) return null;
   const start = new Date(event.start);
   const end = new Date(event.end);
   const label = whenLabel(start, end, now);
