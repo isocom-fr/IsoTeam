@@ -28,3 +28,20 @@ test("autres jours et autres années", () => {
   assert.equal(listDate(new Date("2026-12-02T10:00:00Z"), now), "02/12");
   assert.equal(listDate(new Date("2025-05-13T10:00:00Z"), now), "13/05/2025");
 });
+
+test("agenda : vue mois (lot C5)", async () => {
+  const { shift, viewDays, eventsOfDay } = await import("../src/lib/agenda");
+  assert.equal(shift("2026-12-16", "mois", -1), "2026-11-01");
+  assert.equal(shift("2026-12-16", "mois", 1), "2027-01-01");
+  const days = viewDays("2026-12-16", "mois");
+  assert.equal(days[0], "2026-11-30");
+  assert.equal(days.length % 7, 0);
+  const ev = [
+    { start: new Date("2026-12-16T09:00:00+01:00"), end: new Date("2026-12-16T10:00:00+01:00"), allDay: false },
+    { start: new Date("2026-12-15T23:00:00Z"), end: new Date("2026-12-16T23:00:00Z"), allDay: true },
+    { start: new Date("2026-12-17T00:30:00+01:00"), end: new Date("2026-12-17T01:00:00+01:00"), allDay: false },
+  ];
+  const d = eventsOfDay(ev, "2026-12-16");
+  assert.equal(d.length, 2);
+  assert.equal(d[0].allDay, true);
+});

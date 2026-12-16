@@ -7,6 +7,8 @@ import { connectGoogleCalendar, disconnectGoogleCalendar } from "@/lib/calendar-
 import {
   addDays,
   dayStart,
+  eventsOfDay,
+  fmtDayLong,
   fmtDayNum,
   fmtMonthYear,
   fmtTime,
@@ -121,7 +123,7 @@ function Header({ day, view, days, syncedAt }: { day: string; view: AgendaView; 
         <Link href={href(shift(day, view, -1), view)} className="btn btn-ghost px-2" aria-label="Période précédente">‹</Link>
         <Link href={href(shift(day, view, 1), view)} className="btn btn-ghost px-2" aria-label="Période suivante">›</Link>
       </span>
-      <h1 className="font-display text-base font-semibold text-navy first-letter:uppercase sm:text-lg">{periodTitle(days)}</h1>
+      <h1 className="font-display text-base font-semibold text-navy first-letter:uppercase sm:text-lg">{view === "mois" ? fmtMonthYear.format(noonOf(day)) : periodTitle(days)}</h1>
       <nav className="flex gap-0.5 sm:ml-3" aria-label="Vue">
         {VIEWS.map(([v, l]) => (
           <Link key={v} href={href(day, v)} aria-current={v === view ? "page" : undefined} className={`rounded-md px-2.5 py-1 text-[13px] ${v === view ? "bg-navy-50 font-semibold text-navy" : "text-muted hover:bg-black/5"}`}>
@@ -137,6 +139,59 @@ function Header({ day, view, days, syncedAt }: { day: string; view: AgendaView; 
           </a>
         </span>
       </span>
+    </div>
+  );
+}
+
+/** Vue mois (lot C5) : 3 événements par jour puis « +N autres » ; le numéro du jour ouvre la vue jour. */
+function MonthView({ day, days, events }: { day: string; days: string[]; events: CalendarEvent[] }) {
+  const t = today();
+  const month = day.slice(0, 7);
+  const weeks = Array.from({ length: days.length / 7 }, (_, i) => days.slice(i * 7, i * 7 + 7));
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-auto bg-white">
+      <div className="grid min-w-[640px] grid-cols-7 border-b border-line text-center text-xs text-muted">
+        {["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."].map((d) => <div key={d} className="py-1.5">{d}</div>)}
+      </div>
+      <div className="grid min-h-[520px] min-w-[640px] flex-1 grid-cols-7" style={{ gridTemplateRows: `repeat(${weeks.length}, minmax(96px, 1fr))` }}>
+        {days.map((d) => {
+          const list = eventsOfDay(events, d);
+          const out = d.slice(0, 7) !== month;
+          return (
+            <div key={d} className={`min-w-0 border-b border-r border-line p-1 ${out ? "bg-paper/60" : ""}`}>
+              <Link
+                href={href(d, "jour")}
+                className={`mb-0.5 inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs hover:bg-black/5 ${d === t ? "bg-navy font-semibold text-white hover:bg-navy" : out ? "text-muted" : "font-semibold"}`}
+                aria-label={`Voir le ${fmtDayLong.format(noonOf(d))}`}
+              >
+                {Number(d.slice(8))}
+              </Link>
+              <ul className="space-y-0.5">
+                {list.slice(0, 3).map((e) => (
+                  <li key={e.id}>
+                    {(() => {
+                      const text = `${e.allDay ? "" : `${fmtTime.format(e.start)} `}${e.title}`;
+                      const cls = "block truncate rounded px-1 text-[11.5px] leading-5";
+                      const style = e.allDay ? { background: tint(e.color), borderLeft: `3px solid ${e.color}` } : undefined;
+                      const dot = !e.allDay && <span className="mr-1 inline-block h-2 w-2 rounded-full align-middle" style={{ background: e.color }} aria-hidden="true" />;
+                      return e.htmlLink ? (
+                        <a href={e.htmlLink} target="_blank" rel="noopener noreferrer" className={`${cls} hover:bg-black/5`} style={style} title={text}>{dot}{text}</a>
+                      ) : (
+                        <span className={cls} style={style} title={text}>{dot}{text}</span>
+                      );
+                    })()}
+                  </li>
+                ))}
+              </ul>
+              {list.length > 3 && (
+                <Link href={href(d, "jour")} className="mt-0.5 block px-1 text-[11.5px] font-semibold text-navy hover:underline">
+                  +{list.length - 3} autre{list.length - 3 > 1 ? "s" : ""}
+                </Link>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -317,7 +372,7 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
             </EmptyState>
           </div>
         ) : (
-          <Grid days={days} events={data?.events ?? []} />
+          view === "mois" ? <MonthView day={day} days={days} events={data?.events ?? []} /> : <Grid days={days} events={data?.events ?? []} />
         )}
       </section>
     </div>
