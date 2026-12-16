@@ -23,7 +23,7 @@ import { ComposePrefsForm, QuickReactionsEditor } from "@/components/client/comp
 async function Account() {
   const user = await requireUser();
   const [policies, device] = await Promise.all([getPolicies(), getDevicePolicies()]);
-  const channels = DEVICE_CHANNELS.filter((c) => device[c.channel].enabled && (c.channel !== "push" || pushConfigured())).map((c) => ({
+  const channels = DEVICE_CHANNELS.filter((c) => device[c.channel].enabled && ((c.channel !== "push" && c.channel !== "preview") || pushConfigured())).map((c) => ({
     field: c.field,
     label: c.label,
     help: c.help,

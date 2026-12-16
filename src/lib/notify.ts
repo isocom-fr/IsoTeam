@@ -24,8 +24,8 @@ function mail(r: Recipient, kind: string, subject: string, content: MailContent,
 type Note = { mail?: QueuedMail; push?: PushNote };
 
 /** Notification système tirée du contenu de l'e-mail : même titre, extrait du message, même lien. */
-function push(r: Recipient, content: MailContent, tag?: string): PushNote {
-  return { userId: r.id, title: content.title, body: content.quote ?? content.intro ?? "", url: content.href ?? "/activite", tag };
+function push(r: Recipient, content: MailContent, tag?: string, read?: PushNote["read"]): PushNote {
+  return { userId: r.id, title: content.title, body: content.quote ?? content.intro ?? "", url: content.href ?? "/activite", tag, read };
 }
 
 /**
@@ -138,7 +138,7 @@ export function notifyChannelMessage(messageId: string) {
         mail: wants(u, "mention", policies)
           ? mail(u, "mention", msg.headline ? `${tag(msg.important)}Annonce de ${author.name} : ${msg.headline}` : `${tag(msg.important)}${author.name} vous a mentionné dans ${channel.name}`, { ...content, title: msg.headline ?? `${author.name} vous a mentionné` }, messageId)
           : undefined,
-        push: wants(u, "mention", policies) ? push(u, { ...content, intro: where }, `fil-${rootId}`) : undefined,
+        push: wants(u, "mention", policies) ? push(u, { ...content, intro: where }, `fil-${rootId}`, { type: "channel", id: channel.id }) : undefined,
       });
     }
 
@@ -159,7 +159,7 @@ export function notifyChannelMessage(messageId: string) {
         };
         out.push({
           mail: wants(u, "reply", policies) ? mail(u, "reply", `${tag(msg.important)}${author.name} a répondu ${own ? "à votre publication" : "à une conversation suivie"}`, content, messageId) : undefined,
-          push: wants(u, "reply", policies) ? push(u, { ...content, title: `${tag(msg.important)}${content.title}` }, `fil-${rootId}`) : undefined,
+          push: wants(u, "reply", policies) ? push(u, { ...content, title: `${tag(msg.important)}${content.title}` }, `fil-${rootId}`, { type: "channel", id: channel.id }) : undefined,
         });
       }
     }
@@ -202,7 +202,7 @@ export function notifyChatMessage(conversationId: string, authorId: string, body
       const mailIt = wants(u, "chat", policies) && (important || !recentlyMailed.has(u.id));
       out.push({
         mail: mailIt ? mail(u, "chat", tag(important) + (label ? `Nouveau message dans ${label}` : `Nouveau message de ${author.name}`), content, conversationId) : undefined,
-        push: push(u, { ...content, title: tag(important) + content.title }, `conv-${conversationId}`),
+        push: push(u, { ...content, title: tag(important) + content.title }, `conv-${conversationId}`, { type: "conversation", id: conversationId }),
       });
     }
     return out;

@@ -2,7 +2,7 @@
 
 import { AnnouncementEditor, CrossPostPicker, EMPTY_ANNOUNCEMENT, PostKindBar, type Announcement } from "@/components/client/post-options";
 
-import { QUOTE_EVENT, REPLY_EVENT } from "@/components/client/message-shortcuts";
+import { FOCUS_COMPOSER_EVENT, QUOTE_EVENT, REPLY_EVENT } from "@/components/client/message-shortcuts";
 
 import { Avatar } from "@/components/ui";
 
@@ -75,8 +75,14 @@ export function Composer({
       const d = (ev as CustomEvent<{ html: string; threadId?: string }>).detail;
       if (d.threadId === parentId) editor.current?.insertQuote(d.html);
     };
+    // « Répondre » depuis une notification : la réponse du fil prend le curseur.
+    const focus = () => editor.current?.focus();
     window.addEventListener(QUOTE_EVENT, on);
-    return () => window.removeEventListener(QUOTE_EVENT, on);
+    window.addEventListener(FOCUS_COMPOSER_EVENT, focus);
+    return () => {
+      window.removeEventListener(QUOTE_EVENT, on);
+      window.removeEventListener(FOCUS_COMPOSER_EVENT, focus);
+    };
   }, [parentId]);
   const changeSubject = (v: string) => {
     setSubject(v);
