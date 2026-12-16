@@ -705,6 +705,7 @@ export async function saveStatus(_: FormState, formData: FormData): Promise<Form
     data: {
       statusMessage: message,
       statusExpiresAt: message ? statusExpiry(duration) : null,
+      statusShowOnWrite: formData.get("showOnWrite") === "1",
       workLocation: location in WORK_LOCATIONS ? location : null,
       workLocationDay: location in WORK_LOCATIONS ? parisDay() : null,
     },

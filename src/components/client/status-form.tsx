@@ -11,12 +11,15 @@ export function StatusForm({
   locations,
   durations,
   expiresAt,
+  showOnWrite = false,
 }: {
   message: string;
   location: string;
   locations: [string, string][];
   durations: [string, string][];
   expiresAt: string | null;
+  /** Afficher le message au-dessus de la zone de saisie quand quelqu'un m'écrit (lot C4). */
+  showOnWrite?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(async (prev: Awaited<ReturnType<typeof saveStatus>>, fd: FormData) => {
@@ -49,6 +52,9 @@ export function StatusForm({
       <select id="duration" name="duration" defaultValue="today" className="input">
         {durations.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
+      <label className="flex items-center gap-1.5 text-sm">
+        <input type="checkbox" name="showOnWrite" value="1" defaultChecked={showOnWrite} /> Afficher quand des personnes m’écrivent
+      </label>
       <fieldset>
         <legend className="mb-1 text-xs font-semibold">Lieu de travail aujourd’hui</legend>
         <div className="flex flex-wrap gap-3 text-sm">

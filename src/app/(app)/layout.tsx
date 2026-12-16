@@ -129,6 +129,7 @@ async function UserMenu() {
           locations={Object.entries(WORK_LOCATIONS)}
           durations={STATUS_DURATIONS.map(([v, l]) => [v, l])}
           expiresAt={status.message && user.statusExpiresAt ? user.statusExpiresAt.toISOString() : null}
+          showOnWrite={user.statusShowOnWrite}
         />
         <div className="mt-3 space-y-0.5 border-t border-line pt-2 text-sm">
           <Link href="/enregistres" className="block rounded px-2 py-1.5 hover:bg-paper">Éléments enregistrés</Link>
