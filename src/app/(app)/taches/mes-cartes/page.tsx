@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
-import { dueState } from "@/lib/tasks";
+import { dueState, myCardsWhere } from "@/lib/tasks";
 import { projectBackground } from "@/lib/task-colors";
 import { EmptyState, PageSkeleton } from "@/components/ui";
 import { LabelChip } from "@/components/client/tasks/board";
@@ -16,15 +16,7 @@ const DUE: Record<string, string> = { done: "text-green-800", late: "font-semibo
 async function MyCards() {
   const user = await requireUser();
   const cards = await db.taskCard.findMany({
-    where: {
-      members: { some: { userId: user.id } },
-      archivedAt: null,
-      trashedAt: null,
-      board: {
-        project: { OR: [{ ownerId: user.id }, { ownerId: null }] },
-        OR: [{ members: { some: { userId: user.id } } }, { project: { managers: { some: { userId: user.id } } } }],
-      },
-    },
+    where: myCardsWhere(user.id),
     orderBy: [{ dueCompleted: "asc" }, { dueDate: { sort: "asc", nulls: "last" } }, { updatedAt: "desc" }],
     take: 300,
     include: { list: true, board: { include: { project: true } }, labels: { include: { label: true } } },

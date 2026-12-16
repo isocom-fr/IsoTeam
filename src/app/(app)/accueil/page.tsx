@@ -1,0 +1,351 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { AtSign, Bookmark, CalendarDays, CheckCircle2, Mail, MessageCircle, SquareKanban, Video } from "lucide-react";
+import { db } from "@/lib/db";
+import { requireUser } from "@/lib/session";
+import { channelVisibleWhere } from "@/lib/channel-access-rules";
+import { channelSidebarState } from "@/lib/channel-state";
+import { conversationTitle, unreadByConversation } from "@/lib/chat";
+import { loadActivity } from "@/lib/activity";
+import { plainText } from "@/lib/emojis";
+import { todayAgenda } from "@/lib/agenda-feed";
+import { today, fmtDayLong } from "@/lib/agenda";
+import { calendarEnabled, gmailEnabled } from "@/lib/google-calendar";
+import { mailUnread } from "@/lib/gmail";
+import { loadSaved } from "@/lib/saved";
+import { dueState, myCardsWhere } from "@/lib/tasks";
+import { projectBackground } from "@/lib/task-colors";
+import { channelLabel } from "@/components/channel-header";
+import { Avatar, Skeleton } from "@/components/ui";
+import { LocalTime } from "@/components/client/misc";
+
+export const metadata = { title: "Accueil" };
+
+const SHOWN = 6;
+const TZ = "Europe/Paris";
+const hm = new Intl.DateTimeFormat("fr-FR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+const dueFmt = new Intl.DateTimeFormat("fr-FR", { timeZone: TZ, day: "numeric", month: "short" });
+const DUE: Record<string, string> = { done: "text-green-800", late: "font-semibold text-red-700", soon: "font-semibold text-amber-800", later: "text-muted" };
+
+/* ---------- Cadre commun d'un bloc ---------- */
+
+function Block({ title, icon, href, hrefLabel = "Voir tout", count, children }: { title: string; icon: React.ReactNode; href?: string; hrefLabel?: string; count?: number; children: React.ReactNode }) {
+  return (
+    <section className="card flex min-h-[180px] flex-col p-4" aria-label={title}>
+      <header className="mb-3 flex items-center gap-2">
+        <span className="text-navy" aria-hidden>{icon}</span>
+        <h2 className="text-[12.5px] font-bold uppercase tracking-wide text-muted">{title}</h2>
+        {count !== undefined && count > 0 && <span className="rounded-full bg-coral px-1.5 text-[11px] font-bold leading-[18px] text-white">{count > 99 ? "99+" : count}</span>}
+        {href && (
+          <Link href={href} className="ml-auto text-[12.5px] font-semibold text-navy hover:underline">
+            {hrefLabel} ›
+          </Link>
+        )}
+      </header>
+      <div className="min-h-0 flex-1">{children}</div>
+    </section>
+  );
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="flex items-center gap-2 rounded-md bg-paper px-3 py-2.5 text-sm text-muted">{children}</p>;
+}
+
+function BlockSkeleton() {
+  return (
+    <section className="card min-h-[180px] space-y-3 p-4" aria-hidden>
+      <Skeleton className="h-4 w-40" />
+      <Skeleton className="h-10 w-full" />
+      <Skeleton className="h-10 w-full" />
+    </section>
+  );
+}
+
+const rowClass = "flex items-center gap-3 rounded-md px-2 py-2 hover:bg-black/[0.04]";
+
+/* ---------- Mes événements du jour ---------- */
+
+async function TodayEvents() {
+  const user = await requireUser();
+  const feed = await todayAgenda(user.id);
+  const now = new Date();
+  const events = feed.events.filter((e) => e.allDay || e.end > now);
+  const past = feed.events.length - events.length;
+  return (
+    <Block title="Mes événements du jour" icon={<CalendarDays size={18} />} href={`/agenda?d=${today()}&vue=jour`} hrefLabel="Agenda">
+      {!feed.connected ? (
+        <Empty>
+          {calendarEnabled() ? (
+            <>Agenda non connecté. <Link href="/agenda" className="font-semibold text-navy underline">Connecter mon agenda</Link></>
+          ) : (
+            <>Aucun agenda configuré.</>
+          )}
+        </Empty>
+      ) : events.length === 0 ? (
+        <Empty><CheckCircle2 size={16} className="text-green-700" aria-hidden />{past > 0 ? "Plus aucun événement aujourd’hui." : "Aucun événement aujourd’hui."}</Empty>
+      ) : (
+        <ul className="space-y-1">
+          {events.slice(0, SHOWN).map((e) => {
+            const live = !e.allDay && e.start <= now && now < e.end;
+            return (
+              <li key={e.id} className={`${rowClass} ${live ? "bg-navy-50" : ""}`}>
+                <span className="h-9 w-1 shrink-0 rounded-full" style={{ background: e.color }} aria-hidden />
+                <span className="w-[86px] shrink-0 text-[12.5px] tabular-nums text-muted">
+                  {e.allDay ? "Journée" : `${hm.format(e.start)} – ${hm.format(e.end)}`}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{e.title}</span>
+                  {e.location && <span className="block truncate text-xs text-muted">{e.location}</span>}
+                </span>
+                {live && <span className="shrink-0 rounded bg-coral px-1.5 text-[11px] font-semibold text-white">En cours</span>}
+                {e.meetUrl && (
+                  <a href={e.meetUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline shrink-0 px-2 py-1 text-xs" title="Rejoindre la réunion Google Meet">
+                    <Video size={14} aria-hidden /> Meet
+                  </a>
+                )}
+              </li>
+            );
+          })}
+          {events.length > SHOWN && <li className="px-2 pt-1 text-xs text-muted">+ {events.length - SHOWN} autres événements</li>}
+        </ul>
+      )}
+    </Block>
+  );
+}
+
+/* ---------- Messages non lus (conversations et canaux) ---------- */
+
+async function UnreadMessages() {
+  const user = await requireUser();
+  const [unreadConv, teams] = await Promise.all([
+    unreadByConversation(user.id),
+    db.team.findMany({
+      where: { memberships: { some: { userId: user.id, hidden: false } } },
+      select: { name: true, slug: true, channels: { where: channelVisibleWhere(user.id), select: { id: true, name: true, slug: true, isDefault: true } } },
+    }),
+  ]);
+  const channels = teams.flatMap((t) => t.channels.map((c) => ({ ...c, team: t })));
+  const [convs, { states, unread: unreadCh }] = await Promise.all([
+    unreadConv.size
+      ? db.conversation.findMany({
+          where: { id: { in: [...unreadConv.keys()] } },
+          orderBy: { lastMessageAt: "desc" },
+          take: SHOWN,
+          include: {
+            members: { include: { user: { select: { id: true, name: true, avatarColor: true } } } },
+            messages: { where: { deletedAt: null, kind: "message" }, orderBy: { createdAt: "desc" }, take: 1, include: { author: { select: { name: true } } } },
+          },
+        })
+      : Promise.resolve([]),
+    channelSidebarState(user.id, channels.map((c) => c.id)),
+  ]);
+  const chRows = channels
+    .map((c) => ({ ...c, n: unreadCh.get(c.id) ?? 0 }))
+    .filter((c) => c.n > 0 && !states.get(c.id)?.hidden)
+    .sort((a, b) => b.n - a.n);
+  const total = unreadConv.size + chRows.length;
+  return (
+    <Block title="Messages non lus" icon={<MessageCircle size={18} />} href="/conversations" count={total}>
+      {total === 0 ? (
+        <Empty><CheckCircle2 size={16} className="text-green-700" aria-hidden />Aucun message non lu.</Empty>
+      ) : (
+        <ul className="space-y-0.5">
+          {convs.map((c) => {
+            const last = c.messages[0];
+            const others = c.members.map((m) => m.user).filter((u) => u.id !== user.id);
+            const face = others[0] ?? c.members[0]?.user;
+            return (
+              <li key={c.id}>
+                <Link href={`/conversations/${c.id}`} className={rowClass}>
+                  {face ? <Avatar name={c.isGroup && c.title ? c.title : face.name} color={face.avatarColor} id={c.isGroup ? null : face.id} size={32} /> : null}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">{conversationTitle(c, user.id)}</span>
+                    {last && <span className="block truncate text-xs text-muted">{c.isGroup ? `${last.author.name.split(" ")[0]} : ` : ""}{plainText(last.body)}</span>}
+                  </span>
+                  {last && <span className="shrink-0 text-[11.5px] text-muted"><LocalTime iso={last.createdAt.toISOString()} mode="list" /></span>}
+                  <span className="shrink-0 rounded-full bg-coral px-1.5 text-[11px] font-bold leading-[18px] text-white">{unreadConv.get(c.id)}</span>
+                </Link>
+              </li>
+            );
+          })}
+          {unreadConv.size > convs.length && <li className="px-2 text-xs text-muted">+ {unreadConv.size - convs.length} autres conversations</li>}
+          {chRows.slice(0, SHOWN).map((c) => (
+            <li key={c.id}>
+              <Link href={`/t/${c.team.slug}/${c.slug}`} className={rowClass}>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-navy-50 text-sm font-bold text-navy" aria-hidden>#</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{channelLabel(c)}</span>
+                  <span className="block truncate text-xs text-muted">{c.team.name}</span>
+                </span>
+                <span className="shrink-0 rounded-full bg-navy px-1.5 text-[11px] font-bold leading-[18px] text-white">{c.n}</span>
+              </Link>
+            </li>
+          ))}
+          {chRows.length > SHOWN && <li className="px-2 text-xs text-muted">+ {chRows.length - SHOWN} autres canaux</li>}
+        </ul>
+      )}
+    </Block>
+  );
+}
+
+/* ---------- Cartes qui me sont attribuées ---------- */
+
+async function MyCards() {
+  const user = await requireUser();
+  const where = { ...myCardsWhere(user.id), dueCompleted: false };
+  const [cards, total] = await Promise.all([
+    db.taskCard.findMany({
+      where,
+      orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { updatedAt: "desc" }],
+      take: SHOWN,
+      include: { list: { select: { name: true } }, board: { select: { name: true, project: { select: { name: true, background: true } } } } },
+    }),
+    db.taskCard.count({ where }),
+  ]);
+  const now = new Date();
+  return (
+    <Block title="Cartes qui me sont attribuées" icon={<SquareKanban size={18} />} href="/taches/mes-cartes" count={total}>
+      {cards.length === 0 ? (
+        <Empty><CheckCircle2 size={16} className="text-green-700" aria-hidden />Aucune carte en cours.</Empty>
+      ) : (
+        <ul className="space-y-0.5">
+          {cards.map((c) => (
+            <li key={c.id}>
+              <Link href={`/taches/b/${c.boardId}?carte=${c.id}`} className={rowClass}>
+                <span className="h-8 w-1.5 shrink-0 rounded-full" style={{ background: projectBackground(c.board.project.background) }} aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{c.name}</span>
+                  <span className="block truncate text-xs text-muted">{c.board.project.name} › {c.board.name} › {c.list.name}</span>
+                </span>
+                {c.dueDate && <span className={`shrink-0 text-xs ${DUE[dueState(c.dueDate, c.dueCompleted, now)]}`}>{dueFmt.format(c.dueDate)}</span>}
+              </Link>
+            </li>
+          ))}
+          {total > cards.length && <li className="px-2 pt-1 text-xs text-muted">+ {total - cards.length} autres cartes</li>}
+        </ul>
+      )}
+    </Block>
+  );
+}
+
+/* ---------- @Mentions non lues ---------- */
+
+async function Mentions() {
+  const user = await requireUser();
+  const items = (await loadActivity(user)).filter((i) => i.kind === "mention" && !i.read);
+  return (
+    <Block title="@Mentions" icon={<AtSign size={18} />} href="/activite?filtre=mentions" count={items.length}>
+      {items.length === 0 ? (
+        <Empty>
+          <CheckCircle2 size={16} className="text-green-700" aria-hidden />Pas de mentions non lues.
+          <Link href="/activite?filtre=mentions" className="ml-auto text-xs font-semibold text-navy hover:underline">Mentions précédentes</Link>
+        </Empty>
+      ) : (
+        <ul className="space-y-0.5">
+          {items.slice(0, SHOWN).map((i) => (
+            <li key={i.key}>
+              <Link href={`/activite?filtre=mentions&fil=${i.threadId}${i.messageId ? `&m=${i.messageId}` : ""}`} className={rowClass}>
+                <Avatar name={i.who.name} color={i.who.avatarColor} id={i.who.id} size={32} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm">
+                    <b>{i.who.name.split(" ")[0]}</b>
+                    <span className="text-muted">{i.via ? ` a mentionné @${i.via}` : " vous a mentionné"} · {i.team} › {i.channel}</span>
+                  </span>
+                  <span className="block truncate text-xs text-muted">{i.text}</span>
+                </span>
+                <span className="shrink-0 text-[11.5px] text-muted"><LocalTime iso={i.at.toISOString()} mode="list" /></span>
+              </Link>
+            </li>
+          ))}
+          {items.length > SHOWN && <li className="px-2 pt-1 text-xs text-muted">+ {items.length - SHOWN} autres mentions</li>}
+        </ul>
+      )}
+    </Block>
+  );
+}
+
+/* ---------- Mails non lus (compteur Gmail) ---------- */
+
+async function MailBlock() {
+  const user = await requireUser();
+  const n = gmailEnabled() ? await mailUnread(user.id) : null;
+  return (
+    <Block title="Mails non lus" icon={<Mail size={18} />}>
+      {!gmailEnabled() ? (
+        <Empty>Compteur Gmail non activé sur IsoTeams.</Empty>
+      ) : n === null ? (
+        <Empty>
+          Compteur non autorisé. <Link href="/compte#mail" className="font-semibold text-navy underline">Activer le compteur Gmail</Link>
+        </Empty>
+      ) : (
+        <div className="flex items-center gap-4 rounded-md bg-paper px-4 py-3">
+          <span className={`font-display text-3xl font-bold tabular-nums ${n > 0 ? "text-coral" : "text-green-700"}`}>{n}</span>
+          <span className="min-w-0 flex-1 text-sm text-muted">{n === 0 ? "Boîte de réception à jour." : n === 1 ? "conversation non lue dans votre boîte de réception." : "conversations non lues dans votre boîte de réception."}</span>
+          <a href="https://mail.google.com/mail/u/0/#inbox" target="_blank" rel="noopener noreferrer" className="btn btn-outline shrink-0">Ouvrir Gmail ↗</a>
+        </div>
+      )}
+    </Block>
+  );
+}
+
+/* ---------- Favoris (éléments enregistrés) ---------- */
+
+async function Favorites() {
+  const user = await requireUser();
+  const rows = await loadSaved(user, SHOWN + 1);
+  return (
+    <Block title="Favoris" icon={<Bookmark size={18} />} href="/enregistres">
+      {rows.length === 0 ? (
+        <Empty>Aucun élément enregistré pour le moment (« … › Enregistrer ce message »).</Empty>
+      ) : (
+        <ul className="space-y-0.5">
+          {rows.slice(0, SHOWN).map((r) => (
+            <li key={r.key}>
+              <Link href={r.href} className={rowClass}>
+                <Avatar name={r.author.name} color={r.author.avatarColor} id={r.author.id} size={32} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm">{r.text}</span>
+                  <span className="block truncate text-xs text-muted">{r.author.name} · {r.where}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Block>
+  );
+}
+
+/* ---------- Page ---------- */
+
+async function Greeting() {
+  const user = await requireUser();
+  const hour = Number(new Intl.DateTimeFormat("fr-FR", { timeZone: TZ, hour: "numeric", hourCycle: "h23" }).format(new Date()));
+  const hello = hour >= 18 ? "Bonsoir" : "Bonjour";
+  return (
+    <div className="mb-5">
+      <h1 className="font-display text-2xl font-bold text-navy">{hello} {user.name.split(" ")[0]}</h1>
+      <p className="text-sm text-muted first-letter:uppercase">{fmtDayLong.format(new Date())}</p>
+    </div>
+  );
+}
+
+export default function Accueil() {
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto bg-paper">
+      <div className="mx-auto w-full max-w-6xl p-4 sm:p-6">
+        <Suspense fallback={<Skeleton className="mb-5 h-12 w-64" />}>
+          <Greeting />
+        </Suspense>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Suspense fallback={<BlockSkeleton />}><TodayEvents /></Suspense>
+          <Suspense fallback={<BlockSkeleton />}><UnreadMessages /></Suspense>
+          <Suspense fallback={<BlockSkeleton />}><MyCards /></Suspense>
+          <Suspense fallback={<BlockSkeleton />}><Mentions /></Suspense>
+          <Suspense fallback={<BlockSkeleton />}><MailBlock /></Suspense>
+          <Suspense fallback={<BlockSkeleton />}><Favorites /></Suspense>
+        </div>
+      </div>
+    </div>
+  );
+}

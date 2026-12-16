@@ -50,7 +50,8 @@ const GUARDS: [string, string, RegExp][] = [
   ["12. Tâche créée depuis un message", "src/lib/task-card-actions.ts", /assertChannelAccess/],
   ["12. Actions de canal (favori, notifications…)", "src/lib/channel-actions.ts", /assertChannelAccess/],
   ["12. Rappels et suivi de fil", "src/lib/lotb-actions.ts", /assertChannelAccess/],
-  ["11. Page des éléments enregistrés", "src/app/(app)/enregistres/page.tsx", /channelVisibleWhere/],
+  ["11. Éléments enregistrés (page et accueil)", "src/lib/saved.ts", /channelVisibleWhere/],
+  ["11 bis. Accueil, messages non lus des canaux", "src/app/(app)/accueil/page.tsx", /channelVisibleWhere/],
   ["3. Filtre « Dans » de la recherche", "src/components/search-filters.tsx", /channelVisibleWhere/],
 ];
 

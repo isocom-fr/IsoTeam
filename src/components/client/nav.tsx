@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell as IconActivity, CalendarDays as IconCalendar, MessageCircle as IconChat, Settings as IconSettings, SquareKanban as IconTasks, Users as IconTeams } from "lucide-react";
+import { Bell as IconActivity, CalendarDays as IconCalendar, House as IconHome, MessageCircle as IconChat, Settings as IconSettings, SquareKanban as IconTasks, Users as IconTeams } from "lucide-react";
 import { AppIcon, type AppLinkData } from "@/components/app-icons";
 import { isGmailUrl, useMailUnread } from "@/components/client/mail-badge";
 import { Popover } from "@/components/client/menu";
@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 
 const ITEMS = [
+  { href: "/accueil", match: ["/accueil"], label: "Accueil", Icon: IconHome },
   { href: "/activite", match: ["/activite"], label: "Activité", Icon: IconActivity },
   { href: "/conversations", match: ["/conversations"], label: "Conversation", Icon: IconChat },
   { href: "/teams", match: ["/teams", "/t/"], label: "Équipes", Icon: IconTeams },

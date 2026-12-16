@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { signIn } from "@/auth";
 import { requireUser } from "@/lib/session";
 import { forgetMailUnread } from "@/lib/gmail";
+import { forgetAgendaFeed } from "@/lib/agenda-feed";
 import { calendarEnabled, calendarWriteEnabled, createMeeting, disconnectCalendar, gmailEnabled, offlineParams, respondToEvent } from "@/lib/google-calendar";
 import { db } from "@/lib/db";
 import { zonedToUtc } from "@/lib/ics";
@@ -41,6 +42,7 @@ export async function disconnectGoogleCalendar() {
   const user = await requireUser();
   await disconnectCalendar(user.id);
   forgetMailUnread(user.id);
+  forgetAgendaFeed(user.id);
   revalidatePath("/agenda");
 }
 
@@ -50,6 +52,7 @@ export async function respondInvitation(calendarId: string, eventId: string, res
   if (!calendarWriteEnabled()) throw new Error("La réponse aux invitations n’est pas activée.");
   if (!["accepted", "declined", "tentative"].includes(response)) throw new Error("Réponse inconnue.");
   await respondToEvent(user.id, calendarId, eventId, response, comment?.trim() || undefined);
+  forgetAgendaFeed(user.id);
   revalidatePath("/agenda");
 }
 
@@ -71,6 +74,7 @@ export async function createMeetingAction(_: { error?: string; ok?: string } | u
   const people = await db.user.findMany({ where: { id: { in: ids }, active: true }, select: { email: true } });
   try {
     const r = await createMeeting(user.id, { title, start, minutes, emails: people.map((p) => p.email), description: String(formData.get("description") ?? "").slice(0, 2000) || undefined });
+    forgetAgendaFeed(user.id);
     revalidatePath("/agenda");
     return { ok: r.meetUrl ? `Réunion créée. Lien Meet : ${r.meetUrl}` : "Réunion créée dans votre agenda Google." };
   } catch (e) {

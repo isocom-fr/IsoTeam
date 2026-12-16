@@ -26,7 +26,7 @@ function GoogleMark() {
 
 async function LoginForm({ searchParams }: { searchParams: PageProps<"/login">["searchParams"] }) {
   const sp = await searchParams;
-  const next = typeof sp.next === "string" ? sp.next : "/teams";
+  const next = typeof sp.next === "string" ? sp.next : "/accueil";
   const erreur = typeof sp.erreur === "string" ? GOOGLE_ERRORS[sp.erreur] : null;
   return (
     <>

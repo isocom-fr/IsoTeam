@@ -170,3 +170,16 @@ export const ACTIVE_CARD = { archivedAt: null, trashedAt: null } satisfies Prism
 export function stopwatchSeconds(total: number, startedAt: Date | null, now = new Date()) {
   return total + (startedAt ? Math.max(0, Math.floor((now.getTime() - startedAt.getTime()) / 1000)) : 0);
 }
+
+/** Cartes où je suis membre, sur les tableaux auxquels j'ai encore accès (non archivées, hors corbeille). */
+export function myCardsWhere(userId: string) {
+  return {
+    members: { some: { userId } },
+    archivedAt: null,
+    trashedAt: null,
+    board: {
+      project: { OR: [{ ownerId: userId }, { ownerId: null }] },
+      OR: [{ members: { some: { userId } } }, { project: { managers: { some: { userId } } } }],
+    },
+  } satisfies Prisma.TaskCardWhereInput;
+}
