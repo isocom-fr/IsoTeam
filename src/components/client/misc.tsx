@@ -120,3 +120,45 @@ export function LocalTime({ iso, mode = "chat" }: { iso: string; mode?: "chat" |
     </time>
   );
 }
+
+/**
+ * Bouton « Copier » sur chaque bloc de code affiché dans un message (pas dans l'éditeur).
+ * Pas de coloration syntaxique : une bibliothèque légère dépasserait 30 Ko chargés à la demande.
+ */
+export function CodeCopy() {
+  useEffect(() => {
+    const add = () => {
+      document.querySelectorAll<HTMLPreElement>(".rich pre").forEach((pre) => {
+        if (pre.closest("[contenteditable=true]") || pre.querySelector(".code-copy")) return;
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "code-copy";
+        b.textContent = "Copier";
+        b.setAttribute("aria-label", "Copier le code");
+        b.addEventListener("click", () => {
+          const code = pre.querySelector("code")?.innerText ?? [...pre.childNodes].filter((n) => n !== b).map((n) => n.textContent).join("");
+          void navigator.clipboard?.writeText(code).then(() => {
+            b.textContent = "Copié";
+            setTimeout(() => (b.textContent = "Copier"), 1500);
+          });
+        });
+        pre.appendChild(b);
+      });
+    };
+    add();
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const mo = new MutationObserver(() => {
+      if (t) return;
+      t = setTimeout(() => {
+        t = null;
+        add();
+      }, 200);
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      mo.disconnect();
+      if (t) clearTimeout(t);
+    };
+  }, []);
+  return null;
+}
