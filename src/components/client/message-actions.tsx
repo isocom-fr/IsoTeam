@@ -14,9 +14,12 @@ import {
   undoDeleteMessage,
 } from "@/lib/actions";
 import { useRouter } from "next/navigation";
-import { AlarmClock, Bell, BellOff, Bookmark, BookmarkMinus, Eye, EyeOff, Forward, Quote, Languages, Link2, ListTodo, Mail, Pencil, Pin, PinOff, SmilePlus, Trash2 } from "lucide-react";
+import { AlarmClock, Bell, BellOff, Bookmark, BookmarkMinus, Copy, Eye, EyeOff, Forward, Quote, Languages, Link2, ListTodo, Mail, Pencil, Pin, PinOff, SmilePlus, Trash2 } from "lucide-react";
 import { markChannelMessageUnread } from "@/lib/forward-actions";
-import { QUICK_REACTIONS } from "@/lib/emoji";
+import { quoteMessage, registerMessage } from "@/components/client/message-shortcuts";
+import { useQuickReactions, usePrefs } from "@/components/client/prefs";
+import { QuickReactionsEditor } from "@/components/client/compose-prefs";
+import { ContextMenu } from "@/components/client/menu";
 import { Emoji } from "@/components/emoji";
 import { EmojiPanel, pushRecentEmoji } from "@/components/client/emoji-panel";
 import { REACT_EVENT, type ReactEventDetail } from "@/components/client/reactions";
@@ -59,14 +62,7 @@ export function editLastOwn(selector: string) {
   if (id) window.dispatchEvent(new CustomEvent(EDIT_LAST_EVENT, { detail: { id } }));
 }
 
-/** « Répondre avec une citation » : la zone de saisie de la discussion écoute cet événement. */
-export const QUOTE_EVENT = "isoteams:quote";
-const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-function quoteMessage(author: string, text: string, date?: string) {
-  const when = date ? new Date(date).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(",", "") : "";
-  const body = text.trim().split(/\n+/).slice(0, 6).map((l) => `<p>${escapeHtml(l.slice(0, 300))}</p>`).join("");
-  window.dispatchEvent(new CustomEvent(QUOTE_EVENT, { detail: { html: `<blockquote><p><strong>${escapeHtml(author)}</strong>${when ? `  ${when}` : ""}</p>${body}</blockquote><p></p>` } }));
-}
+export { QUOTE_EVENT } from "@/components/client/message-shortcuts";
 
 /** Menu « Autres options » d'un message. */
 /** Lien direct vers un message (page actuelle + ancre). */
@@ -79,6 +75,48 @@ const shareByMail = (text: string, id: string) =>
   window.open(`mailto:?subject=${encodeURIComponent("Message IsoTeams")}&body=${encodeURIComponent(`${text.slice(0, 1500)}\n\n${messageLink(id)}`)}`, "_self");
 const translate = (text: string) =>
   window.open(`https://translate.google.com/?sl=auto&tl=fr&op=translate&text=${encodeURIComponent(text.slice(0, 4000))}`, "_blank", "noopener,noreferrer");
+
+/** Réaction (avec mémorisation dans « Récent ») : la liste des réactions du message écoute cet événement. */
+function reactTo(messageId: string, emoji: string) {
+  pushRecentEmoji(emoji);
+  window.dispatchEvent(new CustomEvent<ReactEventDetail>(REACT_EVENT, { detail: { messageId, emoji } }));
+}
+
+/**
+ * Réglage « actions au clic droit » : la barre de survol est masquée (ordinateur) et le clic droit
+ * ouvre le menu complet, réactions rapides en tête. Sur téléphone, rien ne change (« … » et appui long).
+ */
+function useRightClickMenu(messageId: string, canReact: boolean, items: MenuItem[]) {
+  const { rightClickActions } = usePrefs();
+  const quick = useQuickReactions();
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const onContextMenu = (e: React.MouseEvent) => {
+    if (!rightClickActions) return;
+    // Clic droit sur un lien, une image ou une sélection de texte : menu du navigateur.
+    if ((e.target as HTMLElement).closest("a, img, input, textarea, [contenteditable=true]") || window.getSelection()?.toString()) return;
+    e.preventDefault();
+    setAt({ x: e.clientX, y: e.clientY });
+  };
+  const menu = at && (
+    <ContextMenu
+      at={at}
+      items={items}
+      onClose={() => setAt(null)}
+      header={
+        canReact ? (
+          <div className="flex items-center justify-between gap-1 px-2 pb-1">
+            {quick.map((e) => (
+              <button key={e} type="button" role="menuitem" onClick={() => { reactTo(messageId, e); setAt(null); }} className="flex h-9 w-9 items-center justify-center rounded-md hover:scale-110 hover:bg-paper" aria-label={`Réagir avec ${e}`}>
+                <Emoji e={e} size={24} />
+              </button>
+            ))}
+          </div>
+        ) : null
+      }
+    />
+  );
+  return { rightClickActions, onContextMenu, menu };
+}
 
 /**
  * Barre au survol d'un message, comme dans Teams : réactions rapides, autres réactions, modifier, menu « … ».
@@ -100,19 +138,18 @@ function MessageToolbar({
   align?: "left" | "right";
 }) {
   const [picker, setPicker] = useState(false);
+  const [customize, setCustomize] = useState(false);
   const [pickerPos, setPickerPos] = useState<React.CSSProperties>({});
   const ref = useRef<HTMLDivElement>(null);
-  useDismiss(picker, () => setPicker(false), ref);
-  const react = (emoji: string) => {
-    pushRecentEmoji(emoji);
-    window.dispatchEvent(new CustomEvent<ReactEventDetail>(REACT_EVENT, { detail: { messageId, emoji } }));
-  };
+  useDismiss(picker, () => { setPicker(false); setCustomize(false); }, ref);
+  const quick = useQuickReactions();
+  const react = (emoji: string) => reactTo(messageId, emoji);
   const btn = "flex h-8 w-8 items-center justify-center rounded-md text-muted transition hover:bg-paper hover:text-text";
   return (
     <div ref={ref} className="relative flex items-center gap-0.5 rounded-lg border-line bg-white sm:border sm:px-1 sm:py-0.5 sm:shadow-md">
       {canReact && (
         <span className="hidden items-center gap-0.5 sm:flex">
-          {QUICK_REACTIONS.map((e) => (
+          {quick.map((e) => (
             <button key={e} type="button" onClick={() => react(e)} className={`${btn} hover:scale-110`} aria-label={`Réagir avec ${e}`} title="Réagir">
               <Emoji e={e} size={22} />
             </button>
@@ -131,7 +168,18 @@ function MessageToolbar({
       <MoreMenu items={items} align={align} />
       {picker && (
         <div style={{ ...pickerPos, width: undefined }} className="z-50 overflow-hidden rounded-lg border border-line bg-white shadow-xl">
-          <EmojiPanel onPick={(e) => { react(e); setPicker(false); }} />
+          {customize ? (
+            <div className="max-h-[80vh] w-[352px] overflow-y-auto p-3">
+              <QuickReactionsEditor onDone={() => setCustomize(false)} />
+            </div>
+          ) : (
+            <>
+              <EmojiPanel onPick={(e) => { react(e); setPicker(false); }} />
+              <button type="button" onClick={() => setCustomize(true)} className="w-full border-t border-line px-3 py-2 text-left text-xs font-semibold text-navy hover:bg-paper">
+                Personnaliser les réactions rapides
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>
@@ -231,6 +279,8 @@ export function EditableMessage({
   mine = false,
   followable = false,
   following = true,
+  author = "",
+  date,
 }: {
   id: string;
   source: EditSource;
@@ -248,10 +298,14 @@ export function EditableMessage({
   mine?: boolean;
   followable?: boolean;
   following?: boolean;
+  /** Auteur et date, pour citer le message (Alt+R). */
+  author?: string;
+  date?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [forwarding, setForwarding] = useState(false);
   const [reminding, setReminding] = useState(false);
+  useEffect(() => registerMessage(id, { author, text, date, mine }), [id, author, text, date, mine]);
   const [copied, setCopied] = useState(false);
   const openEdit = useCallback(() => setEditing(true), []);
   useEditLast(id, canEdit, openEdit);
@@ -264,19 +318,11 @@ export function EditableMessage({
     setError(null);
     try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : "Action impossible."); }
   });
-  return (
-    <div className="min-w-0 flex-1">
-      <div className="flex items-start justify-between gap-2">
-        {meta}
-        <div className="opacity-100 transition sm:absolute sm:-top-4 sm:right-3 sm:z-20 sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/msg:opacity-100 [&:has([aria-expanded=true])]:opacity-100">
-          <MessageToolbar
-            messageId={id}
-            canReact={canReact}
-            canEdit={canEdit && !!source}
-            onEdit={() => { setSubj(subject ?? ""); setEditing(true); }}
-            items={[
+  const items: MenuItem[] = [
+
               { label: "Transférer", icon: Forward, kbd: "F", onSelect: () => setForwarding(true) },
               { label: copied ? "Lien copié" : "Copier le lien", icon: Link2, onSelect: () => { void navigator.clipboard?.writeText(messageLink(id)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); } },
+              { label: "Copier le texte", icon: Copy, hidden: !text && !subject, onSelect: () => void navigator.clipboard?.writeText([subject, text].filter(Boolean).join("\n\n")) },
               { label: saved ? "Retirer des éléments enregistrés" : "Enregistrer ce message", icon: saved ? BookmarkMinus : Bookmark, kbd: "S", onSelect: () => run(() => toggleSaved("message", id)) },
               { label: "Rappelez-le moi", icon: AlarmClock, hidden: !canReact, onSelect: () => setReminding(true) },
               { label: "Supprimer", icon: Trash2, danger: true, kbd: "Suppr", hidden: !canDelete, onSelect: () => run(() => deleteMessage(id)) },
@@ -287,7 +333,20 @@ export function EditableMessage({
               { label: "Traduire", icon: Languages, hidden: !text, onSelect: () => translate(text) },
               { label: "Créer une tâche", icon: ListTodo, sep: true, onSelect: () => run(async () => router.push((await createTaskFromMessage("message", id)).href)) },
               { label: "Modifier", icon: Pencil, onSelect: () => { setSubj(subject ?? ""); setEditing(true); }, hidden: !canEdit || !source },
-            ]}
+  ];
+  const rc = useRightClickMenu(id, canReact, items);
+  return (
+    <div className="min-w-0 flex-1" onContextMenu={rc.onContextMenu}>
+      {rc.menu}
+      <div className="flex items-start justify-between gap-2">
+        {meta}
+        <div className={`${rc.rightClickActions ? "sm:hidden" : ""} opacity-100 transition sm:absolute sm:-top-4 sm:right-3 sm:z-20 sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/msg:opacity-100 [&:has([aria-expanded=true])]:opacity-100`}>
+          <MessageToolbar
+            messageId={id}
+            canReact={canReact}
+            canEdit={canEdit && !!source}
+            onEdit={() => { setSubj(subject ?? ""); setEditing(true); }}
+            items={items}
           />
         </div>
       </div>
@@ -344,6 +403,7 @@ export function ChatBubble({
   const [reminding, setReminding] = useState(false);
   const openEdit = useCallback(() => setEditing(true), []);
   useEditLast(id, mine && !!source, openEdit);
+  useEffect(() => registerMessage(id, { author, text, date, mine }), [id, author, text, date, mine]);
   const [copied, setCopied] = useState(false);
   const router = useRouter();
   const [, start] = useTransition();
@@ -361,22 +421,12 @@ export function ChatBubble({
       </div>
     );
   const n = readBy?.names.length ?? 0;
-  return (
-    <div className={`group/bubble flex items-end gap-1.5 ${mine ? "justify-end" : ""}`}>
-      <div className={`relative flex min-w-0 items-start gap-1 ${mine ? "flex-row-reverse" : ""}`}>
-        {children}
-        {/* Barre de survol au-dessus de la bulle, alignée à droite, sans masquer le nom ni l'heure (ligne au-dessus de la bulle). */}
-        <div className={`flex shrink-0 items-center opacity-100 transition sm:absolute sm:bottom-full sm:right-0 sm:z-20 sm:pointer-events-none sm:opacity-0 sm:focus-within:pointer-events-auto sm:focus-within:opacity-100 sm:group-hover/bubble:pointer-events-auto sm:group-hover/bubble:opacity-100 [&:has([aria-expanded=true])]:pointer-events-auto [&:has([aria-expanded=true])]:opacity-100 ${header ? "sm:pb-5" : "sm:pb-0.5"}`}>
-          <MessageToolbar
-            messageId={id}
-            canReact
-            canEdit={mine && !!source}
-            onEdit={() => setEditing(true)}
-            align={mine ? "right" : "left"}
-            items={[
+  const items: MenuItem[] = [
+
               { label: "Répondre avec une citation", icon: Quote, kbd: "Q", hidden: !text, onSelect: () => quoteMessage(author, text, date) },
               { label: "Transférer", icon: Forward, kbd: "F", onSelect: () => setForwarding(true) },
               { label: copied ? "Lien copié" : "Copier le lien", icon: Link2, onSelect: () => { void navigator.clipboard?.writeText(messageLink(id)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); } },
+              { label: "Copier le texte", icon: Copy, hidden: !text, onSelect: () => void navigator.clipboard?.writeText(text) },
               { label: saved ? "Retirer des éléments enregistrés" : "Enregistrer ce message", icon: saved ? BookmarkMinus : Bookmark, kbd: "S", onSelect: () => run(() => toggleSaved("chat", id)) },
               { label: "Rappelez-le moi", icon: AlarmClock, onSelect: () => setReminding(true) },
               { label: "Supprimer", icon: Trash2, danger: true, kbd: "Suppr", hidden: !mine, onSelect: () => run(() => deleteChatMessage(id)) },
@@ -387,7 +437,23 @@ export function ChatBubble({
               { label: "Traduire", icon: Languages, hidden: !text, onSelect: () => translate(text) },
               { label: "Créer une tâche", icon: ListTodo, sep: true, onSelect: () => run(async () => router.push((await createTaskFromMessage("chat", id)).href)) },
               { label: "Modifier", icon: Pencil, onSelect: () => setEditing(true), hidden: !mine || !source },
-            ]}
+  ];
+  return (
+    <ChatBubbleFrame id={id} mine={mine} items={items}>
+    {(rc) => (
+    <div className={`group/bubble flex items-end gap-1.5 ${mine ? "justify-end" : ""}`} onContextMenu={rc.onContextMenu}>
+      {rc.menu}
+      <div className={`relative flex min-w-0 items-start gap-1 ${mine ? "flex-row-reverse" : ""}`}>
+        {children}
+        {/* Barre de survol au-dessus de la bulle, alignée à droite, sans masquer le nom ni l'heure (ligne au-dessus de la bulle). */}
+        <div className={`${rc.rightClickActions ? "sm:hidden" : ""} flex shrink-0 items-center opacity-100 transition sm:absolute sm:bottom-full sm:right-0 sm:z-20 sm:pointer-events-none sm:opacity-0 sm:focus-within:pointer-events-auto sm:focus-within:opacity-100 sm:group-hover/bubble:pointer-events-auto sm:group-hover/bubble:opacity-100 [&:has([aria-expanded=true])]:pointer-events-auto [&:has([aria-expanded=true])]:opacity-100 ${header ? "sm:pb-5" : "sm:pb-0.5"}`}>
+          <MessageToolbar
+            messageId={id}
+            canReact
+            canEdit={mine && !!source}
+            onEdit={() => setEditing(true)}
+            align={mine ? "right" : "left"}
+            items={items}
           />
         </div>
         {reminding && <ReminderPicker kind="chat" id={id} align={mine ? "right" : "left"} onClose={() => setReminding(false)} />}
@@ -402,5 +468,13 @@ export function ChatBubble({
       {forwarding && <ForwardDialog source={{ kind: "chat", id }} onClose={() => setForwarding(false)} />}
       {error && <p className="text-xs text-red-700">{error}</p>}
     </div>
+    )}
+    </ChatBubbleFrame>
   );
+}
+
+/** Menu du clic droit d'une bulle (réglage « actions au clic droit »), en composant pour respecter l'ordre des hooks. */
+function ChatBubbleFrame({ id, items, children }: { id: string; mine: boolean; items: MenuItem[]; children: (rc: ReturnType<typeof useRightClickMenu>) => React.ReactNode }) {
+  const rc = useRightClickMenu(id, true, items);
+  return <>{children(rc)}</>;
 }
