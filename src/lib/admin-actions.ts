@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { logTeamEvents } from "@/lib/team-events";
+import { audit } from "@/lib/audit";
 import { fromHHMM } from "@/lib/mail/quiet";
 import { notifyTeamAdded } from "@/lib/notify";
 import { requireAdmin, requireUser } from "@/lib/session";
@@ -22,6 +23,8 @@ const userSchema = z.object({
   name: z.string().trim().min(2, "Indiquez le nom.").max(60),
   email: z.string().trim().toLowerCase().email("Adresse e-mail invalide."),
   title: z.string().trim().max(80).optional(),
+  department: z.string().optional(),
+  managerId: z.string().optional(),
   role: z.enum(["ADMIN", "USER"]).default("USER"),
 });
 
@@ -46,7 +49,7 @@ async function activeAdminCount(excludeId?: string) {
 }
 
 export async function adminCreateUser(_: FormState, formData: FormData): Promise<FormState> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const parsed = userSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   let password = String(formData.get("password") ?? "");
@@ -56,13 +59,16 @@ export async function adminCreateUser(_: FormState, formData: FormData): Promise
   const access = readAccess(formData);
   const user = await db.user.create({
     data: {
-      ...parsed.data,
+      name: parsed.data.name,
+      email: parsed.data.email,
+      role: parsed.data.role,
       title: parsed.data.title || null,
       passwordHash: await bcrypt.hash(password, 10),
       avatarColor: AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)],
       memberships: { create: access.map((a) => ({ teamId: a.teamId, role: a.role })) },
     },
   });
+  await audit({ actorId: admin.id, action: "user.create", targetType: "user", targetId: user.id, targetName: user.name, after: { email: user.email, role: user.role, title: user.title, teams: access.length } });
   done();
   redirect(`/admin/utilisateurs/${user.id}?cree=1`);
 }
@@ -78,7 +84,22 @@ export async function adminUpdateUser(userId: string, _: FormState, formData: Fo
     if (userId === admin.id) return { error: "Vous ne pouvez pas retirer vos propres droits d’administrateur." };
     if ((await activeAdminCount(userId)) === 0) return { error: "Il doit rester au moins un administrateur actif." };
   }
-  await db.user.update({ where: { id: userId }, data: { ...parsed.data, title: parsed.data.title || null } });
+  const department = String(formData.get("department") ?? "").trim().slice(0, 60) || null;
+  let managerId = String(formData.get("managerId") ?? "") || null;
+  if (managerId === userId) return { error: "Une personne ne peut pas être sa propre responsable." };
+  // Pas de boucle : le responsable choisi ne doit pas dépendre (directement ou non) de cette personne.
+  for (let cur = managerId, i = 0; cur && i < 50; i++) {
+    const up = await db.user.findUnique({ where: { id: cur }, select: { managerId: true } });
+    if (up?.managerId === userId) return { error: "Ce choix créerait une boucle de responsables." };
+    cur = up?.managerId ?? null;
+  }
+  if (managerId && !(await db.user.findUnique({ where: { id: managerId } }))) managerId = null;
+  await db.user.update({ where: { id: userId }, data: { name: parsed.data.name, email: parsed.data.email, role: parsed.data.role, title: parsed.data.title || null, department, managerId } });
+  const pick = (x: { name: string; email: string; role: string; title: string | null; department: string | null; managerId: string | null }) => ({ name: x.name, email: x.email, role: x.role, title: x.title, department: x.department, managerId: x.managerId });
+  const before = pick(target);
+  const after = pick({ name: parsed.data.name, email: parsed.data.email, role: parsed.data.role, title: parsed.data.title || null, department, managerId });
+  const changed = (Object.keys(after) as (keyof typeof after)[]).filter((k) => before[k] !== after[k]);
+  if (changed.length) await audit({ actorId: admin.id, action: "user.update", targetType: "user", targetId: userId, targetName: after.name, before: Object.fromEntries(changed.map((k) => [k, before[k]])), after: Object.fromEntries(changed.map((k) => [k, after[k]])) });
   done();
   return { ok: "Profil enregistré." };
 }
@@ -89,14 +110,16 @@ export async function adminSetActive(userId: string, active: boolean) {
   const target = await db.user.findUniqueOrThrow({ where: { id: userId } });
   if (!active && target.role === "ADMIN" && (await activeAdminCount(userId)) === 0) throw new Error("Il doit rester au moins un administrateur actif.");
   await db.user.update({ where: { id: userId }, data: { active } });
+  if (target.active !== active) await audit({ actorId: admin.id, action: active ? "user.activate" : "user.deactivate", targetType: "user", targetId: userId, targetName: target.name });
   done();
 }
 
 export async function adminResetPassword(userId: string, _: FormState, formData: FormData): Promise<FormState> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const password = String(formData.get("password") ?? "");
   if (password.length < 8) return { error: "8 caractères minimum." };
-  await db.user.update({ where: { id: userId }, data: { passwordHash: await bcrypt.hash(password, 10) } });
+  const target = await db.user.update({ where: { id: userId }, data: { passwordHash: await bcrypt.hash(password, 10) } });
+  await audit({ actorId: admin.id, action: "user.password", targetType: "user", targetId: userId, targetName: target.name }); // jamais le mot de passe
   return { ok: "Mot de passe modifié. Communiquez-le à la personne par un canal sûr." };
 }
 
@@ -133,6 +156,11 @@ export async function adminSetUserAccess(userId: string, _: FormState, formData:
   }
   await db.$transaction(ops);
   await logTeamEvents(events);
+  if (events.length) {
+    const who = await db.user.findUnique({ where: { id: userId }, select: { name: true } });
+    const teamName = new Map(teams.map((t) => [t.id, t.name]));
+    await audit({ actorId: admin.id, action: "user.access", targetType: "user", targetId: userId, targetName: who?.name, after: events.map((e) => `${teamName.get(e.teamId)} : ${e.kind}`) });
+  }
   for (const teamId of added) notifyTeamAdded([userId], teamId, admin.id);
   done();
   if (problems.length) return { error: `Accès enregistrés, sauf pour ${problems.join(", ")} : une équipe doit garder au moins un propriétaire.` };
@@ -150,6 +178,10 @@ export async function adminAddTeamMembers(teamId: string, _: FormState, formData
   const fresh = ids.filter((id) => !already.has(id));
   await logTeamEvents(fresh.flatMap((id) => [{ teamId, actorId: admin.id, targetId: id, kind: "added" as const }, ...(role === "OWNER" ? [{ teamId, actorId: admin.id, targetId: id, kind: "owner" as const }] : [])]));
   notifyTeamAdded(fresh, teamId, admin.id);
+  if (fresh.length) {
+    const [team, people] = await Promise.all([db.team.findUnique({ where: { id: teamId }, select: { name: true } }), db.user.findMany({ where: { id: { in: fresh } }, select: { name: true } })]);
+    await audit({ actorId: admin.id, action: "team.members", targetType: "team", targetId: teamId, targetName: team?.name, after: { role, people: people.map((p) => p.name) } });
+  }
   done();
   return { ok: `${ids.length} personne(s) ajoutée(s).` };
 }
@@ -163,13 +195,19 @@ export async function adminSetTeamRole(membershipId: string, role: "OWNER" | "ME
   }
   if (role === "NONE") await db.membership.delete({ where: { id: membershipId } });
   else await db.membership.update({ where: { id: membershipId }, data: { role } });
-  if (role !== m.role) await logTeamEvents([{ teamId: m.teamId, actorId: admin.id, targetId: m.userId, kind: role === "NONE" ? "removed" : role === "OWNER" ? "owner" : "member" }]);
+  if (role !== m.role) {
+    await logTeamEvents([{ teamId: m.teamId, actorId: admin.id, targetId: m.userId, kind: role === "NONE" ? "removed" : role === "OWNER" ? "owner" : "member" }]);
+    const [team, who] = await Promise.all([db.team.findUnique({ where: { id: m.teamId }, select: { name: true } }), db.user.findUnique({ where: { id: m.userId }, select: { name: true } })]);
+    await audit({ actorId: admin.id, action: "team.role", targetType: "team", targetId: m.teamId, targetName: team?.name, before: { person: who?.name, role: m.role }, after: { person: who?.name, role } });
+  }
   done();
 }
 
 export async function adminSetTeamVisibility(teamId: string, visibility: "PUBLIC" | "PRIVATE") {
-  await requireAdmin();
+  const admin = await requireAdmin();
+  const before = await db.team.findUniqueOrThrow({ where: { id: teamId }, select: { name: true, visibility: true } });
   await db.team.update({ where: { id: teamId }, data: { visibility } });
+  if (before.visibility !== visibility) await audit({ actorId: admin.id, action: "team.visibility", targetType: "team", targetId: teamId, targetName: before.name, before: before.visibility, after: visibility });
   done();
 }
 
@@ -209,8 +247,9 @@ export async function saveNotificationPrefs(_: FormState, formData: FormData): P
 /* ---------- Notifications par e-mail : défauts de l'administrateur ---------- */
 
 export async function adminSaveEmailPolicies(_: FormState, formData: FormData): Promise<FormState> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const resets: string[] = [];
+  const beforePolicies = await db.emailPolicy.findMany({ select: { kind: true, defaultOn: true, locked: true }, orderBy: { kind: "asc" } });
   await db.$transaction(async (tx) => {
     for (const k of EMAIL_KINDS) {
       const defaultOn = formData.get(`default_${k.kind}`) === "on";
@@ -222,6 +261,9 @@ export async function adminSaveEmailPolicies(_: FormState, formData: FormData): 
       }
     }
   });
+  const afterPolicies = await db.emailPolicy.findMany({ select: { kind: true, defaultOn: true, locked: true }, orderBy: { kind: "asc" } });
+  if (JSON.stringify(beforePolicies) !== JSON.stringify(afterPolicies) || resets.length)
+    await audit({ actorId: admin.id, action: "policy.email", targetType: "policy", targetName: "E-mails", before: beforePolicies, after: { policies: afterPolicies, resets } });
   revalidatePath("/admin/notifications");
   revalidatePath("/compte");
   return { ok: resets.length ? `Réglages enregistrés. Choix personnels effacés pour : ${resets.join(", ")}.` : "Réglages enregistrés." };
@@ -244,8 +286,9 @@ export async function saveDevicePrefs(_: FormState, formData: FormData): Promise
 }
 
 export async function adminSaveDevicePolicies(_: FormState, formData: FormData): Promise<FormState> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const resets: string[] = [];
+  const beforePolicies = await db.devicePolicy.findMany({ select: { channel: true, enabled: true, defaultOn: true, locked: true }, orderBy: { channel: "asc" } });
   await db.$transaction(async (tx) => {
     for (const c of DEVICE_CHANNELS) {
       const enabled = formData.get(`enabled_${c.channel}`) === "on";
@@ -258,6 +301,9 @@ export async function adminSaveDevicePolicies(_: FormState, formData: FormData):
       }
     }
   });
+  const afterPolicies = await db.devicePolicy.findMany({ select: { channel: true, enabled: true, defaultOn: true, locked: true }, orderBy: { channel: "asc" } });
+  if (JSON.stringify(beforePolicies) !== JSON.stringify(afterPolicies) || resets.length)
+    await audit({ actorId: admin.id, action: "policy.device", targetType: "policy", targetName: "Notifications des appareils", before: beforePolicies, after: { policies: afterPolicies, resets } });
   revalidatePath("/", "layout");
   return { ok: resets.length ? `Réglages enregistrés. Choix personnels effacés pour : ${resets.join(", ")}.` : "Réglages enregistrés." };
 }
@@ -290,7 +336,7 @@ const linkSchema = z.object({
 });
 
 export async function adminSaveLink(linkId: string | null, _: FormState, formData: FormData): Promise<FormState> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const parsed = linkSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const data = { ...parsed.data, iconUrl: parsed.data.iconUrl || null, enabled: formData.get("enabled") === "on" };
@@ -300,24 +346,27 @@ export async function adminSaveLink(linkId: string | null, _: FormState, formDat
     const last = await db.appLink.aggregate({ _max: { position: true } });
     await db.appLink.create({ data: { ...data, enabled: true, position: (last._max.position ?? 0) + 1 } });
   }
+  await audit({ actorId: admin.id, action: "link.save", targetType: "link", targetId: linkId, targetName: data.label, after: { url: data.url, enabled: data.enabled } });
   done();
   return { ok: linkId ? "Raccourci enregistré." : "Raccourci ajouté." };
 }
 
 export async function adminDeleteLink(linkId: string) {
-  await requireAdmin();
-  await db.appLink.delete({ where: { id: linkId } });
+  const admin = await requireAdmin();
+  const link = await db.appLink.delete({ where: { id: linkId } });
+  await audit({ actorId: admin.id, action: "link.delete", targetType: "link", targetId: linkId, targetName: link.label, before: { url: link.url } });
   done();
 }
 
 export async function adminMoveLink(linkId: string, dir: "up" | "down") {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const links = await db.appLink.findMany({ orderBy: [{ position: "asc" }, { createdAt: "asc" }] });
   const i = links.findIndex((l) => l.id === linkId);
   const j = dir === "up" ? i - 1 : i + 1;
   if (i < 0 || j < 0 || j >= links.length) return;
   [links[i], links[j]] = [links[j], links[i]];
   await db.$transaction(links.map((l, k) => db.appLink.update({ where: { id: l.id }, data: { position: k + 1 } })));
+  await audit({ actorId: admin.id, action: "link.move", targetType: "link", targetId: linkId, targetName: links[j].label, after: dir === "up" ? "vers le haut" : "vers le bas" });
   done();
 }
 
@@ -337,7 +386,7 @@ const groupSchema = z.object({
 });
 
 export async function adminSaveGroup(groupId: string | null, _: FormState, formData: FormData): Promise<FormState> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const parsed = groupSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const userIds = [...new Set(formData.getAll("userIds").map(String).filter(Boolean))];
@@ -353,22 +402,25 @@ export async function adminSaveGroup(groupId: string | null, _: FormState, formD
   } else {
     await db.mentionGroup.create({ data: { ...parsed.data, members: { create: userIds.map((userId) => ({ userId })) } } });
   }
+  await audit({ actorId: admin.id, action: "group.save", targetType: "group", targetId: groupId, targetName: `@${parsed.data.handle}`, after: { name: parsed.data.name, members: userIds.length } });
   done();
   return { ok: groupId ? "Groupe enregistré." : `Groupe @${parsed.data.handle} créé.` };
 }
 
 export async function adminDeleteGroup(groupId: string) {
-  await requireAdmin();
-  await db.mentionGroup.delete({ where: { id: groupId } });
+  const admin = await requireAdmin();
+  const g = await db.mentionGroup.delete({ where: { id: groupId } });
+  await audit({ actorId: admin.id, action: "group.delete", targetType: "group", targetId: groupId, targetName: `@${g.handle}` });
   done();
 }
 
 /** Administration > Fichiers : suppression définitive (base + stockage) d'une sélection de fichiers. */
 export async function adminDeleteFiles(ids: string[]): Promise<{ deleted: number; freed: number }> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const unique = [...new Set(ids.filter((x) => typeof x === "string"))].slice(0, 500);
   if (unique.length === 0) return { deleted: 0, freed: 0 };
-  const files = await db.file.findMany({ where: { id: { in: unique } }, select: { id: true, size: true, storageKey: true } });
+  const files = await db.file.findMany({ where: { id: { in: unique } }, select: { id: true, size: true, storageKey: true, name: true } });
+  if (files.length) await audit({ actorId: admin.id, action: "files.delete", targetType: "file", targetName: `${files.length} fichier(s)`, before: files.slice(0, 50).map((f) => f.name) });
   await db.file.deleteMany({ where: { id: { in: files.map((f) => f.id) } } });
   // La base d'abord : si la suppression physique échoue, le fichier n'est plus référencé (journalisé pour nettoyage).
   await Promise.all(files.map((f) => getStorage().delete(f.storageKey).catch((e) => console.error("Suppression stockage", f.storageKey, e))));

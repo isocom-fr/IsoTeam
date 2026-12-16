@@ -20,6 +20,12 @@ export const DEVICE_CHANNELS = [
     help: "Mentions, réponses, messages privés, ajout à une équipe et tâches s’affichent à l’écran (en bas à droite sous Windows, en haut à droite sur Mac, sur l’écran verrouillé du téléphone), même IsoTeams fermé. Pas de notification si IsoTeams est ouvert et utilisé, ni pendant la période de tranquillité.",
   },
   {
+    channel: "preview",
+    field: "notifPreview",
+    label: "Afficher l’aperçu du message dans les notifications",
+    help: "Désactivé, la notification système indique seulement « Marine vous a écrit » ou « Marine vous a mentionné », sans le texte : utile sur un écran verrouillé visible des autres.",
+  },
+  {
     channel: "icon",
     field: "notifIcon",
     label: "Pastille sur l’icône de l’application",

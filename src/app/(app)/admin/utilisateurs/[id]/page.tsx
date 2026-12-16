@@ -14,9 +14,10 @@ async function EditUser({ params, searchParams }: PageProps<"/admin/utilisateurs
   const admin = await requireAdmin();
   const { id } = await params;
   const sp = await searchParams;
-  const [u, teams] = await Promise.all([
+  const [u, teams, others] = await Promise.all([
     db.user.findUnique({ where: { id }, include: { memberships: true } }),
     db.team.findMany({ orderBy: { name: "asc" } }),
+    db.user.findMany({ where: { active: true, id: { not: id } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   if (!u) notFound();
   const current = Object.fromEntries(u.memberships.map((m) => [m.teamId, m.role]));
@@ -44,6 +45,14 @@ async function EditUser({ params, searchParams }: PageProps<"/admin/utilisateurs
           <div><label className="label" htmlFor="name">Prénom</label><input className="input" id="name" name="name" defaultValue={u.name} autoComplete="given-name" required /></div>
           <div><label className="label" htmlFor="email">Adresse e-mail</label><input className="input" id="email" name="email" type="email" defaultValue={u.email} required /></div>
           <div><label className="label" htmlFor="title">Fonction</label><input className="input" id="title" name="title" defaultValue={u.title ?? ""} /></div>
+          <div><label className="label" htmlFor="department">Service</label><input className="input" id="department" name="department" maxLength={60} defaultValue={u.department ?? ""} placeholder="ex. Production" /></div>
+          <div>
+            <label className="label" htmlFor="managerId">Responsable</label>
+            <select className="input" id="managerId" name="managerId" defaultValue={u.managerId ?? ""}>
+              <option value="">Aucun</option>
+              {others.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+          </div>
           <div>
             <label className="label" htmlFor="role">Rôle</label>
             <select className="input" id="role" name="role" defaultValue={u.role}>

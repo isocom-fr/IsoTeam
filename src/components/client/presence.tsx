@@ -108,7 +108,61 @@ export function PresenceDot({ id, size }: { id: string; size: number }) {
 
 /* ---------- Carte de profil au survol (nom ou avatar), comme dans Teams ---------- */
 
-type Person = { id: string; name: string; title: string | null; email: string; color: string; presence: PresenceKey; status: string | null; location: string | null; lastSeen: string | null; me: boolean };
+type Mini = { id: string; name: string; title: string | null };
+type Person = {
+  id: string; name: string; title: string | null; email: string; color: string; presence: PresenceKey; status: string | null; location: string | null; lastSeen: string | null; me: boolean;
+  department?: string | null; manager?: Mini | null; reports?: Mini[];
+};
+
+/** Bouton « Copier l'adresse e-mail » de la carte de profil. */
+function CopyEmail({ email }: { email: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={() => void navigator.clipboard?.writeText(email).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); })}
+      className="ml-auto shrink-0 rounded px-1.5 py-0.5 text-xs text-muted hover:bg-paper hover:text-navy"
+      title="Copier l’adresse e-mail"
+    >
+      {done ? "Copiée ✓" : "Copier"}
+    </button>
+  );
+}
+
+/** Responsable et équipe directe (renseignés par un administrateur). */
+function Organisation({ p }: { p: Person }) {
+  const [open, setOpen] = useState(false);
+  const reports = p.reports ?? [];
+  if (!p.manager && reports.length === 0) return null;
+  return (
+    <div className="space-y-2 border-t border-line px-5 py-4 text-[13px]">
+      <p className="font-semibold">Organisation</p>
+      {p.manager && (
+        <p className="flex items-center gap-2">
+          <span className="text-muted">Responsable :</span>
+          <Link href={`/conversations/new?avec=${p.manager.id}`} className="truncate text-navy hover:underline">{p.manager.name}</Link>
+        </p>
+      )}
+      {reports.length > 0 && (
+        <>
+          <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="text-navy hover:underline">
+            {reports.length} personne{reports.length > 1 ? "s" : ""} dans son équipe {open ? "▴" : "▾"}
+          </button>
+          {open && (
+            <ul className="max-h-32 space-y-1 overflow-y-auto">
+              {reports.map((r) => (
+                <li key={r.id}>
+                  <Link href={`/conversations/new?avec=${r.id}`} className="text-navy hover:underline">{r.name}</Link>
+                  {r.title && <span className="text-muted"> · {r.title}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
 
 const people = new Map<string, Person>();
 
@@ -205,17 +259,20 @@ function Card({ p }: { p: Person }) {
       </div>
       <div className="space-y-3 border-t border-line px-5 py-4 text-[13px]">
         <p className="flex items-center gap-1 font-semibold">Profil <ChevronRight size={14} aria-hidden /></p>
-        <a href={`mailto:${p.email}`} className="flex items-center gap-3 text-navy hover:underline">
+        <p className="flex items-center gap-3">
           <Mail size={18} strokeWidth={1.5} className="shrink-0 text-text/70" aria-hidden />
-          <span className="truncate">{p.email}</span>
-        </a>
+          <a href={`mailto:${p.email}`} className="min-w-0 truncate text-navy hover:underline">{p.email}</a>
+          <CopyEmail email={p.email} />
+        </p>
         {p.title && (
           <p className="flex items-center gap-3">
             <Briefcase size={18} strokeWidth={1.5} className="shrink-0 text-text/70" aria-hidden />
             <span className="truncate">{p.title}</span>
           </p>
         )}
+        {p.department && <p className="flex items-center gap-3"><span aria-hidden="true" className="w-[18px] shrink-0 text-center text-text/70">🏷</span><span className="truncate">Service : {p.department}</span></p>}
       </div>
+      <Organisation p={p} />
     </>
   );
 }

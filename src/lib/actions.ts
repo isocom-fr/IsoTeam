@@ -13,6 +13,7 @@ import { notifyChannelMessage, notifyChatMessage, notifyTeamAdded } from "@/lib/
 import { getStorage } from "@/lib/storage";
 import { canWrite, policyError } from "@/lib/channel-policy";
 import { logTeamEvents } from "@/lib/team-events";
+import { audit } from "@/lib/audit";
 import { namesList, systemMessage } from "@/lib/chat-system";
 import { announcementData, createCrossPosts, indexLinks } from "@/lib/post-extras";
 import { prepareContent } from "@/lib/rich";
@@ -153,9 +154,10 @@ export async function updateTeam(teamId: string, _: FormState, formData: FormDat
 }
 
 export async function deleteTeam(teamId: string) {
-  await requireOwner(teamId);
+  const owner = await requireOwner(teamId);
   const files = await db.file.findMany({ where: { teamId }, select: { storageKey: true } });
-  await db.team.delete({ where: { id: teamId } });
+  const team = await db.team.delete({ where: { id: teamId } });
+  await audit({ actorId: owner.id, action: "team.delete", targetType: "team", targetId: teamId, targetName: team.name, before: { files: files.length } });
   await Promise.all(files.map((f) => getStorage().delete(f.storageKey).catch(() => {})));
   refreshAll();
   redirect("/teams");
@@ -259,9 +261,10 @@ export async function updateChannel(channelId: string, _: FormState, formData: F
 export async function deleteChannel(channelId: string) {
   const channel = await db.channel.findUniqueOrThrow({ where: { id: channelId }, include: { team: true } });
   if (channel.isDefault) throw new Error("Le canal Général ne peut pas être supprimé.");
-  await requireOwner(channel.teamId);
+  const owner = await requireOwner(channel.teamId);
   const files = await db.file.findMany({ where: { channelId }, select: { storageKey: true } });
   await db.channel.delete({ where: { id: channelId } });
+  await audit({ actorId: owner.id, action: "channel.delete", targetType: "channel", targetId: channelId, targetName: `${channel.team.name} › ${channel.name}`, before: { files: files.length } });
   await Promise.all(files.map((f) => getStorage().delete(f.storageKey).catch(() => {})));
   refreshAll();
   redirect(`/t/${channel.team.slug}/general`);
@@ -308,6 +311,7 @@ export async function mergeChannel(sourceId: string, _: FormState, formData: For
     }),
     db.channel.delete({ where: { id: source.id } }),
   ]);
+  await audit({ actorId: user.id, action: "channel.merge", targetType: "channel", targetId: target.id, targetName: `${target.team.name} › ${target.name}`, before: { source: `${source.team.name} › ${source.name}` } });
   refreshAll();
   redirect(`/t/${target.team.slug}/${target.slug}?fusion=${encodeURIComponent(source.name)}`);
 }
@@ -705,6 +709,7 @@ export async function saveStatus(_: FormState, formData: FormData): Promise<Form
     data: {
       statusMessage: message,
       statusExpiresAt: message ? statusExpiry(duration) : null,
+      statusShowOnWrite: formData.get("showOnWrite") === "1",
       workLocation: location in WORK_LOCATIONS ? location : null,
       workLocationDay: location in WORK_LOCATIONS ? parisDay() : null,
     },

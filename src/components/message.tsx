@@ -104,8 +104,8 @@ export function MessageItem({
         {m.subheadline && <p className="relative mt-1 text-sm text-white/90">{m.subheadline}</p>}
       </div>
     )}
-    <div id={`msg-${m.id}`} data-thread-id={m.parentId ?? m.id} data-own={m.authorId === viewerId ? m.id : undefined} className={`group/msg relative flex scroll-mt-24 gap-3 ${root ? "px-4 pb-3 pt-4 sm:px-5" : "px-4 py-2.5 sm:px-5"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
-      <Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={root ? 32 : 28} card />
+    <div id={`msg-${m.id}`} data-thread-id={m.parentId ?? m.id} data-own={m.authorId === viewerId ? m.id : undefined} className={`msg-row group/msg relative flex scroll-mt-24 gap-3 ${root ? "px-4 pb-3 pt-4 sm:px-5" : "px-4 py-2.5 sm:px-5"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
+      <span className="msg-av shrink-0"><Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={root ? 32 : 28} card /></span>
       <EditableMessage
         id={m.id}
         source={src}

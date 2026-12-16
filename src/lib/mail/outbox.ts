@@ -26,7 +26,9 @@ export const ACTIVE_WINDOW_MS = 3 * 60_000;
  * « Ne pas déranger » : les e-mails attendent la fin de l'état (sa durée choisie, sinon 30 jours au plus),
  * comme pendant la période de tranquillité ; la sortie de l'état les libère en un récapitulatif (releaseDeferredMail).
  */
-function dndUntil(now: Date, u: { presence: string | null; presenceExpiresAt: Date | null } & QuietPrefs) {
+function dndUntil(now: Date, u: { presence: string | null; presenceExpiresAt: Date | null; notifPausedUntil?: Date | null } & QuietPrefs) {
+  // Notifications suspendues (lot C4) : e-mails différés jusqu'à la reprise, comme pendant la tranquillité.
+  if (u.notifPausedUntil && u.notifPausedUntil > now && chosenPresence(u, now.getTime()) !== "dnd") return quietUntil(u.notifPausedUntil, u) ?? u.notifPausedUntil;
   if (chosenPresence(u, now.getTime()) !== "dnd") return null;
   const end = u.presenceExpiresAt ?? new Date(now.getTime() + 30 * 24 * 3600_000);
   // À la fin de l'état, on respecte encore la période de tranquillité.

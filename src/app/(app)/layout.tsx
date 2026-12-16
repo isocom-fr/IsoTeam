@@ -22,7 +22,7 @@ import { ThemeSync } from "@/components/client/theme";
 import { PresencePicker } from "@/components/client/lotb";
 import { Popover } from "@/components/client/menu";
 import { PrefsSync } from "@/components/client/prefs";
-import { ReplyShortcuts } from "@/components/client/message-shortcuts";
+import { FocusFromNotification, ReplyShortcuts } from "@/components/client/message-shortcuts";
 import { SelectionBar } from "@/components/client/selection";
 import { CommandPalette, DraftJanitor, Onboarding } from "@/components/client/lotb-shell";
 import { chosenPresence, effectivePresence } from "@/lib/presence";
@@ -86,14 +86,28 @@ async function Prefs() {
 
 async function Theme() {
   const { user } = await navData();
-  return <ThemeSync theme={user.theme} />;
+  return <ThemeSync theme={user.theme} density={user.density} />;
 }
 
 async function UserMenu() {
   const { user, links } = await navData();
   const status = currentStatus(user);
   return (
-    <Popover label="Mon compte" width={288} button={<span className="rounded-full ring-2 ring-white/70"><Avatar id={user.id} name={user.name} color={user.avatarColor} size={30} /></span>}>
+    <Popover
+      label="Mon compte"
+      width={288}
+      button={
+        <span className="relative rounded-full ring-2 ring-white/70">
+          <Avatar id={user.id} name={user.name} color={user.avatarColor} size={30} />
+          {/* Notifications suspendues : petite pastille cloche barrée. */}
+          {user.notifPausedUntil && user.notifPausedUntil > new Date() && (
+            <span className="absolute -left-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-[9px] text-navy" title="Notifications suspendues" aria-label="Notifications suspendues">
+              🔕
+            </span>
+          )}
+        </span>
+      }
+    >
       <div>
         <div className="mb-2 flex items-center justify-between">
           <span className="font-display text-sm font-bold text-navy">ISOCOM</span>
@@ -108,13 +122,14 @@ async function UserMenu() {
           </div>
         </div>
         {/* La personne affiche ce menu : elle utilise IsoTeams en ce moment (son dernier signal peut dater de son arrivée). */}
-        <PresencePicker userId={user.id} chosen={chosenPresence(user)} current={effectivePresence({ ...user, lastSeenAt: new Date() })} until={chosenPresence(user) && user.presenceExpiresAt ? user.presenceExpiresAt.toISOString() : null} />
+        <PresencePicker userId={user.id} chosen={chosenPresence(user)} current={effectivePresence({ ...user, lastSeenAt: new Date() })} until={chosenPresence(user) && user.presenceExpiresAt ? user.presenceExpiresAt.toISOString() : null} pausedUntil={user.notifPausedUntil && user.notifPausedUntil > new Date() ? user.notifPausedUntil.toISOString() : null} />
         <StatusForm
           message={status.message ?? ""}
           location={status.location ?? ""}
           locations={Object.entries(WORK_LOCATIONS)}
           durations={STATUS_DURATIONS.map(([v, l]) => [v, l])}
           expiresAt={status.message && user.statusExpiresAt ? user.statusExpiresAt.toISOString() : null}
+          showOnWrite={user.statusShowOnWrite}
         />
         <div className="mt-3 space-y-0.5 border-t border-line pt-2 text-sm">
           <Link href="/enregistres" className="block rounded px-2 py-1.5 hover:bg-paper">Éléments enregistrés</Link>
@@ -138,6 +153,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <Presence />
       <CodeCopy />
       <ReplyShortcuts />
+      <FocusFromNotification />
       {/* usePathname : hors du rendu préalable, dans une limite Suspense. */}
       <Suspense fallback={null}>
         <SelectionBar />

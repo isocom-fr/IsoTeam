@@ -10,6 +10,8 @@ import { LocalTime } from "@/components/client/misc";
 import { plainText } from "@/lib/emojis";
 import { readableBoardsWhere } from "@/lib/tasks";
 import { normSearch, searchWords } from "@/lib/search-norm";
+import { parisMidnight } from "@/lib/status";
+import { SearchFilters } from "@/components/search-filters";
 
 export const metadata = { title: "Recherche" };
 
@@ -35,8 +37,8 @@ const STEP = 50;
 const SECTIONS = ["equipes", "messages", "fichiers", "taches"] as const;
 type Section = (typeof SECTIONS)[number];
 
-function MoreLink({ q, shown, section, counts }: { q: string; shown: number; section: Section; counts: Record<Section, number> }) {
-  const params = new URLSearchParams({ q });
+function MoreLink({ q, shown, section, counts, filters = {} }: { q: string; shown: number; section: Section; counts: Record<Section, number>; filters?: Record<string, string> }) {
+  const params = new URLSearchParams({ q, ...filters });
   for (const k of SECTIONS) if (counts[k] !== STEP || k === section) params.set(k, String(k === section ? shown + STEP : counts[k]));
   return (
     <Link href={`/recherche?${params}#${section}`} scroll={false} className="mt-2 block text-center text-sm font-semibold text-navy hover:underline">
@@ -49,6 +51,30 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
   const user = await requireUser();
+  // Filtres (lot C4), cumulables et visibles dans l'adresse : de, dans, date (jour, 7, 30, plage + du / au), pj, mention.
+  const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
+  const f = { de: str("de"), dans: str("dans"), date: str("date"), du: str("du"), au: str("au"), pj: str("pj") === "1", mention: str("mention") === "1" };
+  const filters: Record<string, string> = Object.fromEntries(
+    Object.entries({ de: f.de, dans: f.dans, date: f.date, du: f.du, au: f.au, pj: f.pj ? "1" : "", mention: f.mention ? "1" : "" }).filter(([, v]) => v),
+  );
+  const [dansType, dansId] = f.dans.includes(":") ? (f.dans.split(":", 2) as [string, string]) : ["", ""];
+  const dayMs = 86400_000;
+  const now = new Date();
+  const parisToday = parisMidnight(now, 0);
+  const fromDate =
+    f.date === "jour" ? parisToday
+    : f.date === "7" ? new Date(now.getTime() - 7 * dayMs)
+    : f.date === "30" ? new Date(now.getTime() - 30 * dayMs)
+    : f.date === "plage" && f.du ? new Date(`${f.du}T00:00:00`)
+    : null;
+  const toDate = f.date === "plage" && f.au ? new Date(new Date(`${f.au}T00:00:00`).getTime() + dayMs) : null;
+  const dateWhere = fromDate || toDate ? { createdAt: { ...(fromDate && !Number.isNaN(fromDate.getTime()) ? { gte: fromDate } : {}), ...(toDate && !Number.isNaN(toDate.getTime()) ? { lt: toDate } : {}) } } : {};
+  const mentionWhere = f.mention ? { body: { contains: `@${user.name}`, mode: "insensitive" as const } } : {};
+  // Sections exclues par les filtres (« Dans » une conversation : pas de canaux ; une équipe ou un canal : pas de conversations).
+  const skipChannels = dansType === "v";
+  const skipChats = dansType === "t" || dansType === "c";
+  const skipFiles = dansType === "v" || f.mention;
+  const skipTasks = !!(f.de || f.dans || f.pj || f.mention);
   const words = searchWords(q);
   const counts = Object.fromEntries(
     SECTIONS.map((k) => [k, Math.min(1000, Math.max(STEP, Number(typeof sp[k] === "string" ? sp[k] : STEP) || STEP))]),
@@ -68,9 +94,14 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
   const [messages, files, chats, cards] = q.length < 2 || words.length === 0
     ? [[], [], [], []]
     : await Promise.all([
-        db.message.findMany({
+        skipChannels ? Promise.resolve([]) : db.message.findMany({
           where: {
-            channel: { teamId: { in: teamIds } },
+            channel: { teamId: { in: dansType === "t" && teamIds.includes(dansId) ? [dansId] : teamIds } },
+            ...(dansType === "c" ? { channelId: dansId } : {}),
+            ...(f.de ? { authorId: f.de } : {}),
+            ...(f.pj ? { files: { some: {} } } : {}),
+            ...dateWhere,
+            ...mentionWhere,
             deletedAt: null,
             NOT: { parent: { is: { deletedAt: { not: null } } } }, // réponses d'une publication supprimée
             AND: all(),
@@ -79,22 +110,39 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           take: counts.equipes + 1,
         }),
-        db.file.findMany({
-          where: { teamId: { in: teamIds }, AND: all() },
+        skipFiles ? Promise.resolve([]) : db.file.findMany({
+          where: {
+            teamId: { in: dansType === "t" && teamIds.includes(dansId) ? [dansId] : teamIds },
+            ...(dansType === "c" ? { channelId: dansId } : {}),
+            ...(f.de ? { uploaderId: f.de } : {}),
+            ...dateWhere,
+            AND: all(),
+          },
           include: { team: true, channel: true, uploader: true },
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           take: counts.fichiers + 1,
         }),
-        db.chatMessage.findMany({
-          where: { ...chatScope, deletedAt: null, kind: "message", AND: all() },
+        skipChats ? Promise.resolve([]) : db.chatMessage.findMany({
+          where: {
+            ...chatScope,
+            deletedAt: null,
+            kind: "message",
+            ...(dansType === "v" ? { conversationId: dansId } : {}),
+            ...(f.de ? { authorId: f.de } : {}),
+            ...(f.pj ? { files: { some: {} } } : {}),
+            ...dateWhere,
+            ...mentionWhere,
+            AND: all(),
+          },
           include: { author: true, conversation: { include: { members: { include: { user: { select: { id: true, name: true, avatarColor: true } } } } } } },
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           take: counts.messages + 1,
         }),
         // Tâches : titre et description, commentaires, éléments de checklist ; seulement les tableaux visibles.
-        db.taskCard.findMany({
+        skipTasks ? Promise.resolve([]) : db.taskCard.findMany({
           where: {
             board: readableBoardsWhere(user.id),
+            ...(fromDate || toDate ? { updatedAt: dateWhere.createdAt } : {}),
             trashedAt: null,
             AND: words.map((w) => ({
               OR: [
@@ -126,8 +174,10 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
       <form action="/recherche" className="mb-6 flex gap-2" role="search">
         <label className="sr-only" htmlFor="q">Rechercher</label>
         <input id="q" name="q" defaultValue={q} placeholder="Rechercher des messages, des fichiers et des tâches" className="input" autoFocus={!q} />
+        {Object.entries(filters).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
         <button className="btn btn-primary">Rechercher</button>
       </form>
+      <SearchFilters userId={user.id} q={q} f={f} />
       {q.length < 2 ? (
         <EmptyState title="Que cherchez-vous ?">Tapez au moins 2 caractères : un numéro de commande, un client, un nom de fichier…</EmptyState>
       ) : msgs.length === 0 && fils.length === 0 && chs.length === 0 && cds.length === 0 ? (
@@ -150,7 +200,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
                   </li>
                 ))}
               </ul>
-              {more.fichiers && <MoreLink q={q} shown={fils.length} section="fichiers" counts={counts} />}
+              {more.fichiers && <MoreLink q={q} shown={fils.length} section="fichiers" counts={counts} filters={filters} />}
             </section>
           )}
           {cds.length > 0 && (
@@ -177,7 +227,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
                   );
                 })}
               </ul>
-              {more.taches && <MoreLink q={q} shown={cds.length} section="taches" counts={counts} />}
+              {more.taches && <MoreLink q={q} shown={cds.length} section="taches" counts={counts} filters={filters} />}
             </section>
           )}
           {chs.length > 0 && (
@@ -200,7 +250,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
                   </li>
                 ))}
               </ul>
-              {more.messages && <MoreLink q={q} shown={chs.length} section="messages" counts={counts} />}
+              {more.messages && <MoreLink q={q} shown={chs.length} section="messages" counts={counts} filters={filters} />}
             </section>
           )}
           {msgs.length > 0 && (
@@ -224,7 +274,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
                   </li>
                 ))}
               </ul>
-              {more.equipes && <MoreLink q={q} shown={msgs.length} section="equipes" counts={counts} />}
+              {more.equipes && <MoreLink q={q} shown={msgs.length} section="equipes" counts={counts} filters={filters} />}
             </section>
           )}
         </div>

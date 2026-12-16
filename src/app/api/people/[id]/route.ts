@@ -9,7 +9,13 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/people/[id]">) 
   const me = await apiUser();
   if (!me) return NextResponse.json({ error: "Connectez-vous d’abord." }, { status: 401 });
   const { id } = await ctx.params;
-  const u = await db.user.findUnique({ where: { id } });
+  const u = await db.user.findUnique({
+    where: { id },
+    include: {
+      manager: { select: { id: true, name: true, title: true, active: true } },
+      reports: { where: { active: true }, select: { id: true, name: true, title: true }, orderBy: { name: "asc" } },
+    },
+  });
   if (!u || !u.active) return NextResponse.json({ error: "Personne introuvable." }, { status: 404 });
   const status = currentStatus(u);
   return NextResponse.json(
@@ -22,6 +28,9 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/people/[id]">) 
       presence: effectivePresence(u.id === me.id ? { ...u, lastSeenAt: new Date() } : u),
       status: status.message,
       location: status.locationLabel,
+      department: u.department,
+      manager: u.manager?.active ? { id: u.manager.id, name: u.manager.name, title: u.manager.title } : null,
+      reports: u.reports,
       lastSeen: u.lastSeenAt?.toISOString() ?? null,
       me: u.id === me.id,
     },

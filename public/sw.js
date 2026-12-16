@@ -30,16 +30,43 @@ self.addEventListener("push", (event) => {
     badge: "/icons/badge-96.png",
     tag: data.tag || undefined,
     renotify: !!data.tag,
-    data: { url: data.url || "/activite" },
+    data: { url: data.url || "/activite", read: data.read || null },
     lang: "fr",
+    // Actions (lot C4) : « Marquer comme lu » et « Répondre ». Windows et Android les affichent ; iPhone les ignore.
+    // Sur une conversation, « Répondre » devient une zone de saisie là où le navigateur le permet (type "text").
+    actions: data.read
+      ? [
+          { action: "read", title: "Marquer comme lu" },
+          data.read.type === "conversation"
+            ? { action: "reply", title: "Répondre", type: "text", placeholder: "Votre réponse" }
+            : { action: "reply", title: "Répondre" },
+        ]
+      : [],
   };
   // Chaque push affiche une notification : iOS et Chrome l'exigent (userVisibleOnly).
   event.waitUntil(Promise.all([self.registration.showNotification(title, options), setBadge(data.badge)]));
 });
 
+const post = (path, body) =>
+  fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify(body) });
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = new URL(event.notification.data?.url || "/activite", self.location.origin).href;
+  const read = event.notification.data?.read;
+  // « Marquer comme lu » : sans ouvrir IsoTeams.
+  if (event.action === "read" && read) {
+    event.waitUntil(post("/api/push/read", read).catch(() => {}));
+    return;
+  }
+  // Réponse tapée dans la notification (conversation) : envoyée sans ouvrir IsoTeams.
+  if (event.action === "reply" && read?.type === "conversation" && event.reply) {
+    event.waitUntil(post("/api/push/reply", { id: read.id, text: event.reply }).catch(() => {}));
+    return;
+  }
+  const base = event.notification.data?.url || "/activite";
+  // « Répondre » (sans saisie dans la notification) : IsoTeams s'ouvre avec la zone de saisie active.
+  const target = event.action === "reply" ? base + (base.includes("?") ? "&" : "?") + "repondre=1" : base;
+  const url = new URL(target, self.location.origin).href;
   event.waitUntil(
     (async () => {
       const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });

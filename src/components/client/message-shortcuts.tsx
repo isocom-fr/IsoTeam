@@ -88,3 +88,17 @@ export function ReplyShortcuts() {
   }, []);
   return null;
 }
+
+/** « Répondre » depuis une notification système (?repondre=1) : la zone de saisie de la page prend le curseur. */
+export function FocusFromNotification() {
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("repondre") !== "1") return;
+    url.searchParams.delete("repondre");
+    window.history.replaceState(window.history.state, "", url.toString());
+    // L'éditeur se charge à la demande : on laisse un instant.
+    const t = setTimeout(() => window.dispatchEvent(new Event(FOCUS_COMPOSER_EVENT)), 800);
+    return () => clearTimeout(t);
+  }, []);
+  return null;
+}

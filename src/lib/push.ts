@@ -30,9 +30,11 @@ export type PushNote = {
   url: string;
   /** Regroupe les notifications d'une même conversation ou d'un même fil (la plus récente remplace l'ancienne). */
   tag?: string;
+  /** Bouton « Marquer comme lu » de la notification : conversation, ou canal du fil. */
+  read?: { type: "conversation" | "channel"; id: string };
 };
 
-type Payload = { title: string; body: string; url: string; tag?: string; badge?: number };
+type Payload = { title: string; body: string; url: string; tag?: string; badge?: number; read?: PushNote["read"] };
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 
@@ -52,8 +54,8 @@ export async function sendPush(notes: PushNote[], opts: { force?: boolean } = {}
     users
       .filter((u) => u.pushSubscriptions.length > 0 && wantsDevice(u, "push", policies))
       .filter((u) => opts.force || !((u.lastSeenAt && now.getTime() - u.lastSeenAt.getTime() < ACTIVE_WINDOW_MS) || isQuiet(now, u)))
-      // « Ne pas déranger » : aucune notification système, comme dans Teams.
-      .filter((u) => chosenPresence(u, now.getTime()) !== "dnd")
+      // « Ne pas déranger » ou notifications suspendues : aucune notification système, comme dans Teams.
+      .filter((u) => chosenPresence(u, now.getTime()) !== "dnd" && !(u.notifPausedUntil && u.notifPausedUntil > now))
       .map((u) => [u.id, u]),
   );
   // Nombre de non-lus calculé une fois par personne, en parallèle (et non une personne après l'autre).
@@ -66,7 +68,9 @@ export async function sendPush(notes: PushNote[], opts: { force?: boolean } = {}
   for (const n of notes) {
     const u = eligible.get(n.userId);
     if (!u) continue;
-    const payload: Payload = { title: clip(n.title, 120), body: clip(n.body, 240), url: n.url, tag: n.tag, badge: badges.get(u.id) };
+    // Aperçu masqué (réglage, imposable par l'administrateur) : le titre seul (« Marine vous a écrit »).
+    const body = wantsDevice(u, "preview", policies) ? clip(n.body, 240) : "";
+    const payload: Payload = { title: clip(n.title, 120), body, url: n.url, tag: n.tag, badge: badges.get(u.id), read: n.read };
     for (const s of u.pushSubscriptions) jobs.push(deliver(s, payload));
   }
   await Promise.all(jobs);

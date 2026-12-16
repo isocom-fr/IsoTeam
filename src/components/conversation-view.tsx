@@ -92,6 +92,11 @@ export async function ConversationView({
     ? `${conv.members.length} participants`
     : [otherUser && otherUser.id !== user.id ? PRESENCES[effectivePresence(otherUser)].label : null, otherStatus?.locationLabel, otherStatus?.message ? `« ${otherStatus.message} »` : null, others[0]?.title].filter(Boolean).join(" · ");
   const typing = typingNames(conv.members, user.id);
+  // Statuts que leurs auteurs veulent montrer à qui leur écrit (lot C4, « Afficher quand des personnes m'écrivent »).
+  const writeStatuses = conv.members
+    .filter((m) => m.userId !== user.id && m.user.statusShowOnWrite)
+    .map((m) => ({ name: m.user.name, message: currentStatus(m.user).message }))
+    .filter((s): s is { name: string; message: string } => !!s.message);
   // Confirmations de lecture : qui a vu jusqu'où (seenAt ne recule jamais, même après « marquer comme non lu »).
   const readers = conv.members.filter((m) => m.userId !== user.id).map((m) => ({ name: m.user.name, seenAt: m.seenAt }));
   const seenBy = (at: Date) => readers.filter((r) => r.seenAt >= at);
@@ -174,14 +179,14 @@ export async function ConversationView({
             const seen = mine ? seenBy(m.createdAt) : [];
             const allSeen = readers.length > 0 && seen.length === readers.length;
             return (
-              <div key={m.id} id={`msg-${m.id}`} data-at={m.createdAt.getTime()} data-other={mine ? undefined : "1"} data-own={mine && !m.deletedAt ? m.id : undefined} data-focus={focusId === m.id || undefined} className={`scroll-mt-16 rounded-lg transition-colors data-[focus]:bg-coral/10 data-[focus]:ring-2 data-[focus]:ring-coral/40 ${grouped ? "mt-0.5" : "mt-3"}`}>
+              <div key={m.id} id={`msg-${m.id}`} data-at={m.createdAt.getTime()} data-other={mine ? undefined : "1"} data-own={mine && !m.deletedAt ? m.id : undefined} data-focus={focusId === m.id || undefined} className={`msg-gap scroll-mt-16 rounded-lg transition-colors data-[focus]:bg-coral/10 data-[focus]:ring-2 data-[focus]:ring-coral/40 ${grouped ? "mt-0.5" : "mt-3"}`}>
                 {newDay && (
                   <div className="my-3 flex items-center gap-3 text-xs text-muted">
                     <span className="h-px flex-1 bg-line" />{days[i]}<span className="h-px flex-1 bg-line" />
                   </div>
                 )}
                 <div className={`flex gap-2 ${mine ? "justify-end" : ""}`}>
-                  {!mine && <div className="w-8 shrink-0">{!grouped && <Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={32} card />}</div>}
+                  {!mine && <div className="msg-av w-8 shrink-0">{!grouped && <Avatar id={m.author.id} name={m.author.name} color={m.author.avatarColor} size={32} card />}</div>}
                   <div className={`flex min-w-0 max-w-[85%] flex-col sm:max-w-[75%] ${mine ? "items-end" : "items-start"}`}>
                     {!grouped && (
                       <p className="mb-0.5 px-1 text-xs text-muted">
@@ -247,6 +252,12 @@ export async function ConversationView({
           <p className="h-5 px-1 text-xs italic text-muted" aria-live="polite">
             {typing.length > 0 && `${typing.join(", ")} ${typing.length > 1 ? "sont" : "est"} en train d’écrire…`}
           </p>
+          {writeStatuses.map((s) => (
+            <p key={s.name} className="mb-1 flex items-start gap-2 rounded-md border border-line bg-card px-3 py-1.5 text-xs">
+              <span aria-hidden="true">💬</span>
+              <span className="min-w-0"><span className="font-semibold">{s.name}</span> : {s.message}</span>
+            </p>
+          ))}
           <ScheduledList items={scheduled.map((x) => ({ id: x.id, sendAt: x.sendAt.toISOString(), text: plainText(htmlToText(sanitizeRich(x.html))), error: x.error, html: sanitizeRich(x.html), important: x.important, subject: null, conversationId: conv.id, channelId: null }))} />
           <ChatComposer conversationId={conv.id} mentions={mentions} placeholder="Taper un message" />
         </div>
