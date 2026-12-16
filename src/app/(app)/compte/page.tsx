@@ -18,6 +18,7 @@ import { connectGmail, disconnectGmail } from "@/lib/calendar-actions";
 import { ThemePicker } from "@/components/client/theme";
 import { MoreSettings } from "@/components/client/lotb";
 import { ListPrefs } from "@/components/client/list-prefs";
+import { ComposePrefsForm, QuickReactionsEditor } from "@/components/client/compose-prefs";
 
 async function Account() {
   const user = await requireUser();
@@ -54,6 +55,16 @@ async function Account() {
       <section id="apparence" className="card scroll-mt-4 space-y-3 p-5">
         <h2 className="font-semibold">Apparence</h2>
         <ThemePicker initial={user.theme} />
+      </section>
+      <section id="redaction" className="card scroll-mt-4 space-y-4 p-5">
+        <h2 className="font-semibold">Rédaction et messages</h2>
+        <ComposePrefsForm />
+        <details className="rounded-lg border border-line p-3">
+          <summary className="cursor-pointer text-sm font-medium">Personnaliser les réactions rapides et la teinte de peau</summary>
+          <div className="mt-3">
+            <QuickReactionsEditor />
+          </div>
+        </details>
       </section>
       <section id="liste" className="card scroll-mt-4 space-y-3 p-5">
         <h2 className="font-semibold">Liste des conversations</h2>
