@@ -196,6 +196,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <Suspense fallback={<div className="mx-auto hidden w-full max-w-xl sm:block" />}>
           <LiveSearch />
         </Suspense>
+        {/* Écran large : espace symétrique de la zone « prochain événement », la recherche reste centrée. */}
+        <div className="hidden flex-1 lg:block" aria-hidden />
         <Link href="/recherche" className="ml-auto rounded p-1.5 hover:bg-white/10 sm:hidden" aria-label="Rechercher">
           <IconSearch width={20} height={20} />
         </Link>
