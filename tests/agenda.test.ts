@@ -16,3 +16,11 @@ test("dedupeEvents : même événement dans plusieurs agendas affiché une fois"
   assert.equal(out[0].calendarId, "partage"); // copie où l'on peut répondre
   assert.equal(out[0].meetUrl, "https://meet.google.com/abc"); // lien Meet repris
 });
+
+test("nextWorkday : lendemain en semaine, lundi après vendredi, samedi et dimanche", async () => {
+  const { nextWorkday } = await import("../src/lib/agenda");
+  assert.equal(nextWorkday("2026-12-17"), "2026-12-18"); // jeudi → vendredi
+  assert.equal(nextWorkday("2026-12-18"), "2026-12-21"); // vendredi → lundi
+  assert.equal(nextWorkday("2026-12-19"), "2026-12-21"); // samedi → lundi
+  assert.equal(nextWorkday("2026-12-20"), "2026-12-21"); // dimanche → lundi
+});
