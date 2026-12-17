@@ -13,6 +13,7 @@ import { formatBytes } from "@/lib/utils";
 import { IconX } from "@/components/icons";
 import { GifPreview, type Gif } from "@/components/client/expression-picker";
 import { ComposerActions, ComposerHint, useFileDrop } from "@/components/client/composer-bar";
+import { PollDialog } from "@/components/client/poll";
 import { editLastOwn } from "@/components/client/message-actions";
 import { ScheduleBanner, useScheduledEdit } from "@/components/client/schedule";
 import { cancelScheduled, scheduleMessage } from "@/lib/lotb-actions";
@@ -44,6 +45,7 @@ export function Composer({
   const [format, setFormat] = useState(false);
   const [important, setImportant] = useState(false);
   const [ack, setAck] = useState(false);
+  const [polling, setPolling] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -229,10 +231,12 @@ export function Composer({
           scheduled={!!scheduleAt}
           ack={ack}
           onAck={parentId ? undefined : () => setAck(!ack)}
+          onPoll={parentId ? undefined : () => setPolling(true)}
           onSend={send}
           canSend={canSend}
           pending={pending}
         />
+        {polling && <PollDialog target={{ channelId }} onClose={() => setPolling(false)} />}
       </div>
       <ComposerHint />
       {gif && <GifPreview gif={gif} onRemove={() => setGif(null)} />}

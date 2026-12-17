@@ -11,6 +11,8 @@ import { editSource, htmlToText, sanitizeRich } from "@/lib/rich";
 import { ScheduledList } from "@/components/client/schedule";
 import { plainText } from "@/lib/emojis";
 import { todayAbsences, withAbsence } from "@/lib/absences";
+import { pollInclude, pollView } from "@/lib/poll-view";
+import { PollCard } from "@/components/client/poll";
 import { currentStatus } from "@/lib/status";
 import { effectivePresence, PRESENCES, typingNames } from "@/lib/presence";
 import { MuteToggle } from "@/components/client/lotb";
@@ -81,6 +83,7 @@ export async function ConversationView({
         reactions: { include: { user: { select: { id: true, name: true } } } },
         saved: { where: { userId: user.id }, select: { id: true } },
         files: { select: { id: true, name: true, mimeType: true, size: true } },
+        poll: { include: pollInclude },
       },
     }),
     db.user.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
@@ -236,7 +239,7 @@ export async function ConversationView({
                       </div>
                     ) : (
                       <>
-                        <ChatBubble id={m.id} conversationId={conv.id} source={mine ? editSource(m) : null} mine={mine} pinned={!!m.pinnedAt} saved={m.saved.length > 0} text={plainText(m.body)} author={m.author.name} date={m.createdAt.toISOString()} header={!grouped}
+                        <ChatBubble id={m.id} conversationId={conv.id} source={mine && !m.poll ? editSource(m) : null} mine={mine} pinned={!!m.pinnedAt} saved={m.saved.length > 0} text={plainText(m.body)} author={m.author.name} date={m.createdAt.toISOString()} header={!grouped}
                           readBy={mine && conv.isGroup ? { names: seen.map((r) => r.name), total: readers.length } : undefined}
                           status={mine ? (
                             <span className="mb-0.5 shrink-0 text-muted" title={seen.length ? `Vu par ${seen.map((r) => r.name).join(", ")}` : "Envoyé"} aria-label={allSeen ? "Vu" : seen.length ? `Vu par ${seen.length}` : "Envoyé"}>
@@ -249,7 +252,11 @@ export async function ConversationView({
                           ) : undefined}>
                           <div className={`min-w-0 rounded-md px-[15px] pb-2 pt-1.5 text-[14px] ${mine ? "bg-bubble-me" : "bg-bubble"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
                             {m.important && <p className="text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
-                            {!(m.files.length > 0 && m.html === null && m.body.startsWith("📎 ")) && <RichBody body={m.body} html={m.html} names={names} />}
+                            {m.poll ? (
+                              <PollCard poll={pollView(m.poll, user.id)} />
+                            ) : (
+                              !(m.files.length > 0 && m.html === null && m.body.startsWith("📎 ")) && <RichBody body={m.body} html={m.html} names={names} />
+                            )}
                             {m.files.length > 0 && (
                               <div className="mt-1.5 flex flex-wrap gap-2">
                                 {m.files.map((f) => <FileChip key={f.id} file={f} href={`/api/files/${f.id}`} />)}
