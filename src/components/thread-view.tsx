@@ -8,7 +8,8 @@ import { dayLabel } from "@/lib/utils";
 import { TeamBadge } from "@/components/ui";
 import { IconBack } from "@/components/icons";
 import { channelLabel } from "@/components/channel-header";
-import { MessageItem, messageInclude, visibleTo } from "@/components/message";
+import { ackView, MessageItem, messageInclude, visibleTo } from "@/components/message";
+import { ackSummaries } from "@/lib/acks";
 import { Composer } from "@/components/client/composer";
 import { AutoRefresh, ScrollToBottom } from "@/components/client/misc";
 import { plainText } from "@/lib/emojis";
@@ -33,6 +34,7 @@ export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { 
   const { members, groups, items: mentions } = await channelMentionItems(team.id);
   const names = [...members.map((m) => m.name), "canal", "équipe", ...groups.map((g) => g.handle)];
   const isOwner = membership?.role === "OWNER";
+  const acks = await ackSummaries([root], root.channel, { id: viewerId, canSeeDetail: (authorId) => authorId === viewerId || isOwner });
   const channelHref = `/t/${team.slug}/${root.channel.slug}`;
   const days = [root, ...root.replies].map((m) => dayLabel(m.createdAt));
 
@@ -54,7 +56,7 @@ export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { 
       <div data-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-paper">
         <div className="mx-auto max-w-[920px] px-3 py-4 sm:px-6">
           <article className="rounded-lg bg-white shadow-[0_1px_3px_rgba(0,0,0,0.1)]">
-            <MessageItem m={root} viewerId={viewerId} isOwner={isOwner} isMember={!!membership} names={names} mentions={mentions} variant="root" />
+            <MessageItem m={root} viewerId={viewerId} isOwner={isOwner} isMember={!!membership} names={names} mentions={mentions} variant="root" ack={ackView(acks.get(root.id), root.authorId, viewerId)} />
             {!root.deletedAt && root.replies.map((r, i) => {
               const label = days[i + 1];
               const sep = label !== days[i];

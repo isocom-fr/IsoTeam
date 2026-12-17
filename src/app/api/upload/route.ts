@@ -6,6 +6,7 @@ import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
 import { canAccessChannel } from "@/lib/channel-access";
 import { notifyChannelMessage } from "@/lib/notify";
+import { notifyAckRequest } from "@/lib/ack-notify";
 import { prepareContent } from "@/lib/rich";
 import { getStorage } from "@/lib/storage";
 import { slugify } from "@/lib/utils";
@@ -67,7 +68,7 @@ export async function POST(req: Request) {
 
   const result = await db.$transaction(async (tx) => {
     const message = asMessage || body
-      ? await tx.message.create({ data: { channelId, authorId: userId, body, html, parentId, subject, important, ...ann } })
+      ? await tx.message.create({ data: { channelId, authorId: userId, body, html, parentId, subject, important, ackRequired: !parentId && form.get("ack") === "1", ...ann } })
       : null;
     await tx.file.createMany({
       data: stored.map(({ key, file }) => ({
@@ -93,6 +94,7 @@ export async function POST(req: Request) {
       if (!parentId && also.length) await createCrossPosts(created, also, userId);
     }
     notifyChannelMessage(result.messageId);
+    if (created?.ackRequired) notifyAckRequest(result.messageId);
   }
   return NextResponse.json(result);
 }

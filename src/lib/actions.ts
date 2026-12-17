@@ -18,6 +18,7 @@ import { assertChannelAccess } from "@/lib/channel-access";
 import { canMerge } from "@/lib/channel-access-rules";
 import { namesList, systemMessage } from "@/lib/chat-system";
 import { announcementData, createCrossPosts, indexLinks } from "@/lib/post-extras";
+import { notifyAckRequest } from "@/lib/ack-notify";
 import { prepareContent } from "@/lib/rich";
 import { purgeDeleted, undoDeadline } from "@/lib/deletion";
 import { parisDay, statusExpiry, WORK_LOCATIONS } from "@/lib/status";
@@ -381,9 +382,12 @@ export async function postMessage(channelId: string, _: FormState, formData: For
   // Annonce (publications seulement) : titre, sous-titre, bandeau.
   const ann = parentId ? { kind: "post" as const } : await announcementData(formData, channelId, user.id);
   if ("error" in ann) return { error: ann.error };
-  const created = await db.message.create({ data: { channelId, authorId: user.id, body, html, parentId, subject, important, ...ann } });
+  // « À lire et confirmer » : publications seulement.
+  const ackRequired = !parentId && formData.get("ack") === "1";
+  const created = await db.message.create({ data: { channelId, authorId: user.id, body, html, parentId, subject, important, ackRequired, ...ann } });
   await indexLinks(created);
   notifyChannelMessage(created.id);
+  if (ackRequired) notifyAckRequest(created.id);
   // Publier dans plusieurs canaux : copies reliées (réponses séparées).
   if (!parentId) {
     const also = String(formData.get("alsoIn") ?? "").split(",").filter(Boolean);

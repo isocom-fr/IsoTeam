@@ -9,7 +9,8 @@ import { getChannelForUser, requireUser } from "@/lib/session";
 import { canWrite } from "@/lib/channel-policy";
 import { EmptyState, PageSkeleton } from "@/components/ui";
 import { ChannelHeader, channelLabel } from "@/components/channel-header";
-import { MessageItem, messageInclude, visibleTo } from "@/components/message";
+import { ackView, MessageItem, messageInclude, visibleTo } from "@/components/message";
+import { ackSummaries } from "@/lib/acks";
 import { PinnedBar } from "@/components/pinned-bar";
 import { DetailsButton, DetailsPanel } from "@/components/details-panel";
 import { NewPostCard, ReplyBox } from "@/components/client/composer";
@@ -74,7 +75,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
   const crossIds = [...new Set(threads.map((t) => t.crossPostId).filter((x): x is string => !!x))];
   const oldest = threads.at(-1);
   // Requêtes indépendantes les unes des autres : lancées en même temps (un seul aller-retour d'attente).
-  const [authorPairs, [teamPeople, recentFiles], copies, older] = await Promise.all([
+  const [authorPairs, [teamPeople, recentFiles], copies, older, acks] = await Promise.all([
     // Auteurs des réponses repliées (« Ouvrir 5 réponses de … ») : paires distinctes publication / auteur.
     folded.length ? db.message.groupBy({ by: ["parentId", "authorId"], where: { parentId: { in: folded }, ...visibleTo(user.id) } }) : Promise.resolve([]),
     // Panneau Détails : membres de l'équipe, 5 derniers fichiers.
@@ -97,6 +98,8 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
           select: { lastActivityAt: true },
         })
       : Promise.resolve([]),
+    // Publications « À lire et confirmer » : compteurs, et détail pour l'auteur et les propriétaires.
+    ackSummaries(threads, channel, { id: user.id, canSeeDetail: (authorId) => authorId === user.id || isOwner }),
   ]);
   const authorNames = new Map(members.map((m) => [m.id, m.name.split(" ")[0]]));
   const unknown = [...new Set(authorPairs.map((a) => a.authorId))].filter((id) => !authorNames.has(id));
@@ -169,7 +172,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
               const hiddenAuthors = [...new Set(authorPairs.filter((a) => a.parentId === t.id).map((a) => authorNames.get(a.authorId) ?? "?"))];
               return (
                 <article key={t.id} data-at={t.activity} className="rounded-lg bg-white shadow-[0_1px_3px_rgba(0,0,0,0.1)]">
-                  <MessageItem m={t} viewerId={user.id} isOwner={isOwner} isMember={isMember} names={names} mentions={mentions} variant="root" alsoIn={alsoIn(t)} viewerName={user.name} />
+                  <MessageItem m={t} viewerId={user.id} isOwner={isOwner} isMember={isMember} names={names} mentions={mentions} variant="root" alsoIn={alsoIn(t)} viewerName={user.name} ack={ackView(acks.get(t.id), t.authorId, user.id)} />
                   {t.replies.length > 0 && !t.deletedAt && (
                     <div className="border-t border-line">
                       {hiddenCount > 0 && (

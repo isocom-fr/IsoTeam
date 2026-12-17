@@ -5,6 +5,7 @@ import { purgeDeleted } from "@/lib/deletion";
 import { purgeAudit } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
 import { runDueReminders, runReminders, runScheduled, runWeeklyDigest } from "@/lib/cron";
+import { runAckReminders } from "@/lib/ack-notify";
 
 /**
  * Réveil programmé : Cloud Scheduler appelle chaque minute
@@ -34,6 +35,7 @@ export async function POST(req: Request) {
   if (now.getUTCMinutes() === 0) {
     await step("purgeEmails", () => purgeOutbox());
     await step("purgeMessages", () => purgeDeleted());
+    await step("confirmations", () => runAckReminders(now));
     // Journal d'audit : lignes de plus de 2 ans, une fois par jour (3 h UTC).
     if (now.getUTCHours() === 3) await step("purgeJournal", () => purgeAudit(now));
   }

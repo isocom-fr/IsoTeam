@@ -43,6 +43,7 @@ export function Composer({
   const [empty, setEmpty] = useState(true);
   const [format, setFormat] = useState(false);
   const [important, setImportant] = useState(false);
+  const [ack, setAck] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -105,6 +106,7 @@ export function Composer({
     if (scheduleAt) {
       if (files.length) return setError("Les pièces jointes ne peuvent pas être planifiées. Retirez-les ou publiez maintenant.");
       if (isAnn || alsoIn.length) return setError("Les annonces et les publications dans plusieurs canaux ne peuvent pas être planifiées.");
+      if (ack) return setError("Une publication à confirmer ne peut pas être planifiée. Retirez la demande de confirmation ou publiez maintenant.");
       startTransition(async () => {
         const res = await scheduleMessage({ channelId }, { html, sendAt: scheduleAt.toISOString(), important, subject, replaceId: sched.editingId });
         if (res.error) return setError(res.error);
@@ -147,6 +149,7 @@ export function Composer({
           fd.set("html", html);
           fd.set("subject", subject);
           if (important) fd.set("important", "1");
+          if (ack && !parentId) fd.set("ack", "1");
           if (parentId) fd.set("parentId", parentId);
           files.forEach((f) => fd.append("files", f));
           await extras(fd);
@@ -158,6 +161,7 @@ export function Composer({
           fd.set("html", html);
           fd.set("subject", subject);
           if (important) fd.set("important", "1");
+          if (ack && !parentId) fd.set("ack", "1");
           if (parentId) fd.set("parentId", parentId);
           await extras(fd);
           const res = await postMessage(channelId, undefined, fd);
@@ -171,6 +175,7 @@ export function Composer({
         editor.current?.clear();
         setEmpty(true);
         setImportant(false);
+        setAck(false);
         changeSubject("");
         setFiles([]);
         setGif(null);
@@ -190,6 +195,7 @@ export function Composer({
     <div {...drop.handlers} className={`group/composer rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${drop.dragging ? "border-navy ring-2 ring-navy/30" : important ? "border-red-300" : "border-line"}`}>
       {drop.dragging && <p className="border-b border-line bg-navy-50 px-3 py-1 text-xs text-navy">Déposez les fichiers pour les joindre</p>}
       {important && <p className="border-b border-red-100 bg-red-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
+      {ack && <p className="flex items-center justify-between gap-2 border-b border-line bg-navy-50 px-3 py-1 text-[12px] text-navy">À lire et confirmer : chaque destinataire devra cliquer « J’ai lu ». <button type="button" className="font-semibold hover:underline" onClick={() => setAck(false)}>Retirer</button></p>}
       {scheduleAt && <ScheduleBanner at={scheduleAt} onCancel={() => setScheduleAt(null)} />}
       {withSubject && <PostKindBar kind={kind} onKind={setKind} crossCount={alsoIn.length} onCross={() => setCrossOpen(!crossOpen)} />}
       {withSubject && crossOpen && <CrossPostPicker channelId={channelId} selected={alsoIn} onChange={setAlsoIn} onClose={() => setCrossOpen(false)} />}
@@ -221,6 +227,8 @@ export function Composer({
           onImportant={() => setImportant(!important)}
           onSchedule={parentId ? undefined : setScheduleAt}
           scheduled={!!scheduleAt}
+          ack={ack}
+          onAck={parentId ? undefined : () => setAck(!ack)}
           onSend={send}
           canSend={canSend}
           pending={pending}
