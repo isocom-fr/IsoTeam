@@ -10,12 +10,12 @@ import { loadActivity } from "@/lib/activity";
 import { pendingAcksFor } from "@/lib/acks";
 import { plainText } from "@/lib/emojis";
 import { upcomingAgenda } from "@/lib/agenda-feed";
-import { addDays, today, fmtDayLong } from "@/lib/agenda";
+import { addDays, dayStart, today, fmtDayLong } from "@/lib/agenda";
 import { calendarEnabled, gmailEnabled } from "@/lib/google-calendar";
 import { hasGmailScope, mailPreview, mailUnread } from "@/lib/gmail";
 import { connectGoogleCalendar, connectMailPreview } from "@/lib/calendar-actions";
 import { effectivePresence, PRESENCES } from "@/lib/presence";
-import { currentStatus, parisDay } from "@/lib/status";
+import { currentStatus } from "@/lib/status";
 import { todayAbsences, withAbsence } from "@/lib/absences";
 import { dueState, myCardsWhere } from "@/lib/tasks";
 import { projectBackground } from "@/lib/task-colors";
@@ -81,17 +81,17 @@ async function UpcomingEvents() {
   const now = new Date();
   const day0 = today();
   const tomorrow = addDays(day0, 1);
-  // À venir : ce qui n'est pas terminé. Une fois le dernier événement du jour passé, ceux du lendemain remontent.
-  const events = feed.events.filter((e) => e.end > now).slice(0, SHOWN);
-  const more = feed.events.filter((e) => e.end > now).length - events.length;
-  const dayOf = (e: { start: Date }) => {
-    const d = parisDay(e.start);
-    return d < day0 ? day0 : d; // événement sur plusieurs jours commencé avant aujourd'hui
-  };
+  // À venir : ce qui reste aujourd'hui, puis le jour ouvré suivant (vendredi → lundi, week-end exclu).
+  // Un événement est rangé sous le premier de ces deux jours qu'il touche.
+  const touches = (e: { start: Date; end: Date }, d: string) => e.start < dayStart(addDays(d, 1)) && e.end > dayStart(d);
+  const dayOf = (e: { start: Date; end: Date }) => (touches(e, day0) ? day0 : touches(e, feed.next) ? feed.next : null);
+  const upcoming = feed.events.filter((e) => e.end > now && dayOf(e) !== null);
+  const events = upcoming.slice(0, SHOWN);
+  const more = upcoming.length - events.length;
   const heading = (d: string) => (d === day0 ? "Aujourd’hui" : d === tomorrow ? "Demain" : dayHeading.format(new Date(`${d}T12:00:00Z`)));
   const groups: { day: string; items: typeof events }[] = [];
   for (const e of events) {
-    const d = dayOf(e);
+    const d = dayOf(e)!;
     const g = groups.find((x) => x.day === d);
     if (g) g.items.push(e);
     else groups.push({ day: d, items: [e] });
@@ -110,7 +110,7 @@ async function UpcomingEvents() {
       {!feed.connected ? (
         calendarEnabled() ? null : <Empty>Aucun agenda configuré.</Empty>
       ) : events.length === 0 ? (
-        <Empty><CheckCircle2 size={16} className="text-green-700" aria-hidden />Aucun événement dans les 7 prochains jours.</Empty>
+        <Empty><CheckCircle2 size={16} className="text-green-700" aria-hidden />Aucun événement aujourd’hui ni {feed.next === tomorrow ? "demain" : dayHeading.format(new Date(`${feed.next}T12:00:00Z`))}.</Empty>
       ) : (
         <div className="space-y-2">
           {groups.map((g) => (
@@ -141,7 +141,7 @@ async function UpcomingEvents() {
               </ul>
             </div>
           ))}
-          {more > 0 && <p className="px-2 text-xs text-muted">+ {more} autres événements cette semaine</p>}
+          {more > 0 && <p className="px-2 text-xs text-muted">+ {more} autres événements</p>}
         </div>
       )}
     </Block>

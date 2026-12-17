@@ -173,3 +173,14 @@ export function dedupeEvents<E extends { title: string; start: Date; end: Date; 
   }
   return out;
 }
+
+/** Jour ouvré suivant (lundi à vendredi) : vendredi ou samedi → lundi. Jours fériés non pris en compte. */
+export function nextWorkday(day: string): string {
+  let d = addDays(day, 1);
+  for (let i = 0; i < 7; i++) {
+    const wd = new Date(`${d}T12:00:00Z`).getUTCDay();
+    if (wd !== 0 && wd !== 6) return d;
+    d = addDays(d, 1);
+  }
+  return d;
+}

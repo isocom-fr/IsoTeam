@@ -1,5 +1,5 @@
 import "server-only";
-import { addDays, dayStart, dedupeEvents, today } from "@/lib/agenda";
+import { addDays, dayStart, dedupeEvents, nextWorkday, today } from "@/lib/agenda";
 import { calendarEnabled, CalendarAuthError, loadCalendar, type CalendarEvent } from "@/lib/google-calendar";
 import { loadSubscriptions } from "@/lib/ics-subscriptions";
 
@@ -50,10 +50,11 @@ export function forgetAgendaFeed(userId: string) {
   for (const key of cacheMap.keys()) if (key.startsWith(`${userId}|`)) cacheMap.delete(key);
 }
 
-/** Événements des 7 prochains jours (même période que la barre du haut, donc même cache). */
+/** Événements d'aujourd'hui et du jour ouvré suivant (vendredi → lundi). */
 export async function upcomingAgenda(userId: string) {
   const day = today();
-  return agendaFeed(userId, dayStart(day), dayStart(addDays(day, 7)));
+  const next = nextWorkday(day);
+  return { next, ...(await agendaFeed(userId, dayStart(day), dayStart(addDays(next, 1)))) };
 }
 
 /**
