@@ -16,6 +16,7 @@ import { EMAIL_KINDS, getPolicies } from "@/lib/mail/policy";
 import { DEVICE_CHANNELS, getDevicePolicies } from "@/lib/device-policy";
 import { getStorage } from "@/lib/storage";
 import { getLogo, LOGO_MAX_BYTES, LOGO_TYPES } from "@/lib/branding";
+import { normalizeExt, validateTemplate } from "@/lib/telephony-rules";
 import type { FormState } from "@/lib/actions";
 
 const AVATAR_COLORS = ["#1E304F", "#F2535F", "#E7711B", "#2A4470", "#B9403B", "#3E7C6B", "#7A4E9C", "#2B6CB0"];
@@ -95,10 +96,13 @@ export async function adminUpdateUser(userId: string, _: FormState, formData: Fo
     cur = up?.managerId ?? null;
   }
   if (managerId && !(await db.user.findUnique({ where: { id: managerId } }))) managerId = null;
-  await db.user.update({ where: { id: userId }, data: { name: parsed.data.name, email: parsed.data.email, role: parsed.data.role, title: parsed.data.title || null, department, managerId } });
-  const pick = (x: { name: string; email: string; role: string; title: string | null; department: string | null; managerId: string | null }) => ({ name: x.name, email: x.email, role: x.role, title: x.title, department: x.department, managerId: x.managerId });
+  const ext = normalizeExt(formData.get("phoneExt"));
+  if (ext.error) return { error: ext.error };
+  const phoneExt = ext.ext;
+  await db.user.update({ where: { id: userId }, data: { name: parsed.data.name, email: parsed.data.email, role: parsed.data.role, title: parsed.data.title || null, department, managerId, phoneExt } });
+  const pick = (x: { name: string; email: string; role: string; title: string | null; department: string | null; managerId: string | null; phoneExt: string | null }) => ({ name: x.name, email: x.email, role: x.role, title: x.title, department: x.department, managerId: x.managerId, phoneExt: x.phoneExt });
   const before = pick(target);
-  const after = pick({ name: parsed.data.name, email: parsed.data.email, role: parsed.data.role, title: parsed.data.title || null, department, managerId });
+  const after = pick({ name: parsed.data.name, email: parsed.data.email, role: parsed.data.role, title: parsed.data.title || null, department, managerId, phoneExt });
   const changed = (Object.keys(after) as (keyof typeof after)[]).filter((k) => before[k] !== after[k]);
   if (changed.length) await audit({ actorId: admin.id, action: "user.update", targetType: "user", targetId: userId, targetName: after.name, before: Object.fromEntries(changed.map((k) => [k, before[k]])), after: Object.fromEntries(changed.map((k) => [k, after[k]])) });
   done();
@@ -529,4 +533,17 @@ export async function adminResetLogo() {
   if (previous) await getStorage().delete(previous.key).catch(() => undefined);
   await audit({ actorId: admin.id, action: "app.logo", targetType: "app", targetId: "logo", targetName: "Logo", after: { origine: true } });
   done();
+}
+
+/** Téléphonie (3CX) : activer ou couper les boutons d'appel, et choisir le modèle de lien (administrateur). */
+export async function adminSetTelephony(_: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const enabled = formData.get("enabled") === "on";
+  const t = validateTemplate(formData.get("template"));
+  if (!t.template) return { error: t.error };
+  const value = JSON.stringify({ enabled, template: t.template });
+  await db.appSetting.upsert({ where: { key: "telephony" }, update: { value }, create: { key: "telephony", value } });
+  await audit({ actorId: admin.id, action: "app.telephony", targetType: "app", targetId: "telephony", targetName: "Téléphonie", after: { enabled, template: t.template } });
+  done();
+  return { ok: enabled ? "Téléphonie activée." : "Téléphonie désactivée." };
 }

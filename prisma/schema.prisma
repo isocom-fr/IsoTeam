@@ -57,6 +57,8 @@ model User {
   lastSeenAt          DateTime?
   /// Compte supprimé par un administrateur : plus de connexion, adresse libérée, absent des listes ; messages et fichiers conservés
   deletedAt           DateTime?
+  /// Numéro de poste interne (téléphonie 3CX) ; appel depuis « Mon équipe » et la carte de profil si la téléphonie est activée
+  phoneExt            String?
   messageAcks         MessageAck[]
   absences            Absence[]
   pollVotes           PollVote[]
