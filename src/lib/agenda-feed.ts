@@ -50,10 +50,10 @@ export function forgetAgendaFeed(userId: string) {
   for (const key of cacheMap.keys()) if (key.startsWith(`${userId}|`)) cacheMap.delete(key);
 }
 
-/** Événements d'aujourd'hui (heure de Paris), journées entières comprises. */
-export async function todayAgenda(userId: string) {
+/** Événements des 7 prochains jours (même période que la barre du haut, donc même cache). */
+export async function upcomingAgenda(userId: string) {
   const day = today();
-  return agendaFeed(userId, dayStart(day), dayStart(addDays(day, 1)));
+  return agendaFeed(userId, dayStart(day), dayStart(addDays(day, 7)));
 }
 
 /**
