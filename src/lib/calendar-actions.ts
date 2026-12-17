@@ -10,12 +10,15 @@ import { db } from "@/lib/db";
 import { zonedToUtc } from "@/lib/ics";
 
 /** Relance la connexion Google en demandant le consentement à l'agenda (nécessaire pour obtenir l'accès hors ligne). */
-export async function connectGoogleCalendar() {
+export async function connectGoogleCalendar(formData?: FormData) {
   const user = await requireUser();
   if (!calendarEnabled()) throw new Error("L'agenda Google n'est pas activé.");
+  // Retour sur l'accueil quand la connexion est lancée depuis son bloc « Mes événements du jour ».
+  const back = formData?.get("retour") === "/accueil" ? "/accueil" : "/agenda";
+  forgetAgendaFeed(user.id);
   await signIn(
     "google",
-    { redirectTo: "/agenda" },
+    { redirectTo: back },
     {
       prompt: "consent",
       login_hint: user.email,

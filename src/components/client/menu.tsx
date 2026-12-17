@@ -179,7 +179,7 @@ export function MoreMenu({
         {icon ?? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>}
       </button>
       {open && (
-        <div ref={list} role="menu" aria-label={label} data-menu-level style={style} onKeyDown={(e) => onMenuKeys(e, () => close())} className="z-50 overflow-y-auto rounded-lg border border-line bg-white py-1 text-sm shadow-xl">
+        <div ref={list} role="menu" aria-label={label} data-menu-level style={style} onKeyDown={(e) => onMenuKeys(e, () => close())} className="z-50 overflow-y-auto rounded-lg border border-line bg-white py-1 text-sm text-text shadow-xl">
           {header?.(hideMenu)}
           <ul role="none">
             <MenuItems items={shown} onPicked={(i) => { setOpen(false); i.onSelect?.(); }} />
@@ -315,7 +315,7 @@ function MenuRow({ item, onPicked }: { item: MenuItem; onPicked: (i: MenuItem) =
             }
             onMenuKeys(e, () => setSub(false));
           }}
-          className={inline ? "border-l-2 border-line bg-paper/60 py-1 pl-3" : "z-[60] w-64 overflow-y-auto rounded-lg border border-line bg-white py-1 shadow-xl"}
+          className={inline ? "border-l-2 border-line bg-paper/60 py-1 pl-3" : "z-[60] w-64 overflow-y-auto rounded-lg border border-line bg-white py-1 text-text shadow-xl"}
         >
           <ul role="none">
             <MenuItems items={item.children!.filter((c) => !c.hidden)} onPicked={onPicked} />
@@ -395,7 +395,7 @@ export function ContextMenu({ at, items, header, onClose, label = "Actions" }: {
         onContextMenu={(e) => e.preventDefault()}
         // Menu ouvert dans un résumé repliable : un clic ne doit pas replier le groupe.
         onClick={(e) => e.preventDefault()}
-        className={`z-50 overflow-y-auto border border-line bg-white py-1 text-sm shadow-xl ${sheet ? "rounded-t-2xl pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[15px]" : "w-72 rounded-lg"}`}
+        className={`z-50 overflow-y-auto border border-line bg-white py-1 text-sm text-text shadow-xl ${sheet ? "rounded-t-2xl pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[15px]" : "w-72 rounded-lg"}`}
       >
         {sheet && <div className="mx-auto mb-1 mt-1 h-1 w-10 rounded-full bg-line" aria-hidden />}
         {header}
