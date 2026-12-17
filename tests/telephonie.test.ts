@@ -30,3 +30,9 @@ test("téléphonie : réglage et postes réservés aux administrateurs, désacti
   assert.match(fn, /validateTemplate\(/);
   assert.match(read("src/lib/telephony-rules.ts"), /DEFAULT_TELEPHONY: Telephony = \{ enabled: false/);
 });
+
+test("téléphonie : onglet 3CX réutilisé pour le client web, rien pour tel:", async () => {
+  const { callTarget } = await import("../src/lib/telephony-rules");
+  assert.equal(callTarget("https://3cx-isocom.intuidis.com:5001/webclient/#/call?phone=104"), "isoteams-3cx");
+  assert.equal(callTarget("tel:104"), undefined);
+});

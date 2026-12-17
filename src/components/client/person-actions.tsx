@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { MessageCircle, Phone } from "lucide-react";
+import { callTarget } from "@/lib/telephony-rules";
 
 const iconLink = "flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-black/5 hover:text-navy";
 
@@ -14,7 +15,7 @@ export function PersonIcons({ name, chatHref, callHref, ext }: { name: string; c
         <MessageCircle size={16} aria-hidden />
       </Link>
       {callHref && (
-        <a href={callHref} className={iconLink} aria-label={`Appeler ${name} (poste ${ext})`} title={`Appeler ${name} · poste ${ext}`}>
+        <a href={callHref} target={callTarget(callHref)} className={iconLink} aria-label={`Appeler ${name} (poste ${ext})`} title={`Appeler ${name} · poste ${ext}`}>
           <Phone size={16} aria-hidden />
         </a>
       )}
@@ -45,7 +46,7 @@ export function PersonName({ name, chatHref, callHref, ext }: { name: string; ch
             <MessageCircle size={17} className="text-navy" aria-hidden /> Envoyer un message
           </Link>
           {callHref ? (
-            <a role="menuitem" href={callHref} className="flex items-center gap-3 px-3 py-2 hover:bg-paper" onClick={() => setOpen(false)}>
+            <a role="menuitem" href={callHref} target={callTarget(callHref)} className="flex items-center gap-3 px-3 py-2 hover:bg-paper" onClick={() => setOpen(false)}>
               <Phone size={17} className="text-navy" aria-hidden /> Appeler <span className="ml-auto text-xs text-muted">poste {ext}</span>
             </a>
           ) : null}

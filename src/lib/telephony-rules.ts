@@ -29,3 +29,11 @@ export function callUrl(t: Telephony, ext: string | null | undefined) {
   // Poste déjà contrôlé (chiffres et « + » en tête) : inséré tel quel, « + » compris (tel:+33…).
   return t.template.replaceAll("{numero}", ext);
 }
+
+/**
+ * Client web 3CX (lien https) : ouvert dans un onglet nommé, réutilisé d'un appel à l'autre (pas un nouvel
+ * onglet à chaque clic). Lien tel:, callto: ou sip: : ouvert sur place par l'application de téléphonie.
+ */
+export function callTarget(url: string | null | undefined) {
+  return url && /^https:\/\//i.test(url) ? "isoteams-3cx" : undefined;
+}

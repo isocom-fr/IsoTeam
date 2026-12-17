@@ -35,7 +35,8 @@ async function Telephonie() {
             <input id="template" name="template" className="input font-mono text-[13px]" defaultValue={t.template} required maxLength={300} />
             <p className="mt-1 text-xs text-muted">
               {"{numero}"} est remplacé par le poste. <b>tel:{"{numero}"}</b> ouvre l’application de téléphonie par défaut de l’ordinateur ou du téléphone (l’application 3CX si elle est installée et choisie pour les appels).
-              Pour le client web 3CX : <span className="font-mono">https://votre-adresse-3cx/webclient/#/call?phone={"{numero}"}</span>.
+              Client web 3CX d’Isocom : <span className="font-mono">https://3cx-isocom.intuidis.com:5001/webclient/#/call?phone={"{numero}"}</span> (le numéro s’affiche dans 3CX, la personne valide par « Appeler »).
+              Avec l’extension 3CX Click2Call pour Chrome ou Edge, ou l’application 3CX pour Windows, <b>tel:{"{numero}"}</b> lance l’appel directement.
             </p>
           </div>
           <div className="flex justify-end">
