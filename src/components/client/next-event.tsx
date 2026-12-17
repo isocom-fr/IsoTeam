@@ -53,22 +53,25 @@ export function NextEvent() {
     return () => clearTimeout(t);
   }, [ended, load]);
 
-  if (!event || !now || ended) return null;
+  // Zone toujours présente sur écran large (même vide) : elle occupe l'espace entre le logo et la recherche,
+  // ce qui garde la recherche au même endroit qu'il y ait un événement ou non.
+  const zone = "hidden min-w-0 flex-1 items-center justify-center gap-1 lg:flex";
+  if (!event || !now || ended) return <div className={zone} aria-hidden />;
   const start = new Date(event.start);
   const end = new Date(event.end);
   const label = whenLabel(start, end, now);
   const soon = start.getTime() - now.getTime() < 15 * 60_000;
   return (
-    <div className="hidden min-w-0 max-w-[340px] shrink items-center gap-1 lg:flex">
+    <div className={zone}>
       <Link
         href={`/agenda?d=${event.day}&vue=jour`}
-        className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-[13px] hover:bg-white/10"
+        className="flex min-w-0 max-w-[380px] items-center gap-2 rounded-md px-2 py-1 text-[13px] hover:bg-white/10"
         title={`${event.title} · ${time.format(start)} – ${time.format(end)}`}
       >
         <CalendarDays size={16} className="shrink-0 opacity-80" aria-hidden />
+        <span className={`shrink-0 rounded px-1.5 py-px text-[11.5px] ${soon ? "bg-coral font-semibold text-white" : "bg-white/15 text-white/85"}`}>{label}</span>
         <span className="h-3 w-[3px] shrink-0 rounded-full" style={{ background: event.color }} aria-hidden />
         <span className="min-w-0 truncate font-medium">{event.title}</span>
-        <span className={`shrink-0 rounded px-1.5 py-px text-[11.5px] ${soon ? "bg-coral font-semibold text-white" : "bg-white/15 text-white/85"}`}>{label}</span>
       </Link>
       {event.meetUrl && soon && (
         <a href={event.meetUrl} target="_blank" rel="noopener noreferrer" className="flex shrink-0 items-center gap-1 rounded-md bg-white px-2 py-1 text-[12.5px] font-semibold text-navy hover:bg-white/90">
