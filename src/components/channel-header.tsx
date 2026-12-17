@@ -31,7 +31,7 @@ export function ChannelHeader({
   tab?: "publications" | "fichiers";
 }) {
   return (
-    <div className="shrink-0 border-b border-line bg-paper">
+    <div className="shrink-0 border-b border-line bg-canvas">
       {!isMember && <JoinBanner teamId={team.id} teamName={team.name} />}
       <div className="flex flex-wrap items-center gap-x-4 px-3 sm:px-5">
         <div className="flex h-[60px] min-w-0 items-center gap-2.5">

@@ -18,9 +18,14 @@
   --color-brand-soft: #e9edf4;
   --color-ember: #b9403b;
   --color-ember-soft: #fdeeed;
+  /* Fonds alignés sur Microsoft Teams (thème clair) : barre de gauche #ebebeb, colonnes de liste #f5f5f5,
+     zone de contenu blanche, bulles : les miennes #e8ebfa, celles des autres #f5f5f5. */
   --color-paper: #f5f5f5;
-  --color-panel: #fafafa;
+  --color-panel: #f5f5f5;
   --color-card: #ffffff;
+  --color-canvas: #ffffff;
+  --color-bubble: #f5f5f5;
+  --color-bubble-me: #e8ebfa;
   --color-line: #e1e1e1;
   --color-muted: #616161;
   --color-text: #242424;
@@ -139,6 +144,9 @@ html.contrast {
   --color-paper: #ffffff;
   --color-panel: #ffffff;
   --color-card: #ffffff;
+  --color-canvas: #ffffff;
+  --color-bubble: #f0f0f0;
+  --color-bubble-me: #e6ebf3;
   --color-line: #595959;
   --color-muted: #333333;
   --color-text: #000000;
@@ -182,6 +190,9 @@ html.dark {
   --color-paper: #1b1b1e;
   --color-panel: #202024;
   --color-card: #26262b;
+  --color-canvas: #1b1b1e;
+  --color-bubble: #26262b;
+  --color-bubble-me: #2b3a57;
   --color-line: #36363c;
   --color-muted: #a1a1aa;
   --color-text: #e6e6e9;

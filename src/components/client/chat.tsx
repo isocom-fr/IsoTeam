@@ -721,7 +721,7 @@ export function NewConversationForm({ people, initial, selfId }: { people: Perso
           <input name="title" maxLength={80} placeholder="Nom du groupe (facultatif)" aria-label="Nom du groupe" className="input" />
         )}
       </div>
-      <div className="flex flex-1 items-center justify-center bg-paper p-6 text-center text-sm text-muted">
+      <div className="flex flex-1 items-center justify-center bg-canvas p-6 text-center text-sm text-muted">
         {(() => {
           const others = selected.filter((p) => p.id !== selfId);
           if (selected.length === 0) return "Choisissez une ou plusieurs personnes pour démarrer une conversation.";
@@ -730,7 +730,7 @@ export function NewConversationForm({ people, initial, selfId }: { people: Perso
           return `Nouveau groupe de ${others.length + 1} personnes.`;
         })()}
       </div>
-      <div className="border-t border-line bg-paper px-3 py-3 sm:px-6">
+      <div className="border-t border-line bg-canvas px-3 py-3 sm:px-6">
         {state?.error && <p className="mb-2 text-sm text-red-700">{state.error}</p>}
         <div className="flex items-end gap-2 rounded-md border border-line bg-white focus-within:border-b-2 focus-within:border-b-navy">
           <div className="min-w-0 flex-1">

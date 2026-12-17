@@ -3,7 +3,7 @@ import { EmptyState } from "@/components/ui";
 
 export default function ConversationsHome() {
   return (
-    <div className="flex flex-1 items-center justify-center bg-paper p-6">
+    <div className="flex flex-1 items-center justify-center bg-canvas p-6">
       <EmptyState
         title="Vos conversations"
         action={<Link href="/conversations/new" className="btn btn-primary">Nouveau message</Link>}
