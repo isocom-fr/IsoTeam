@@ -31,7 +31,7 @@ test("canal privé : @canal et @équipe ne touchent que ses membres", () => {
 const GUARDS: [string, string, RegExp][] = [
   ["1. Lecture du canal (page, À propos, Fichiers)", "src/lib/session.ts", /canSeeChannel|channelVisibleWhere/],
   ["1. Fil de discussion", "src/components/thread-view.tsx", /canAccessChannel|assertChannelAccess|canSeeChannel/],
-  ["2. Liste des équipes et canaux", "src/app/(app)/(equipes)/layout.tsx", /channelVisibleWhere/],
+  ["2. Liste des équipes et canaux", "src/components/teams-panel.tsx", /channelVisibleWhere/],
   ["2. Vue d'ensemble de l'équipe", "src/app/(app)/(equipes)/t/[team]/page.tsx", /channelVisibleWhere|canSeeChannel/],
   ["3. Page Recherche", "src/app/(app)/recherche/page.tsx", /channelVisibleWhere|messageVisibleWhere/],
   ["3. Volet de recherche du canal", "src/app/api/channels/[id]/search/route.ts", /canAccessChannel/],
