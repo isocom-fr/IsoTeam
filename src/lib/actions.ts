@@ -495,54 +495,36 @@ function directKey(a: string, b: string) {
 }
 
 /** Démarre une conversation (ou rouvre le 1:1 existant) et y poste le premier message. */
-export async function startConversation(_: FormState, formData: FormData): Promise<FormState> {
+/**
+ * Trouve ou crée la conversation avec ces personnes, sans envoyer de message : conversation à deux (ou avec
+ * soi-même) unique, sinon nouveau groupe. Utilisé par « Nouveau message », qui envoie ensuite par les mêmes
+ * chemins qu'une conversation existante (texte, pièces jointes, message planifié).
+ */
+export async function openConversation(userIds: string[], titleInput?: string | null): Promise<{ error?: string; conversationId?: string }> {
   const user = await requireUser();
-  const ids = [...new Set(formData.getAll("userIds").map(String).filter((id) => id && id !== user.id))].slice(0, 20);
-  const content = prepareContent({ html: formData.get("html")?.toString(), body: formData.get("body")?.toString() });
-  if ("error" in content) return content;
-  const { body, html } = content;
-  const important = formData.get("important") === "1";
-  const title = String(formData.get("title") ?? "").trim().slice(0, 80) || null;
-  const toSelf = ids.length === 0 && formData.getAll("userIds").map(String).includes(user.id);
+  const ids = [...new Set(userIds.map(String).filter((id) => id && id !== user.id))].slice(0, 20);
+  const title = String(titleInput ?? "").trim().slice(0, 80) || null;
+  const toSelf = ids.length === 0 && userIds.map(String).includes(user.id);
   if (ids.length === 0 && !toSelf) return { error: "Ajoutez au moins une personne." };
   const found = await db.user.count({ where: { id: { in: ids }, active: true } });
   if (found !== ids.length) return { error: "Une des personnes choisies n’a plus de compte actif." };
-
-  let conversationId: string;
-  if (toSelf) {
-    // Conversation avec soi-même : une seule par personne, comme une conversation à deux.
-    const key = directKey(user.id, user.id);
+  if (toSelf || (ids.length === 1 && !title)) {
+    const other = toSelf ? user.id : ids[0];
+    const key = directKey(user.id, other);
     const conv = await db.conversation.upsert({
       where: { directKey: key },
       update: {},
-      create: { directKey: key, members: { create: [{ userId: user.id }] } },
+      create: { directKey: key, members: { create: other === user.id ? [{ userId: user.id }] : [{ userId: user.id }, { userId: other }] } },
     });
-    conversationId = conv.id;
-  } else if (ids.length === 1 && !title) {
-    const key = directKey(user.id, ids[0]);
-    const conv = await db.conversation.upsert({
-      where: { directKey: key },
-      update: {},
-      create: { directKey: key, members: { create: [{ userId: user.id }, { userId: ids[0] }] } },
-    });
-    conversationId = conv.id;
-  } else {
-    const conv = await db.conversation.create({
-      data: { isGroup: true, title, members: { create: [user.id, ...ids].map((userId) => ({ userId })) } },
-    });
-    conversationId = conv.id;
+    // Conversation masquée par moi : elle réapparaît dans ma liste.
+    await db.conversationMember.updateMany({ where: { conversationId: conv.id, userId: user.id, hiddenAt: { not: null } }, data: { hiddenAt: null } });
+    return { conversationId: conv.id };
   }
-  if (body) {
-    const now = new Date();
-    await db.$transaction([
-      db.chatMessage.create({ data: { conversationId, authorId: user.id, body, html, important, createdAt: now } }),
-      db.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: now } }),
-      db.conversationMember.update({ where: { conversationId_userId: { conversationId, userId: user.id } }, data: { lastReadAt: now, seenAt: now, markedUnread: false } }),
-    ]);
-    notifyChatMessage(conversationId, user.id, body, important);
-  }
+  const conv = await db.conversation.create({
+    data: { isGroup: true, title, members: { create: [user.id, ...ids].map((userId) => ({ userId })) } },
+  });
   refreshAll();
-  redirect(`/conversations/${conversationId}`);
+  return { conversationId: conv.id };
 }
 
 /** « Envoyer un message rapide » depuis la carte de profil : conversation à deux (créée au besoin). */
