@@ -7,6 +7,8 @@ import { Reactions, type ReactionSummary } from "@/components/client/reactions";
 import { editSource } from "@/lib/rich";
 import { ProfileCardTrigger } from "@/components/client/presence";
 import { bannerColor } from "@/lib/announce";
+import { AckBox, type AckView } from "@/components/client/ack";
+import type { AckSummary } from "@/lib/acks";
 
 export type MessageData = {
   id: string;
@@ -34,7 +36,14 @@ export type MessageData = {
   bannerColor?: string | null;
   bannerFileId?: string | null;
   crossPostId?: string | null;
+  ackRequired?: boolean;
 };
+
+/** Résumé serveur → données du bloc « À lire et confirmer » (dates en texte pour le composant client). */
+export function ackView(s: AckSummary | undefined, authorId: string, viewerId: string): AckView | undefined {
+  if (!s) return undefined;
+  return { total: s.total, done: s.done, mine: s.mine, isAuthor: authorId === viewerId, confirmed: s.confirmed?.map((c) => ({ ...c, at: c.at.toISOString() })), pending: s.pending };
+}
 
 /** Prisma include commun pour afficher un message (avec « enregistré » pour la personne qui regarde). */
 export function messageInclude(viewerId: string) {
@@ -72,7 +81,9 @@ export function MessageItem({
   variant = "reply",
   alsoIn = [],
   viewerName,
+  ack,
 }: {
+  ack?: AckView;
   m: MessageData;
   viewerId: string;
   isOwner: boolean;
@@ -161,6 +172,7 @@ export function MessageItem({
             {m.files.map((f) => <FileChip key={f.id} file={f} />)}
           </div>
         )}
+        {root && ack && <AckBox messageId={m.id} ack={ack} />}
         <Reactions messageId={m.id} reactions={summarize(m.reactions, viewerId)} canReact={isMember} />
       </EditableMessage>
     </div>

@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { AtSign, CalendarDays, CheckCircle2, Mail, MessageCircle, SquareKanban, Users, Video } from "lucide-react";
+import { AtSign, CalendarDays, ListChecks, CheckCircle2, Mail, MessageCircle, SquareKanban, Users, Video } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { channelVisibleWhere } from "@/lib/channel-access-rules";
 import { channelSidebarState } from "@/lib/channel-state";
 import { conversationTitle, unreadByConversation } from "@/lib/chat";
 import { loadActivity } from "@/lib/activity";
+import { pendingAcksFor } from "@/lib/acks";
 import { plainText } from "@/lib/emojis";
 import { todayAgenda } from "@/lib/agenda-feed";
 import { today, fmtDayLong } from "@/lib/agenda";
@@ -366,6 +367,37 @@ async function TeamToday() {
   );
 }
 
+/* ---------- À lire et confirmer (affiché seulement s'il en reste) ---------- */
+
+async function AcksToConfirm() {
+  const user = await requireUser();
+  const posts = await pendingAcksFor(user.id, SHOWN);
+  if (posts.length === 0) return null;
+  return (
+    <section className="card mb-4 border-navy/30 p-4" aria-label="À lire et confirmer">
+      <header className="mb-2 flex items-center gap-2">
+        <ListChecks size={18} className="text-navy" aria-hidden />
+        <h2 className="text-[12.5px] font-bold uppercase tracking-wide text-navy">À lire et confirmer</h2>
+        <span className="rounded-full bg-coral px-1.5 text-[11px] font-bold leading-[18px] text-white">{posts.length}</span>
+      </header>
+      <ul className="space-y-0.5">
+        {posts.map((p) => (
+          <li key={p.id}>
+            <Link href={`/t/${p.channel.team.slug}/${p.channel.slug}/fil/${p.id}`} className={rowClass}>
+              <Avatar name={p.author.name} color={p.author.avatarColor} id={p.author.id} size={32} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">{p.headline || p.subject || plainText(p.body) || "Publication"}</span>
+                <span className="block truncate text-xs text-muted">{p.author.name} · {p.channel.team.name} › {channelLabel(p.channel)}</span>
+              </span>
+              <span className="shrink-0 text-[12.5px] font-semibold text-navy">Lire et confirmer ›</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /* ---------- Page ---------- */
 
 async function Greeting() {
@@ -386,6 +418,9 @@ export default function Accueil() {
       <div className="mx-auto w-full max-w-6xl p-4 sm:p-6">
         <Suspense fallback={<Skeleton className="mb-5 h-12 w-64" />}>
           <Greeting />
+        </Suspense>
+        <Suspense fallback={null}>
+          <AcksToConfirm />
         </Suspense>
         <div className="grid gap-4 lg:grid-cols-2">
           <Suspense fallback={<BlockSkeleton />}><TodayEvents /></Suspense>

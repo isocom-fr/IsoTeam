@@ -57,6 +57,7 @@ model User {
   lastSeenAt          DateTime?
   /// Compte supprimé par un administrateur : plus de connexion, adresse libérée, absent des listes ; messages et fichiers conservés
   deletedAt           DateTime?
+  messageAcks         MessageAck[]
   /// Message de statut, effacé automatiquement à statusExpiresAt (si renseigné)
   statusMessage       String?
   statusExpiresAt     DateTime?
@@ -241,6 +242,11 @@ model Message {
   bannerFileId String?
   /// Publication dans plusieurs canaux : les copies partagent cet identifiant
   crossPostId String?
+  /// « À lire et confirmer » : chaque destinataire clique « J'ai lu » ; rappels automatiques (3 au plus, un par jour)
+  ackRequired   Boolean   @default(false)
+  ackReminders  Int       @default(0)
+  ackRemindedAt DateTime?
+  acks          MessageAck[]
   channel     Channel     @relation(fields: [channelId], references: [id], onDelete: Cascade)
   author      User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
   parent      Message?    @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
@@ -1034,4 +1040,16 @@ model AppSetting {
   key       String   @id
   value     String
   updatedAt DateTime @updatedAt
+}
+
+/// Confirmation de lecture d'une publication « À lire et confirmer »
+model MessageAck {
+  messageId String
+  userId    String
+  at        DateTime @default(now())
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+  @@index([userId])
 }

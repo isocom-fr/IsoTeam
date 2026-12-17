@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CircleAlert, Paperclip, Plus, SendHorizontal } from "lucide-react";
+import { CircleAlert, ListChecks, Paperclip, Plus, SendHorizontal } from "lucide-react";
 import { ScheduleIcon, ScheduleDialog } from "@/components/client/schedule";
 import { ExpressionButton, type Gif } from "@/components/client/expression-picker";
 import { FormatToggle } from "@/components/client/rich-editor-bits";
@@ -10,7 +10,7 @@ import { usePrefs } from "@/components/client/prefs";
 const iconBtn = "rounded p-1.5 text-muted hover:bg-black/5 hover:text-text aria-expanded:bg-navy-50 aria-expanded:text-navy";
 
 /** Menu « + » de la zone de saisie, comme dans Teams (options de livraison). */
-function PlusMenu({ important, onImportant, onSchedule }: { important: boolean; onImportant?: () => void; onSchedule?: (at: Date) => void }) {
+function PlusMenu({ important, onImportant, onSchedule, ack = false, onAck }: { important: boolean; onImportant?: () => void; onSchedule?: (at: Date) => void; ack?: boolean; onAck?: () => void }) {
   const [open, setOpen] = useState(false);
   const [scheduling, setScheduling] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -44,6 +44,12 @@ function PlusMenu({ important, onImportant, onSchedule }: { important: boolean; 
               <span className="flex-1">{important ? "Retirer « Important »" : "Définir les options de livraison : Important"}</span>
             </button>
           </li>}
+          {onAck && <li role="none">
+            <button type="button" role="menuitemcheckbox" aria-checked={ack} onClick={() => { onAck(); setOpen(false); }} className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-paper">
+              <ListChecks size={18} strokeWidth={1.75} className={ack ? "text-navy" : "text-muted"} aria-hidden />
+              <span className="flex-1">{ack ? "Ne plus demander de confirmation" : "Demander une confirmation de lecture"}</span>
+            </button>
+          </li>}
         </ul>
       )}
     </div>
@@ -64,6 +70,8 @@ export function ComposerActions({
   pending = false,
   onSchedule,
   scheduled = false,
+  ack,
+  onAck,
 }: {
   format: boolean;
   onFormat: () => void;
@@ -79,6 +87,9 @@ export function ComposerActions({
   onSchedule?: (at: Date) => void;
   /** Un envoi planifié est choisi : le bouton d'envoi planifie. */
   scheduled?: boolean;
+  /** Publications de canal : « À lire et confirmer » (bouton J'ai lu pour chaque destinataire) */
+  ack?: boolean;
+  onAck?: () => void;
 }) {
   return (
     <div className="flex shrink-0 items-center justify-end gap-0.5 px-1.5 pb-1.5">
@@ -89,7 +100,7 @@ export function ComposerActions({
           <Paperclip size={16} strokeWidth={1.75} aria-hidden />
         </button>
       )}
-      {(onImportant || onSchedule) && <PlusMenu important={!!important} onImportant={onImportant} onSchedule={onSchedule} />}
+      {(onImportant || onSchedule || onAck) && <PlusMenu important={!!important} onImportant={onImportant} onSchedule={onSchedule} ack={ack} onAck={onAck} />}
       <span className="mx-1 h-5 w-px bg-line" aria-hidden />
       <button type="button" onClick={onSend} disabled={!canSend} className="rounded p-1.5 text-navy hover:bg-navy-50 disabled:text-muted/60 disabled:hover:bg-transparent" aria-label={scheduled ? "Planifier l’envoi" : "Envoyer"} title={scheduled ? "Planifier l’envoi" : "Envoyer"}>
         {pending ? <span className="block h-5 w-5 animate-spin rounded-full border-2 border-navy border-t-transparent" /> : scheduled ? <ScheduleIcon size={18} /> : <SendHorizontal size={18} strokeWidth={1.75} aria-hidden />}
