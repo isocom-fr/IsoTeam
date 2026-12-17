@@ -51,7 +51,7 @@ async function EditUser({ params, searchParams }: PageProps<"/admin/utilisateurs
           <div><label className="label" htmlFor="email">Adresse e-mail</label><input className="input" id="email" name="email" type="email" defaultValue={u.email} required /></div>
           <div><label className="label" htmlFor="title">Fonction</label><input className="input" id="title" name="title" defaultValue={u.title ?? ""} /></div>
           <div><label className="label" htmlFor="department">Service</label><input className="input" id="department" name="department" maxLength={60} defaultValue={u.department ?? ""} placeholder="ex. Production" /></div>
-          <div><label className="label" htmlFor="phoneExt">Poste interne (3CX)</label><input className="input" id="phoneExt" name="phoneExt" inputMode="tel" maxLength={25} defaultValue={u.phoneExt ?? ""} placeholder="ex. 104" /></div>
+          <div><label className="label" htmlFor="phoneExt">Ligne directe</label><input className="input" id="phoneExt" name="phoneExt" inputMode="tel" maxLength={25} defaultValue={u.phoneExt ?? ""} placeholder="ex. 02 51 72 08 65" /></div>
           <div>
             <label className="label" htmlFor="managerId">Responsable</label>
             <select className="input" id="managerId" name="managerId" defaultValue={u.managerId ?? ""}>

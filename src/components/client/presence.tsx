@@ -8,7 +8,6 @@ import { initials } from "@/lib/utils";
 import { sendQuickMessage } from "@/lib/actions";
 import { anchorStyle } from "@/lib/anchor";
 import { Briefcase, ChevronRight, Mail, MessageCircle, Phone, SendHorizontal } from "lucide-react";
-import { callTarget } from "@/lib/telephony-rules";
 
 /* ---------- Présence : une seule requête groupée pour tous les avatars de la page, relue chaque minute ---------- */
 
@@ -114,8 +113,8 @@ type Mini = { id: string; name: string; title: string | null };
 type Person = {
   id: string; name: string; title: string | null; email: string; color: string; presence: PresenceKey; status: string | null; location: string | null; lastSeen: string | null; me: boolean;
   department?: string | null; manager?: Mini | null; reports?: Mini[];
-  /** Poste interne et lien d'appel (téléphonie 3CX activée) */
-  ext?: string | null; callUrl?: string | null;
+  /** Ligne directe (information) */
+  ext?: string | null;
 };
 
 /** Bouton « Copier l'adresse e-mail » de la carte de profil. */
@@ -251,11 +250,6 @@ function Card({ p }: { p: Person }) {
           <a href={`mailto:${p.email}`} className={iconBtn} aria-label="Envoyer un e-mail" title="Envoyer un e-mail">
             <Mail size={18} strokeWidth={1.75} aria-hidden />
           </a>
-          {p.callUrl && !p.me && (
-            <a href={p.callUrl} target={callTarget(p.callUrl)} className={iconBtn} aria-label={`Appeler (poste ${p.ext})`} title={`Appeler · poste ${p.ext}`}>
-              <Phone size={18} strokeWidth={1.75} aria-hidden />
-            </a>
-          )}
         </div>
       </div>
       <div className="space-y-3 border-t border-line px-5 py-4">
@@ -366,7 +360,7 @@ function ProfileDialog({ p, onClose }: { p: Person; onClose: () => void }) {
                 <div className="space-y-2">
                   <p className="text-xs font-semibold text-muted">Coordonnées</p>
                   <p className="flex items-center gap-3"><Mail size={18} strokeWidth={1.5} className="shrink-0 text-text/70" aria-hidden /><a href={`mailto:${p.email}`} className="min-w-0 truncate text-navy hover:underline">{p.email}</a><CopyEmail email={p.email} /></p>
-                  {p.callUrl && <p className="flex items-center gap-3"><Phone size={18} strokeWidth={1.5} className="shrink-0 text-text/70" aria-hidden /><a href={p.callUrl} target={callTarget(p.callUrl)} className="text-navy hover:underline">Poste {p.ext}</a></p>}
+                  {p.ext && <p className="flex items-center gap-3"><Phone size={18} strokeWidth={1.5} className="shrink-0 text-text/70" aria-hidden /><span>Ligne directe : {p.ext}</span></p>}
                 </div>
                 {p.manager && <div><p className="mb-1 text-xs font-semibold text-muted">Responsable</p>{person(p.manager)}</div>}
               </>

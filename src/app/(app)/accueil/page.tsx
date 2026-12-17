@@ -17,9 +17,6 @@ import { connectGoogleCalendar, connectMailPreview } from "@/lib/calendar-action
 import { effectivePresence, PRESENCES, type PresenceKey } from "@/lib/presence";
 import { currentStatus } from "@/lib/status";
 import { todayAbsences, withAbsence } from "@/lib/absences";
-import { getTelephony } from "@/lib/telephony";
-import { callUrl } from "@/lib/telephony-rules";
-import { PersonIcons, PersonName } from "@/components/client/person-actions";
 import { dueState, myCardsWhere } from "@/lib/tasks";
 import { projectBackground } from "@/lib/task-colors";
 import { channelLabel } from "@/components/channel-header";
@@ -337,9 +334,8 @@ async function TeamToday() {
   const people = await db.user.findMany({
     where: { active: true },
     orderBy: { name: "asc" },
-    select: { id: true, name: true, avatarColor: true, title: true, presence: true, presenceExpiresAt: true, lastSeenAt: true, statusMessage: true, statusExpiresAt: true, workLocation: true, workLocationDay: true, phoneExt: true },
+    select: { id: true, name: true, avatarColor: true, title: true, presence: true, presenceExpiresAt: true, lastSeenAt: true, statusMessage: true, statusExpiresAt: true, workLocation: true, workLocationDay: true },
   });
-  const telephony = await getTelephony();
   const now = new Date();
   const absences = await todayAbsences(people.map((p) => p.id));
   const rows = people
@@ -355,7 +351,9 @@ async function TeamToday() {
               {r.id === me.id ? (
                 <span className="block truncate text-sm font-medium">{r.name}<span className="font-normal text-muted"> (vous)</span></span>
               ) : (
-                <PersonName name={r.name} chatHref={`/conversations/new?avec=${r.id}`} callHref={callUrl(telephony, r.phoneExt)} ext={r.phoneExt} />
+                <Link href={`/conversations/new?avec=${r.id}`} className="block truncate text-sm font-medium hover:text-navy hover:underline" title={`Envoyer un message à ${r.name}`}>
+                  {r.name}
+                </Link>
               )}
               <span className="flex items-center gap-1.5 truncate text-xs text-muted">
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: PRESENCES[r.state].color }} aria-hidden />
@@ -364,7 +362,6 @@ async function TeamToday() {
               </span>
               {r.status.message && <span className="block truncate text-xs italic text-muted">« {r.status.message} »</span>}
             </span>
-            {r.id !== me.id && <PersonIcons name={r.name} chatHref={`/conversations/new?avec=${r.id}`} callHref={callUrl(telephony, r.phoneExt)} ext={r.phoneExt} />}
           </li>
         ))}
       </ul>
