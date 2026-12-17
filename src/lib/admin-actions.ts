@@ -16,7 +16,7 @@ import { EMAIL_KINDS, getPolicies } from "@/lib/mail/policy";
 import { DEVICE_CHANNELS, getDevicePolicies } from "@/lib/device-policy";
 import { getStorage } from "@/lib/storage";
 import { getLogo, LOGO_MAX_BYTES, LOGO_TYPES } from "@/lib/branding";
-import { normalizeExt, validateTemplate } from "@/lib/telephony-rules";
+import { normalizeExt } from "@/lib/phone-ext";
 import type { FormState } from "@/lib/actions";
 
 const AVATAR_COLORS = ["#1E304F", "#F2535F", "#E7711B", "#2A4470", "#B9403B", "#3E7C6B", "#7A4E9C", "#2B6CB0"];
@@ -533,17 +533,4 @@ export async function adminResetLogo() {
   if (previous) await getStorage().delete(previous.key).catch(() => undefined);
   await audit({ actorId: admin.id, action: "app.logo", targetType: "app", targetId: "logo", targetName: "Logo", after: { origine: true } });
   done();
-}
-
-/** Téléphonie (3CX) : activer ou couper les boutons d'appel, et choisir le modèle de lien (administrateur). */
-export async function adminSetTelephony(_: FormState, formData: FormData): Promise<FormState> {
-  const admin = await requireAdmin();
-  const enabled = formData.get("enabled") === "on";
-  const t = validateTemplate(formData.get("template"));
-  if (!t.template) return { error: t.error };
-  const value = JSON.stringify({ enabled, template: t.template });
-  await db.appSetting.upsert({ where: { key: "telephony" }, update: { value }, create: { key: "telephony", value } });
-  await audit({ actorId: admin.id, action: "app.telephony", targetType: "app", targetId: "telephony", targetName: "Téléphonie", after: { enabled, template: t.template } });
-  done();
-  return { ok: enabled ? "Téléphonie activée." : "Téléphonie désactivée." };
 }

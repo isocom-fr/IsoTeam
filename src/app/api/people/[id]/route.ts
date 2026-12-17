@@ -4,8 +4,6 @@ import { db } from "@/lib/db";
 import { effectivePresence } from "@/lib/presence";
 import { currentStatus } from "@/lib/status";
 import { todayAbsences, withAbsence } from "@/lib/absences";
-import { getTelephony } from "@/lib/telephony";
-import { callUrl } from "@/lib/telephony-rules";
 
 /** Carte de profil (clic sur un avatar) : nom, fonction, e-mail, présence, statut. */
 export async function GET(_req: Request, ctx: RouteContext<"/api/people/[id]">) {
@@ -20,7 +18,6 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/people/[id]">) 
     },
   });
   if (!u || !u.active) return NextResponse.json({ error: "Personne introuvable." }, { status: 404 });
-  const call = callUrl(await getTelephony(), u.phoneExt);
   const status = withAbsence(currentStatus(u), (await todayAbsences([u.id])).get(u.id));
   return NextResponse.json(
     {
@@ -37,8 +34,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/people/[id]">) 
       reports: u.reports,
       lastSeen: u.lastSeenAt?.toISOString() ?? null,
       me: u.id === me.id,
-      // Téléphonie activée et poste renseigné : poste et lien d'appel.
-      ...(call ? { ext: u.phoneExt, callUrl: call } : {}),
+      ext: u.phoneExt,
     },
     { headers: { "Cache-Control": "no-store" } },
   );
