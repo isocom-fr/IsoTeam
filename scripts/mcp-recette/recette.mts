@@ -268,7 +268,52 @@ try {
   await call(secret, "proposal_status", {});
   ok("périmée après 24 h", (await db.mcpProposal.findUniqueOrThrow({ where: { id: old.id } })).status === "expired");
 
-  // @@E3BIS@@
+
+  // 7. Tâches (E3 bis)
+  ok("sans droit tâches : outils absents", !(await rpc(secret, "tools/list", {})).json.result.tools.some((t: { name: string }) => t.name === "create_card"));
+  await db.mcpAccess.update({ where: { userId: alice.id }, data: { canManageTasks: true } });
+  const toolsT = (await rpc(secret, "tools/list", {})).json.result.tools.map((t: { name: string }) => t.name);
+  ok("droit tâches : outils exposés", ["create_card", "update_card", "add_checklist_item", "toggle_checklist_item", "propose_card_members", "propose_comment"].every((n) => toolsT.includes(n)), toolsT.join(","));
+  ok("aucun outil de suppression, d'archivage ni de droits", !toolsT.some((n: string) => /delete|archive|trash|board_create|create_board|project|right|member_role/.test(n)), toolsT.join(","));
+  await db.taskBoardMember.create({ data: { boardId: board.id, userId: alice.id, role: "VIEWER" } });
+  ok("lecteur du tableau : lecture permise", !(await call(secret, "read_board", { board_id: board.id })).error);
+  const cc0 = await call(secret, "create_card", { list_id: list.id, name: "Interdit" });
+  ok("lecteur du tableau : création refusée", cc0.error && /lecture/.test(cc0.text), cc0.text);
+  ok("lecteur du tableau : modification refusée", (await call(secret, "update_card", { card_id: card.id, name: "Piraté" })).error);
+  ok("lecteur du tableau : checklist refusée", (await call(secret, "add_checklist_item", { card_id: card.id, text: "x" })).error);
+  ok("lecteur du tableau : proposition de commentaire refusée", (await call(secret, "propose_comment", { card_id: card.id, text: "x" })).error);
+  ok("carte inchangée", (await db.taskCard.findUniqueOrThrow({ where: { id: card.id } })).name === "Carte zorglub");
+  const board2 = await db.taskBoard.create({ data: { projectId: project.id, name: "Tableau 2", position: 2 } });
+  const l2a = await db.taskList.create({ data: { boardId: board2.id, name: "À faire", position: 1 } });
+  const l2b = await db.taskList.create({ data: { boardId: board2.id, name: "Fait", position: 2 } });
+  await db.taskBoardMember.createMany({ data: [{ boardId: board2.id, userId: alice.id, role: "EDITOR" }, { boardId: board2.id, userId: bob.id, role: "VIEWER" }] });
+  const cc = await call(secret, "create_card", { list_id: l2a.id, name: "Relancer le fournisseur", due: "2027-01-15T17:00:00+01:00", source_url: "/conversations/" + convX.id, source_label: "Conversation avec Bob" });
+  const newCard = await db.taskCard.findFirst({ where: { boardId: board2.id, name: "Relancer le fournisseur" }, include: { members: true, actions: true } });
+  ok("create_card : carte créée, personne membre, origine", !cc.error && !!newCard && newCard.members.some((m) => m.userId === alice.id) && newCard.sourceLabel === "Conversation avec Bob" && !!newCard.dueDate, cc.text);
+  const { actionText } = await import("@/lib/task-history");
+  ok("historique « (via Claude Code test) a créé »", !!newCard && actionText(newCard.actions[0].type, newCard.actions[0].data).startsWith("(via Claude Code test) a créé cette carte"), newCard ? actionText(newCard.actions[0].type, newCard.actions[0].data) : "");
+  const uc = await call(secret, "update_card", { card_id: newCard!.id, name: "Relancer Tecre", done: true, list_id: l2b.id });
+  const after = await db.taskCard.findUniqueOrThrow({ where: { id: newCard!.id }, include: { actions: true } });
+  ok("update_card : titre, terminé, liste", after.name === "Relancer Tecre" && after.dueCompleted && after.listId === l2b.id && after.actions.every((a) => (a.data as { via?: string }).via === "Claude Code test"), uc.text);
+  ok("update_card : autre tableau refusé", (await call(secret, "update_card", { card_id: newCard!.id, list_id: list.id })).error);
+  const ai = await call(secret, "add_checklist_item", { card_id: newCard!.id, text: "Appeler" });
+  const item = await db.taskChecklistItem.findFirst({ where: { name: "Appeler", checklist: { cardId: newCard!.id } } });
+  ok("add_checklist_item (checklist créée)", !ai.error && !!item, ai.text);
+  ok("toggle_checklist_item", !(await call(secret, "toggle_checklist_item", { item_id: item!.id, done: true })).error && (await db.taskChecklistItem.findUniqueOrThrow({ where: { id: item!.id } })).done);
+  ok("propose_card_members : personne sans accès refusée", (await call(secret, "propose_card_members", { card_id: newCard!.id, user_ids: [carol.id] })).error);
+  const pcm = await call(secret, "propose_card_members", { card_id: newCard!.id, user_ids: [bob.id] });
+  const pco = await call(secret, "propose_comment", { card_id: newCard!.id, text: "Fournisseur relancé par téléphone" });
+  ok("propositions de membres et de commentaire créées", !pcm.error && !pco.error, pcm.text + pco.text);
+  ok("aucun collègue affecté ni commentaire sans clic", !(await db.taskCardMember.findFirst({ where: { cardId: newCard!.id, userId: bob.id } })) && (await db.taskComment.count({ where: { cardId: newCard!.id } })) === 0);
+  const cardProps = await db.mcpProposal.findMany({ where: { cardId: newCard!.id }, orderBy: { createdAt: "asc" } });
+  current.id = alice.id;
+  await sendProposal(cardProps[0].id);
+  ok("Valider : collègue affecté par la personne", !!(await db.taskCardMember.findFirst({ where: { cardId: newCard!.id, userId: bob.id } })));
+  await sendProposal(cardProps[1].id, "Fournisseur relancé, réponse attendue lundi");
+  const com = await db.taskComment.findFirst({ where: { cardId: newCard!.id } });
+  ok("Modifier puis valider : commentaire de la personne", com?.userId === alice.id && com.text.includes("lundi"));
+  await db.taskProject.delete({ where: { id: project.id } }).catch(() => undefined);
+
 } finally {
   // ---------- Nettoyage ----------
   await db.mcpAuditLog.deleteMany({ where: { userId: { in: [alice.id, bob.id, carol.id] } } });

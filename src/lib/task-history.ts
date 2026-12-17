@@ -1,6 +1,12 @@
 /** Texte de l'historique d'une carte (« a déplacé cette carte… »), en heure de Paris. */
 export function actionText(type: string, raw: unknown): string {
   const d = (raw ?? {}) as Record<string, string | boolean | undefined>;
+  // Action faite par un agent IA au nom de la personne (lot E3 bis) : « Matthieu Alliot (via Claude Code bureau) a … ».
+  const via = typeof d.via === "string" && d.via ? `(via ${d.via}) ` : "";
+  return via + baseText(type, d);
+}
+
+function baseText(type: string, d: Record<string, string | boolean | undefined>): string {
   const q = (s: unknown) => `« ${String(s ?? "")} »`;
   switch (type) {
     case "createCard":
@@ -33,6 +39,10 @@ export function actionText(type: string, raw: unknown): string {
       return "a mis cette carte à la corbeille";
     case "restoreCard":
       return "a restauré cette carte";
+    case "addItem":
+      return `a ajouté ${q(d.item)} à la checklist${d.checklist ? ` ${q(d.checklist)}` : ""}`;
+    case "describe":
+      return "a modifié la description";
     default:
       return "a modifié cette carte";
   }

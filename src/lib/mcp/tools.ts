@@ -3,6 +3,7 @@ import type { McpContext } from "@/lib/mcp/core";
 import { makeServer } from "@/lib/mcp/server";
 import { registerReadTools } from "@/lib/mcp/read-tools";
 import { registerProposeTools } from "@/lib/mcp/propose-tools";
+import { registerTaskTools } from "@/lib/mcp/task-tools";
 
 /** Outils exposés à l'agent selon les droits accordés par l'administrateur. */
 export function registerTools(ctx: McpContext) {
@@ -19,5 +20,6 @@ export function registerTools(ctx: McpContext) {
   }));
   registerReadTools(tool);
   if (ctx.access.canPropose) registerProposeTools(tool);
+  if (ctx.access.canManageTasks) registerTaskTools(tool);
   return server;
 }

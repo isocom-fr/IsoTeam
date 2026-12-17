@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { textToHtml } from "@/lib/rich";
 import { postMessage, sendChatMessage, toggleChatReaction, toggleReaction } from "@/lib/actions";
+import { toggleCardMember } from "@/lib/task-actions";
+import { addComment } from "@/lib/task-card-actions";
 import { freshPending } from "@/lib/mcp/proposals";
 
 /**
@@ -27,6 +29,8 @@ const undo = (id: string) => db.mcpProposal.update({ where: { id }, data: { stat
 const refresh = () => {
   revalidatePath("/conversations", "layout");
   revalidatePath("/t", "layout");
+  revalidatePath("/taches", "layout");
+  revalidatePath("/activite");
 };
 
 export async function discardProposal(id: string) {
@@ -63,7 +67,16 @@ export async function sendProposal(id: string, text?: string) {
         const has = await db.reaction.findUnique({ where: { messageId_userId_emoji: { messageId: p.messageId, userId: user.id, emoji: p.content } } });
         if (!has) await toggleReaction(p.messageId, p.content);
       }
-    } else throw new Error("Proposition à valider depuis la carte.");
+    } else if (p.kind === "card_members" && p.cardId) {
+      // Validée par la personne : mêmes contrôles et même historique que l'interface (droit d'édition du tableau).
+      const ids = ((p.data as { userIds?: unknown } | null)?.userIds ?? []) as unknown[];
+      for (const uid of ids) if (typeof uid === "string") await toggleCardMember(p.cardId, uid, true);
+    } else if (p.kind === "comment" && p.cardId) {
+      const body = (edited ? text : p.content ?? "").trim().slice(0, 10000);
+      if (!body) throw new Error("Le commentaire est vide.");
+      if (edited) await db.mcpProposal.update({ where: { id }, data: { content: body } });
+      await addComment(p.cardId, body);
+    } else throw new Error("Proposition inconnue.");
   } catch (e) {
     await undo(id);
     throw e;

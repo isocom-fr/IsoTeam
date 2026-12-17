@@ -2,10 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Bot } from "lucide-react";
 import { discardProposal, sendProposal } from "@/lib/mcp-proposal-actions";
 
-export type ProposalItem = { id: string; tokenName: string; kind: string; content: string; context: string | null };
+export type ProposalItem = { id: string; tokenName: string; kind: string; content: string; context: string | null; href?: string | null };
 
 function Card({ p }: { p: ProposalItem }) {
   const router = useRouter();
@@ -27,10 +28,12 @@ function Card({ p }: { p: ProposalItem }) {
     <div className="rounded-lg border border-navy/20 bg-brand-soft/60 p-3 text-sm" role="group" aria-label={`Proposition de ${p.tokenName}`}>
       <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-navy">
         <Bot size={14} aria-hidden /> Proposition de {p.tokenName}
-        {p.context && <span className="font-normal text-muted">· {p.context}</span>}
+        {p.context && (p.href ? <Link href={p.href} className="font-normal text-muted hover:underline">· {p.context}</Link> : <span className="font-normal text-muted">· {p.context}</span>)}
       </p>
       {p.kind === "reaction" ? (
         <p>Réagir <span className="text-lg">{p.content}</span></p>
+      ) : p.kind === "card_members" ? (
+        <p>Affecter : {p.content}</p>
       ) : editing ? (
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={Math.min(12, Math.max(3, text.split("\n").length + 1))} className="input w-full text-sm" maxLength={8000} autoFocus />
       ) : (
@@ -41,7 +44,7 @@ function Card({ p }: { p: ProposalItem }) {
         <button type="button" disabled={pending} className="btn btn-outline h-8 px-3 text-xs" onClick={() => run(() => discardProposal(p.id))}>
           Jeter
         </button>
-        {p.kind === "message" &&
+        {(p.kind === "message" || p.kind === "comment") &&
           (editing ? (
             <button type="button" disabled={pending} className="btn btn-outline h-8 px-3 text-xs" onClick={() => { setEditing(false); setText(p.content); }}>
               Annuler
@@ -52,7 +55,7 @@ function Card({ p }: { p: ProposalItem }) {
             </button>
           ))}
         <button type="button" disabled={pending || (editing && !text.trim())} className="btn btn-primary h-8 px-3 text-xs" onClick={() => run(() => sendProposal(p.id, editing ? text : undefined))}>
-          {pending ? "Envoi…" : "Envoyer"}
+          {pending ? "Envoi…" : p.kind === "card_members" || p.kind === "comment" ? "Valider" : "Envoyer"}
         </button>
       </div>
     </div>
@@ -61,5 +64,5 @@ function Card({ p }: { p: ProposalItem }) {
 
 export function ProposalCards({ items }: { items: ProposalItem[] }) {
   if (!items.length) return null;
-  return <div className="mx-auto mb-2 max-w-[920px] space-y-2">{items.map((p) => <Card key={p.id} p={p} />)}</div>;
+  return <div className="mx-auto mb-2 w-full max-w-[920px] space-y-2">{items.map((p) => <Card key={p.id} p={p} />)}</div>;
 }
