@@ -4,6 +4,12 @@
  */
 import assert from "node:assert/strict";
 import { POST, GET } from "@/app/api/mcp/route";
+import { GET as prmGET } from "@/app/.well-known/oauth-protected-resource/[[...path]]/route";
+import { GET as asGET } from "@/app/.well-known/oauth-authorization-server/route";
+import { POST as tokenPOST } from "@/app/api/oauth/token/route";
+import { POST as revokePOST } from "@/app/api/oauth/revoke/route";
+import { clientAllowsRedirect, clientMetadata, createCode } from "@/lib/mcp/oauth";
+import { createHash } from "node:crypto";
 import { db } from "@/lib/db";
 import { hashToken, newSecret } from "@/lib/mcp/rules";
 
@@ -147,6 +153,64 @@ try {
   await db.mcpToken.update({ where: { id: token.id }, data: { expiresAt: new Date(Date.now() + 86400_000), revokedAt: new Date() } });
   ok("jeton révoqué : refus", (await rpc(secret, "tools/list", {})).status === 401);
   await db.mcpToken.update({ where: { id: token.id }, data: { revokedAt: null } });
+
+
+  // 5. OAuth 2.1 (E4)
+  const prm = await prmGET(new Request("http://x/.well-known/oauth-protected-resource/api/mcp"), { params: Promise.resolve({ path: ["api", "mcp"] }) } as never);
+  const prmJson = await prm.json();
+  ok("métadonnées de ressource : resource = adresse MCP exacte", prm.status === 200 && /\/api\/mcp$/.test(prmJson.resource) && prmJson.authorization_servers.length === 1, JSON.stringify(prmJson));
+  const prmRoot = await prmGET(new Request("http://x/.well-known/oauth-protected-resource"), { params: Promise.resolve({ path: undefined }) } as never);
+  ok("métadonnées de ressource à la racine", prmRoot.status === 200);
+  const asJson = await (await asGET()).json();
+  ok("métadonnées du serveur : CIMD + client public + S256", asJson.client_id_metadata_document_supported === true && asJson.token_endpoint_auth_methods_supported.includes("none") && asJson.code_challenge_methods_supported.join() === "S256" && asJson.issuer === prmJson.authorization_servers[0], JSON.stringify(asJson));
+  const realFetch = globalThis.fetch;
+  const cid = "https://claude.ai/oauth/test-client-metadata";
+  globalThis.fetch = (async (u: unknown) => new Response(JSON.stringify({ client_id: String(u) === cid ? cid : "autre", client_name: "Claude", redirect_uris: ["https://claude.ai/api/mcp/auth_callback", "http://localhost/callback"] }))) as typeof fetch;
+  const info = await clientMetadata(cid);
+  ok("document Claude lu et vérifié", !!info && clientAllowsRedirect(info, "https://claude.ai/api/mcp/auth_callback") && clientAllowsRedirect(info, "http://localhost:4242/callback") && !clientAllowsRedirect(info, "https://claude.com/api/mcp/auth_callback"));
+  ok("client hors claude.ai refusé sans requête", (await clientMetadata("https://evil.com/x")) === null);
+  ok("document dont client_id diffère refusé", (await clientMetadata("https://claude.ai/oauth/autre-client")) === null);
+  globalThis.fetch = realFetch;
+  const form = (o: Record<string, string>) => new Request("http://x/api/oauth/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(o).toString() });
+  const verifier = "v".repeat(50);
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const redirectUri = "https://claude.ai/api/mcp/auth_callback";
+  const code1 = await createCode({ userId: alice.id, clientId: cid, clientName: "Claude", redirectUri, codeChallenge: challenge });
+  const badPkce = await tokenPOST(form({ grant_type: "authorization_code", code: code1, redirect_uri: redirectUri, client_id: cid, code_verifier: "w".repeat(50) }));
+  ok("PKCE faux : invalid_grant", badPkce.status === 400 && (await badPkce.json()).error === "invalid_grant");
+  const badRedirect = await tokenPOST(form({ grant_type: "authorization_code", code: code1, redirect_uri: "https://claude.com/api/mcp/auth_callback", client_id: cid, code_verifier: verifier }));
+  ok("adresse de retour différente : invalid_grant", badRedirect.status === 400);
+  const tok = await tokenPOST(form({ grant_type: "authorization_code", code: code1, redirect_uri: redirectUri, client_id: cid, code_verifier: verifier }));
+  const t1j = await tok.json();
+  ok("échange du code : jetons d'accès et de rafraîchissement", tok.status === 200 && t1j.token_type === "Bearer" && t1j.expires_in === 3600 && t1j.access_token?.startsWith("isoa_") && t1j.refresh_token?.startsWith("isor_"), JSON.stringify(t1j));
+  const stored = await db.mcpToken.findMany({ where: { userId: alice.id, kind: { in: ["oauth_access", "oauth_refresh"] } } });
+  ok("jetons OAuth stockés hachés uniquement", stored.length === 2 && stored.every((x) => x.tokenHash.length === 64 && x.tokenHash !== t1j.access_token && x.tokenHash !== t1j.refresh_token && x.name === "Claude.ai"));
+  ok("jeton d'accès OAuth accepté par /api/mcp", !(await call(t1j.access_token, "whoami")).error);
+  const replay = await tokenPOST(form({ grant_type: "authorization_code", code: code1, redirect_uri: redirectUri, client_id: cid, code_verifier: verifier }));
+  ok("code rejoué : refusé et jetons émis révoqués", replay.status === 400 && (await rpc(t1j.access_token, "tools/list", {})).status === 401);
+  const code2 = await createCode({ userId: alice.id, clientId: cid, clientName: "Claude", redirectUri, codeChallenge: challenge });
+  const t2j = await (await tokenPOST(form({ grant_type: "authorization_code", code: code2, redirect_uri: redirectUri, client_id: cid, code_verifier: verifier }))).json();
+  const r1 = await tokenPOST(form({ grant_type: "refresh_token", refresh_token: t2j.refresh_token, client_id: cid }));
+  const r1j = await r1.json();
+  ok("rafraîchissement : nouveaux jetons (rotation)", r1.status === 200 && r1j.refresh_token && r1j.refresh_token !== t2j.refresh_token, JSON.stringify(r1j));
+  ok("ancien jeton d'accès remplacé", (await rpc(t2j.access_token, "tools/list", {})).status === 401);
+  ok("nouveau jeton d'accès accepté", !(await call(r1j.access_token, "whoami")).error);
+  const reuse = await tokenPOST(form({ grant_type: "refresh_token", refresh_token: t2j.refresh_token, client_id: cid }));
+  ok("ancien jeton de rafraîchissement rejoué : invalid_grant", reuse.status === 400 && (await reuse.json()).error === "invalid_grant");
+  ok("rejeu : toute la connexion révoquée", (await rpc(r1j.access_token, "tools/list", {})).status === 401);
+  const code3 = await createCode({ userId: alice.id, clientId: cid, clientName: "Claude", redirectUri, codeChallenge: challenge });
+  const t3j = await (await tokenPOST(form({ grant_type: "authorization_code", code: code3, redirect_uri: redirectUri, client_id: cid, code_verifier: verifier }))).json();
+  const rv = await revokePOST(new Request("http://x/api/oauth/revoke", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: t3j.refresh_token }).toString() }));
+  ok("révocation RFC 7009 : connexion coupée", rv.status === 200 && (await rpc(t3j.access_token, "tools/list", {})).status === 401);
+  const code4 = await createCode({ userId: alice.id, clientId: cid, clientName: "Claude", redirectUri, codeChallenge: challenge });
+  await db.mcpAccess.update({ where: { userId: alice.id }, data: { revokedAt: new Date() } });
+  const denied = await tokenPOST(form({ grant_type: "authorization_code", code: code4, redirect_uri: redirectUri, client_id: cid, code_verifier: verifier }));
+  ok("accès retiré : échange refusé", denied.status === 400);
+  await db.mcpAccess.update({ where: { userId: alice.id }, data: { revokedAt: null } });
+  ok("type de demande inconnu", (await tokenPOST(form({ grant_type: "client_credentials" }))).status === 400);
+  await db.mcpSettings.update({ where: { id: 1 }, data: { enabled: false } });
+  ok("interrupteur coupé : découverte et jeton en 404", (await asGET()).status === 404 && (await tokenPOST(form({ grant_type: "refresh_token" }))).status === 404);
+  await db.mcpSettings.update({ where: { id: 1 }, data: { enabled: true } });
 
   // @@E3@@
 } finally {
