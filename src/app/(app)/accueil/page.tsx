@@ -31,18 +31,23 @@ const DUE: Record<string, string> = { done: "text-green-800", late: "font-semibo
 
 /* ---------- Cadre commun d'un bloc ---------- */
 
-function Block({ title, icon, href, hrefLabel = "Voir tout", count, children }: { title: string; icon: React.ReactNode; href?: string; hrefLabel?: string; count?: number; children: React.ReactNode }) {
+function Block({ title, icon, href, hrefLabel = "Voir tout", external = false, count, children }: { title: string; icon: React.ReactNode; href?: string; hrefLabel?: string; external?: boolean; count?: number; children: React.ReactNode }) {
   return (
     <section className="card flex min-h-[180px] flex-col p-4" aria-label={title}>
       <header className="mb-3 flex items-center gap-2">
         <span className="text-navy" aria-hidden>{icon}</span>
         <h2 className="text-[12.5px] font-bold uppercase tracking-wide text-muted">{title}</h2>
         {count !== undefined && count > 0 && <span className="rounded-full bg-coral px-1.5 text-[11px] font-bold leading-[18px] text-white">{count > 99 ? "99+" : count}</span>}
-        {href && (
-          <Link href={href} className="ml-auto text-[12.5px] font-semibold text-navy hover:underline">
-            {hrefLabel} ›
-          </Link>
-        )}
+        {href &&
+          (external ? (
+            <a href={href} target="_blank" rel="noopener noreferrer" className="ml-auto text-[12.5px] font-semibold text-navy hover:underline">
+              {hrefLabel} ↗
+            </a>
+          ) : (
+            <Link href={href} className="ml-auto text-[12.5px] font-semibold text-navy hover:underline">
+              {hrefLabel} ›
+            </Link>
+          ))}
       </header>
       <div className="min-h-0 flex-1">{children}</div>
     </section>
@@ -277,7 +282,7 @@ async function MailBlock() {
   const [n, preview, counterOk] = on ? await Promise.all([mailUnread(user.id), mailPreview(user.id, SHOWN), hasGmailScope(user.id)]) : [null, null, false];
   const gmail = (thread?: string) => `https://mail.google.com/mail/?authuser=${encodeURIComponent(user.email)}#inbox${thread ? `/${thread}` : ""}`;
   return (
-    <Block title="Mails non lus" icon={<Mail size={18} />} count={n ?? undefined}>
+    <Block title="Mails non lus" icon={<Mail size={18} />} count={n ?? undefined} href={on && counterOk ? gmail() : undefined} hrefLabel="Ouvrir Gmail" external>
       {!on ? (
         <Empty>Compteur Gmail non activé sur IsoTeams.</Empty>
       ) : !counterOk || n === null ? (
@@ -312,9 +317,6 @@ async function MailBlock() {
               {n > preview.length && <li className="px-2 pt-1 text-xs text-muted">+ {n - preview.length} autres non lus</li>}
             </ul>
           )}
-          <div className="mt-2 text-right">
-            <a href={gmail()} target="_blank" rel="noopener noreferrer" className="text-[12.5px] font-semibold text-navy hover:underline">Ouvrir Gmail ↗</a>
-          </div>
         </>
       )}
     </Block>
