@@ -9,13 +9,13 @@ import { conversationTitle, unreadByConversation } from "@/lib/chat";
 import { loadActivity } from "@/lib/activity";
 import { pendingAcksFor } from "@/lib/acks";
 import { plainText } from "@/lib/emojis";
-import { todayAgenda } from "@/lib/agenda-feed";
-import { today, fmtDayLong } from "@/lib/agenda";
+import { upcomingAgenda } from "@/lib/agenda-feed";
+import { addDays, today, fmtDayLong } from "@/lib/agenda";
 import { calendarEnabled, gmailEnabled } from "@/lib/google-calendar";
 import { hasGmailScope, mailPreview, mailUnread } from "@/lib/gmail";
 import { connectGoogleCalendar, connectMailPreview } from "@/lib/calendar-actions";
-import { effectivePresence, PRESENCES, type PresenceKey } from "@/lib/presence";
-import { currentStatus } from "@/lib/status";
+import { effectivePresence, PRESENCES } from "@/lib/presence";
+import { currentStatus, parisDay } from "@/lib/status";
 import { todayAbsences, withAbsence } from "@/lib/absences";
 import { dueState, myCardsWhere } from "@/lib/tasks";
 import { projectBackground } from "@/lib/task-colors";
@@ -28,6 +28,7 @@ export const metadata = { title: "Accueil" };
 const SHOWN = 6;
 const TZ = "Europe/Paris";
 const hm = new Intl.DateTimeFormat("fr-FR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+const dayHeading = new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
 const dueFmt = new Intl.DateTimeFormat("fr-FR", { timeZone: TZ, day: "numeric", month: "short" });
 const DUE: Record<string, string> = { done: "text-green-800", late: "font-semibold text-red-700", soon: "font-semibold text-amber-800", later: "text-muted" };
 
@@ -74,14 +75,29 @@ const rowClass = "flex items-center gap-3 rounded-md px-2 py-2 hover:bg-black/[0
 
 /* ---------- Mes événements du jour ---------- */
 
-async function TodayEvents() {
+async function UpcomingEvents() {
   const user = await requireUser();
-  const feed = await todayAgenda(user.id);
+  const feed = await upcomingAgenda(user.id);
   const now = new Date();
-  const events = feed.events.filter((e) => e.allDay || e.end > now);
-  const past = feed.events.length - events.length;
+  const day0 = today();
+  const tomorrow = addDays(day0, 1);
+  // À venir : ce qui n'est pas terminé. Une fois le dernier événement du jour passé, ceux du lendemain remontent.
+  const events = feed.events.filter((e) => e.end > now).slice(0, SHOWN);
+  const more = feed.events.filter((e) => e.end > now).length - events.length;
+  const dayOf = (e: { start: Date }) => {
+    const d = parisDay(e.start);
+    return d < day0 ? day0 : d; // événement sur plusieurs jours commencé avant aujourd'hui
+  };
+  const heading = (d: string) => (d === day0 ? "Aujourd’hui" : d === tomorrow ? "Demain" : dayHeading.format(new Date(`${d}T12:00:00Z`)));
+  const groups: { day: string; items: typeof events }[] = [];
+  for (const e of events) {
+    const d = dayOf(e);
+    const g = groups.find((x) => x.day === d);
+    if (g) g.items.push(e);
+    else groups.push({ day: d, items: [e] });
+  }
   return (
-    <Block title="Mes événements du jour" icon={<CalendarDays size={18} />} href={`/agenda?d=${today()}&vue=jour`} hrefLabel="Agenda">
+    <Block title="Mes événements à venir" icon={<CalendarDays size={18} />} href="/agenda" hrefLabel="Agenda">
       {calendarEnabled() && !feed.google && (
         <div className="mb-2 flex flex-wrap items-center gap-3 rounded-md bg-paper px-3 py-2.5 text-sm text-muted">
           <span className="min-w-0 flex-1">Votre agenda Google n’est pas encore connecté. Connectez-le pour voir vos réunions ici, répondre aux invitations et créer des réunions Meet.</span>
@@ -94,32 +110,39 @@ async function TodayEvents() {
       {!feed.connected ? (
         calendarEnabled() ? null : <Empty>Aucun agenda configuré.</Empty>
       ) : events.length === 0 ? (
-        <Empty><CheckCircle2 size={16} className="text-green-700" aria-hidden />{past > 0 ? "Plus aucun événement aujourd’hui." : "Aucun événement aujourd’hui."}</Empty>
+        <Empty><CheckCircle2 size={16} className="text-green-700" aria-hidden />Aucun événement dans les 7 prochains jours.</Empty>
       ) : (
-        <ul className="space-y-1">
-          {events.slice(0, SHOWN).map((e) => {
-            const live = !e.allDay && e.start <= now && now < e.end;
-            return (
-              <li key={e.id} className={`${rowClass} ${live ? "bg-navy-50" : ""}`}>
-                <span className="h-9 w-1 shrink-0 rounded-full" style={{ background: e.color }} aria-hidden />
-                <span className="w-[86px] shrink-0 text-[12.5px] tabular-nums text-muted">
-                  {e.allDay ? "Journée" : `${hm.format(e.start)} – ${hm.format(e.end)}`}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{e.title}</span>
-                  {e.location && <span className="block truncate text-xs text-muted">{e.location}</span>}
-                </span>
-                {live && <span className="shrink-0 rounded bg-coral px-1.5 text-[11px] font-semibold text-white">En cours</span>}
-                {e.meetUrl && (
-                  <a href={e.meetUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline shrink-0 px-2 py-1 text-xs" title="Rejoindre la réunion Google Meet">
-                    <Video size={14} aria-hidden /> Meet
-                  </a>
-                )}
-              </li>
-            );
-          })}
-          {events.length > SHOWN && <li className="px-2 pt-1 text-xs text-muted">+ {events.length - SHOWN} autres événements</li>}
-        </ul>
+        <div className="space-y-2">
+          {groups.map((g) => (
+            <div key={g.day}>
+              <p className="px-2 pb-0.5 text-[11.5px] font-semibold uppercase tracking-wide text-muted first-letter:uppercase">{heading(g.day)}</p>
+              <ul className="space-y-0.5">
+                {g.items.map((e) => {
+                  const live = !e.allDay && e.start <= now && now < e.end;
+                  return (
+                    <li key={e.id} className={`${rowClass} ${live ? "bg-navy-50" : ""}`}>
+                      <span className="h-9 w-1 shrink-0 rounded-full" style={{ background: e.color }} aria-hidden />
+                      <span className="w-[86px] shrink-0 text-[12.5px] tabular-nums text-muted">
+                        {e.allDay ? "Journée" : `${hm.format(e.start)} – ${hm.format(e.end)}`}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{e.title}</span>
+                        {e.location && <span className="block truncate text-xs text-muted">{e.location}</span>}
+                      </span>
+                      {live && <span className="shrink-0 rounded bg-coral px-1.5 text-[11px] font-semibold text-white">En cours</span>}
+                      {e.meetUrl && (
+                        <a href={e.meetUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline shrink-0 px-2 py-1 text-xs" title="Rejoindre la réunion Google Meet">
+                          <Video size={14} aria-hidden /> Meet
+                        </a>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+          {more > 0 && <p className="px-2 text-xs text-muted">+ {more} autres événements cette semaine</p>}
+        </div>
       )}
     </Block>
   );
@@ -327,8 +350,6 @@ async function MailBlock() {
 
 /* ---------- Mon équipe (présence, lieu de travail, statut ; prénom cliquable pour écrire) ---------- */
 
-const PRESENCE_ORDER: PresenceKey[] = ["available", "busy", "dnd", "brb", "away", "offline"];
-
 async function TeamToday() {
   const me = await requireUser();
   const people = await db.user.findMany({
@@ -340,12 +361,13 @@ async function TeamToday() {
   const absences = await todayAbsences(people.map((p) => p.id));
   const rows = people
     .map((p) => ({ ...p, state: effectivePresence(p, now.getTime()), status: withAbsence(currentStatus(p, now), absences.get(p.id)) }))
-    .sort((a, b) => PRESENCE_ORDER.indexOf(a.state) - PRESENCE_ORDER.indexOf(b.state) || a.name.localeCompare(b.name, "fr"));
+    // Ordre alphabétique (accents ignorés : Aurélie entre Antoine et Benoit).
+    .sort((a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" }));
   return (
     <Block title="Mon équipe" icon={<Users size={18} />} href="/absences" hrefLabel="Absences">
-      <ul className="grid gap-0.5 sm:grid-cols-2">
+      <ul className="gap-x-4 sm:columns-2">
         {rows.map((r) => (
-          <li key={r.id} className="flex items-center gap-2.5 rounded-md px-2 py-1.5" title={r.title ?? undefined}>
+          <li key={r.id} className="flex break-inside-avoid items-center gap-2.5 rounded-md px-2 py-1.5" title={r.title ?? undefined}>
             <Avatar name={r.name} color={r.avatarColor} id={r.id} size={30} card />
             <span className="min-w-0 flex-1">
               {r.id === me.id ? (
@@ -425,7 +447,7 @@ export default function Accueil() {
           <AcksToConfirm />
         </Suspense>
         <div className="grid gap-4 lg:grid-cols-2">
-          <Suspense fallback={<BlockSkeleton />}><TodayEvents /></Suspense>
+          <Suspense fallback={<BlockSkeleton />}><UpcomingEvents /></Suspense>
           <Suspense fallback={<BlockSkeleton />}><UnreadMessages /></Suspense>
           <Suspense fallback={<BlockSkeleton />}><MyCards /></Suspense>
           <Suspense fallback={<BlockSkeleton />}><Mentions /></Suspense>
