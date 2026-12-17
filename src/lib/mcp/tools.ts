@@ -1,6 +1,7 @@
 import "server-only";
 import type { McpContext } from "@/lib/mcp/core";
 import { makeServer } from "@/lib/mcp/server";
+import { registerReadTools } from "@/lib/mcp/read-tools";
 
 /** Outils exposés à l'agent selon les droits accordés par l'administrateur. */
 export function registerTools(ctx: McpContext) {
@@ -15,5 +16,6 @@ export function registerTools(ctx: McpContext) {
     ].join("\n"),
     target: { type: "user", id: c.user.id },
   }));
+  registerReadTools(tool);
   return server;
 }
