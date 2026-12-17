@@ -20,8 +20,10 @@ import { MoreSettings } from "@/components/client/lotb";
 import { ListPrefs } from "@/components/client/list-prefs";
 import { ComposePrefsForm, QuickReactionsEditor } from "@/components/client/compose-prefs";
 import { SettingsGroupSection, SettingsShell } from "@/components/client/settings-shell";
+import { McpAccountSection } from "@/components/mcp-account";
+import { activeAccess, getMcpSettings } from "@/lib/mcp/core";
 import { OpenFollowPrefs } from "@/components/client/open-follow-prefs";
-import { Bell, CalendarDays, KeyRound, MessagesSquare, Palette, UserRound } from "lucide-react";
+import { Bell, Bot, CalendarDays, KeyRound, MessagesSquare, Palette, UserRound } from "lucide-react";
 
 /** Bloc filtrable par « Rechercher dans les paramètres ». */
 function B({ children }: { children: React.ReactNode }) {
@@ -40,12 +42,15 @@ async function Account() {
   }));
   const kinds = EMAIL_KINDS.map((k) => ({ field: k.field, label: k.label, help: k.help, ...policies[k.kind] }));
   const googleOn = gmailEnabled();
+  const mcpSettings = await getMcpSettings();
+  const mcpAccess = mcpSettings.enabled ? await activeAccess(user.id) : null;
   const groups = [
     { id: "general", label: "Général" },
     { id: "notif", label: "Notifications" },
     { id: "affichage", label: "Apparence" },
     { id: "conversations", label: "Conversations et canaux" },
     ...(googleOn ? [{ id: "agenda", label: "Agenda et Google" }] : []),
+    ...(mcpAccess ? [{ id: "agents", label: "Agents IA" }] : []),
     { id: "compte", label: "Compte" },
   ];
   return (
@@ -178,6 +183,14 @@ async function Account() {
                 </>
               )}
             </section>
+          </B>
+        </SettingsGroupSection>
+      )}
+
+      {mcpAccess && (
+        <SettingsGroupSection id="agents" icon={<Bot size={18} />} label="Agents IA">
+          <B>
+            <McpAccountSection userId={user.id} access={mcpAccess} settings={mcpSettings} />
           </B>
         </SettingsGroupSection>
       )}

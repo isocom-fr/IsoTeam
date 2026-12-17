@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { processOutbox, purgeOutbox } from "@/lib/mail/outbox";
 import { purgeDeleted } from "@/lib/deletion";
 import { purgeAudit } from "@/lib/audit";
+import { purgeMcp } from "@/lib/mcp/core";
 import { revalidatePath } from "next/cache";
 import { runDueReminders, runReminders, runScheduled, runWeeklyDigest } from "@/lib/cron";
 import { runAckReminders } from "@/lib/ack-notify";
@@ -38,6 +39,7 @@ export async function POST(req: Request) {
     await step("confirmations", () => runAckReminders(now));
     // Journal d'audit : lignes de plus de 2 ans, une fois par jour (3 h UTC).
     if (now.getUTCHours() === 3) await step("purgeJournal", () => purgeAudit(now));
+    if (now.getUTCHours() === 3) await step("purgeMcp", () => purgeMcp(now));
   }
   if (Number(result.planifies) > 0) revalidatePath("/", "layout");
   return NextResponse.json(result);

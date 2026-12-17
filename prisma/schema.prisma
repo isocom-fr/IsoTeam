@@ -62,6 +62,10 @@ model User {
   messageAcks         MessageAck[]
   absences            Absence[]
   pollVotes           PollVote[]
+  mcpAccess           McpAccess?
+  mcpTokens           McpToken[]
+  mcpProposals        McpProposal[]
+  mcpOAuthCodes       McpOAuthCode[]
   /// Message de statut, effacé automatiquement à statusExpiresAt (si renseigné)
   statusMessage       String?
   statusExpiresAt     DateTime?
@@ -1107,4 +1111,113 @@ model PollVote {
 
   @@id([pollId, userId, option])
   @@index([userId])
+}
+
+/// Lot E : réglages du serveur MCP (une seule ligne, id = 1). Fermé par défaut.
+model McpSettings {
+  id                 Int      @id @default(1)
+  enabled            Boolean  @default(false)
+  /// Canaux et équipes jamais visibles par un agent, pour tout le monde
+  excludedChannelIds String[] @default([])
+  excludedTeamIds    String[] @default([])
+  updatedAt          DateTime @default(now()) @updatedAt
+}
+
+/// Accès MCP accordé par un administrateur, personne par personne
+model McpAccess {
+  id                      String    @id @default(cuid())
+  userId                  String    @unique
+  canPropose              Boolean   @default(false)
+  canManageTasks          Boolean   @default(false)
+  grantedById             String?
+  grantedAt               DateTime  @default(now())
+  revokedAt               DateTime?
+  /// Avertissement « messages transmis au fournisseur de l'IA » accepté par la personne
+  warningAcceptedAt       DateTime?
+  /// Conversations et canaux visibles : all, selection, none (choix de la personne)
+  visibility              String    @default("none")
+  selectedConversationIds String[]  @default([])
+  selectedChannelIds      String[]  @default([])
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Jeton d'accès MCP (personnel ou OAuth), stocké haché ; grantId regroupe les jetons d'une même connexion
+model McpToken {
+  id         String    @id @default(cuid())
+  userId     String
+  name       String
+  /// personal, oauth_access, oauth_refresh
+  kind       String    @default("personal")
+  tokenHash  String    @unique
+  grantId    String
+  clientId   String?
+  lastUsedAt DateTime?
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([grantId])
+}
+
+/// Journal des appels MCP, sans contenu de message (12 mois)
+model McpAuditLog {
+  id         String   @id @default(cuid())
+  userId     String
+  tokenId    String?
+  tool       String
+  targetType String?
+  targetId   String?
+  ok         Boolean
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([tokenId, createdAt])
+}
+
+/// Proposition d'un agent (message, réaction, membres ou commentaire de carte), validée par la personne
+model McpProposal {
+  id             String    @id @default(cuid())
+  userId         String
+  tokenId        String?
+  tokenName      String
+  /// message, reaction, card_members, comment
+  kind           String
+  conversationId String?
+  channelId      String?
+  /// Fil de canal (réponse) ou message visé par une réaction
+  parentId       String?
+  messageId      String?
+  cardId         String?
+  content        String?
+  data           Json?
+  /// pending, sent, edited, discarded, expired
+  status         String    @default("pending")
+  resultId       String?
+  createdAt      DateTime  @default(now())
+  decidedAt      DateTime?
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([conversationId])
+  @@index([channelId])
+  @@index([cardId])
+}
+
+/// Code d'autorisation OAuth (usage unique, 5 minutes), haché
+model McpOAuthCode {
+  id            String    @id @default(cuid())
+  codeHash      String    @unique
+  userId        String
+  clientId      String
+  clientName    String
+  redirectUri   String
+  codeChallenge String
+  scope         String
+  expiresAt     DateTime
+  usedAt        DateTime?
+  createdAt     DateTime  @default(now())
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

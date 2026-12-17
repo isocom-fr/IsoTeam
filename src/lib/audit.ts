@@ -29,6 +29,12 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   "files.delete": "Fichiers supprimés",
   "agenda.add": "Calendrier ajouté pour tout le monde",
   "agenda.delete": "Calendrier pour tout le monde retiré",
+  "mcp.enable": "Agents IA activés ou désactivés",
+  "mcp.grant": "Agents IA autorisés pour une personne",
+  "mcp.revoke": "Agents IA retirés à une personne",
+  "mcp.rights": "Droits d’écriture des agents IA modifiés",
+  "mcp.exclude": "Équipes et canaux exclus des agents IA modifiés",
+  "mcp.token.revoke": "Jeton d’agent IA révoqué",
 };
 
 export const AUDIT_FAMILIES: [string, string][] = [
@@ -40,6 +46,7 @@ export const AUDIT_FAMILIES: [string, string][] = [
   ["group", "Groupes de mention"],
   ["files", "Fichiers"],
   ["agenda", "Agenda"],
+  ["mcp", "Agents IA"],
 ];
 
 type Entry = {
