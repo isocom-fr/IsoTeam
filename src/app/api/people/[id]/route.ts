@@ -3,6 +3,7 @@ import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
 import { effectivePresence } from "@/lib/presence";
 import { currentStatus } from "@/lib/status";
+import { todayAbsences, withAbsence } from "@/lib/absences";
 
 /** Carte de profil (clic sur un avatar) : nom, fonction, e-mail, présence, statut. */
 export async function GET(_req: Request, ctx: RouteContext<"/api/people/[id]">) {
@@ -17,7 +18,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/people/[id]">) 
     },
   });
   if (!u || !u.active) return NextResponse.json({ error: "Personne introuvable." }, { status: 404 });
-  const status = currentStatus(u);
+  const status = withAbsence(currentStatus(u), (await todayAbsences([u.id])).get(u.id));
   return NextResponse.json(
     {
       id: u.id,

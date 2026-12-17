@@ -10,6 +10,7 @@ import { DetailsButton, DetailsPanel } from "@/components/details-panel";
 import { editSource, htmlToText, sanitizeRich } from "@/lib/rich";
 import { ScheduledList } from "@/components/client/schedule";
 import { plainText } from "@/lib/emojis";
+import { todayAbsences, withAbsence } from "@/lib/absences";
 import { currentStatus } from "@/lib/status";
 import { effectivePresence, PRESENCES, typingNames } from "@/lib/presence";
 import { MuteToggle } from "@/components/client/lotb";
@@ -96,7 +97,8 @@ export async function ConversationView({
   const others = otherMembers(conv, user.id);
   const title = conversationTitle(conv, user.id);
   const otherUser = !conv.isGroup && others[0] ? conv.members.find((m) => m.userId === others[0].id)!.user : null;
-  const otherStatus = otherUser ? currentStatus(otherUser) : null;
+  const otherAbsence = otherUser && otherUser.id !== user.id ? (await todayAbsences([otherUser.id])).get(otherUser.id) : undefined;
+  const otherStatus = otherUser ? withAbsence(currentStatus(otherUser), otherAbsence) : null;
   const subtitle = conv.isGroup
     ? `${conv.members.length} participants`
     : [otherUser && otherUser.id !== user.id ? PRESENCES[effectivePresence(otherUser)].label : null, otherStatus?.locationLabel, otherStatus?.message ? `« ${otherStatus.message} »` : null, others[0]?.title].filter(Boolean).join(" · ");
@@ -294,6 +296,14 @@ export async function ConversationView({
             </p>
           ))}
           <ScheduledList items={scheduled.map((x) => ({ id: x.id, sendAt: x.sendAt.toISOString(), text: plainText(htmlToText(sanitizeRich(x.html))), error: x.error, html: sanitizeRich(x.html), important: x.important, subject: null, conversationId: conv.id, channelId: null }))} />
+          {otherUser && otherUser.active && otherStatus?.away && (
+            <p className="mx-auto mb-2 flex max-w-[750px] items-start gap-2 rounded-md bg-orange/10 px-3 py-2 text-[13px] text-[#7a3a0c]" role="status">
+              <span aria-hidden>🌴</span>
+              <span>
+                <b>{otherUser.name.split(" ")[0]}</b> : {otherStatus.absenceLabel}.{otherAbsence?.message ? <> « {otherAbsence.message} »</> : null}
+              </span>
+            </p>
+          )}
           {otherUser && !otherUser.active ? (
             <p className="rounded-md border border-line bg-paper px-4 py-3 text-center text-sm text-muted" role="status">
               {otherUser.deletedAt ? "Ce compte a été supprimé" : "Ce compte est désactivé"} : vous ne pouvez plus envoyer de messages à {otherUser.name}. L’historique reste consultable.

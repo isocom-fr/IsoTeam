@@ -16,6 +16,7 @@ import { hasGmailScope, mailPreview, mailUnread } from "@/lib/gmail";
 import { connectGoogleCalendar, connectMailPreview } from "@/lib/calendar-actions";
 import { effectivePresence, PRESENCES, type PresenceKey } from "@/lib/presence";
 import { currentStatus } from "@/lib/status";
+import { todayAbsences, withAbsence } from "@/lib/absences";
 import { dueState, myCardsWhere } from "@/lib/tasks";
 import { projectBackground } from "@/lib/task-colors";
 import { channelLabel } from "@/components/channel-header";
@@ -336,11 +337,12 @@ async function TeamToday() {
     select: { id: true, name: true, avatarColor: true, title: true, presence: true, presenceExpiresAt: true, lastSeenAt: true, statusMessage: true, statusExpiresAt: true, workLocation: true, workLocationDay: true },
   });
   const now = new Date();
+  const absences = await todayAbsences(people.map((p) => p.id));
   const rows = people
-    .map((p) => ({ ...p, state: effectivePresence(p, now.getTime()), status: currentStatus(p, now) }))
+    .map((p) => ({ ...p, state: effectivePresence(p, now.getTime()), status: withAbsence(currentStatus(p, now), absences.get(p.id)) }))
     .sort((a, b) => PRESENCE_ORDER.indexOf(a.state) - PRESENCE_ORDER.indexOf(b.state) || a.name.localeCompare(b.name, "fr"));
   return (
-    <Block title="Mon équipe" icon={<Users size={18} />}>
+    <Block title="Mon équipe" icon={<Users size={18} />} href="/absences" hrefLabel="Absences">
       <ul className="grid gap-0.5 sm:grid-cols-2">
         {rows.map((r) => (
           <li key={r.id} className="flex items-center gap-2.5 rounded-md px-2 py-1.5" title={r.title ?? undefined}>
@@ -356,7 +358,7 @@ async function TeamToday() {
               <span className="flex items-center gap-1.5 truncate text-xs text-muted">
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: PRESENCES[r.state].color }} aria-hidden />
                 {PRESENCES[r.state].label}
-                {r.status.locationLabel && <span className="rounded bg-navy-50 px-1 text-[11px] text-navy">{r.status.locationLabel}</span>}
+                {r.status.locationLabel && <span className={`truncate rounded px-1 text-[11px] ${r.status.away ? "bg-orange/15 text-[#9a4a0f]" : "bg-navy-50 text-navy"}`}>{r.status.locationLabel}</span>}
               </span>
               {r.status.message && <span className="block truncate text-xs italic text-muted">« {r.status.message} »</span>}
             </span>
