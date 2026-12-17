@@ -40,6 +40,17 @@ export function ConversationShell({ panel, children }: { panel: React.ReactNode;
     <div className="flex min-h-0 flex-1">
       <aside className={`${open ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-r border-line bg-panel md:w-[320px]`}>{panel}</aside>
       <section className={`${open ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col`}>{children}</section>
+      {/* Téléphone, liste des conversations : bouton rond « Nouveau message » en bas à droite, comme Teams mobile. */}
+      {!open && (
+        <Link
+          href="/conversations/new"
+          aria-label="Nouveau message"
+          title="Nouveau message"
+          className="fixed bottom-[calc(3.5rem+1rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-navy text-white shadow-lg shadow-navy/30 active:scale-95 md:hidden"
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z" /></svg>
+        </Link>
+      )}
     </div>
   );
 }

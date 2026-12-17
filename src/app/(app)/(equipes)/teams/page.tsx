@@ -7,6 +7,7 @@ import { EmptyState, PageSkeleton, TeamBadge } from "@/components/ui";
 import { IconLock, IconPlus } from "@/components/icons";
 import { SubmitButton } from "@/components/client/forms";
 import { LocalTime } from "@/components/client/misc";
+import { PanelSkeleton, TeamsPanel } from "@/components/teams-panel";
 
 export const metadata = { title: "Équipes" };
 
@@ -104,10 +105,32 @@ async function TeamsContent() {
   );
 }
 
-export default function TeamsPage() {
+/**
+ * Téléphone : équipes dépliées avec leurs canaux (comme Teams mobile) ; la boussole (« Parcourir ») affiche les
+ * cartes et les équipes publiques à rejoindre. Ordinateur : les cartes (l'arborescence est dans la colonne de gauche).
+ */
+export default async function TeamsPage({ searchParams }: { searchParams: Promise<{ parcourir?: string }> }) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <TeamsContent />
+      <TeamsSwitch searchParams={searchParams} />
     </Suspense>
+  );
+}
+
+async function TeamsSwitch({ searchParams }: { searchParams: Promise<{ parcourir?: string }> }) {
+  const browse = (await searchParams).parcourir === "1";
+  return (
+    <>
+      {!browse && (
+        <div className="flex min-h-0 flex-1 flex-col bg-panel md:hidden">
+          <Suspense fallback={<PanelSkeleton />}>
+            <TeamsPanel />
+          </Suspense>
+        </div>
+      )}
+      <div className={browse ? "" : "hidden md:block"}>
+        <TeamsContent />
+      </div>
+    </>
   );
 }
