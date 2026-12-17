@@ -1,0 +1,65 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Bot } from "lucide-react";
+import { discardProposal, sendProposal } from "@/lib/mcp-proposal-actions";
+
+export type ProposalItem = { id: string; tokenName: string; kind: string; content: string; context: string | null };
+
+function Card({ p }: { p: ProposalItem }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(p.content);
+  const [error, setError] = useState<string | null>(null);
+  const run = (fn: () => Promise<void>) =>
+    start(async () => {
+      setError(null);
+      try {
+        await fn();
+        router.refresh();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Une erreur est survenue.");
+      }
+    });
+  return (
+    <div className="rounded-lg border border-navy/20 bg-brand-soft/60 p-3 text-sm" role="group" aria-label={`Proposition de ${p.tokenName}`}>
+      <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-navy">
+        <Bot size={14} aria-hidden /> Proposition de {p.tokenName}
+        {p.context && <span className="font-normal text-muted">· {p.context}</span>}
+      </p>
+      {p.kind === "reaction" ? (
+        <p>Réagir <span className="text-lg">{p.content}</span></p>
+      ) : editing ? (
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={Math.min(12, Math.max(3, text.split("\n").length + 1))} className="input w-full text-sm" maxLength={8000} autoFocus />
+      ) : (
+        <p className="whitespace-pre-wrap">{p.content}</p>
+      )}
+      {error && <p role="alert" className="mt-2 rounded bg-red-50 px-2 py-1 text-red-700">{error}</p>}
+      <div className="mt-2 flex flex-wrap justify-end gap-2">
+        <button type="button" disabled={pending} className="btn btn-outline h-8 px-3 text-xs" onClick={() => run(() => discardProposal(p.id))}>
+          Jeter
+        </button>
+        {p.kind === "message" &&
+          (editing ? (
+            <button type="button" disabled={pending} className="btn btn-outline h-8 px-3 text-xs" onClick={() => { setEditing(false); setText(p.content); }}>
+              Annuler
+            </button>
+          ) : (
+            <button type="button" disabled={pending} className="btn btn-outline h-8 px-3 text-xs" onClick={() => setEditing(true)}>
+              Modifier
+            </button>
+          ))}
+        <button type="button" disabled={pending || (editing && !text.trim())} className="btn btn-primary h-8 px-3 text-xs" onClick={() => run(() => sendProposal(p.id, editing ? text : undefined))}>
+          {pending ? "Envoi…" : "Envoyer"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function ProposalCards({ items }: { items: ProposalItem[] }) {
+  if (!items.length) return null;
+  return <div className="mx-auto mb-2 max-w-[920px] space-y-2">{items.map((p) => <Card key={p.id} p={p} />)}</div>;
+}

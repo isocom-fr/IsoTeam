@@ -7,6 +7,7 @@ import { ConversationListTools, ConversationShell, ListGroup, NewChatLink, Secti
 import { db } from "@/lib/db";
 import { ConversationRow } from "@/components/conversation-row";
 import { MoreConversations } from "@/components/client/more-conversations";
+import { pendingByConversation } from "@/lib/mcp/proposals";
 
 async function ConversationList() {
   const user = await requireUser();
@@ -20,7 +21,9 @@ async function ConversationList() {
         Aucune conversation pour l’instant. <Link href="/conversations/new" className="text-navy underline">Démarrer une conversation</Link>
       </p>
     );
-  const data = rows.map((c) => conversationRowData(c, user.id));
+  // Propositions d'agent IA en attente (lot E3), de moins de 24 h.
+  const pendingBy = await pendingByConversation(user.id, rows.map((r) => r.id));
+  const data = rows.map((c) => ({ ...conversationRowData(c, user.id), proposals: pendingBy.get(c.id) ?? 0 }));
   const known = new Set(sections.map((s) => s.id));
   const sectionOf = (c: (typeof data)[number]) => (c.sectionId && known.has(c.sectionId) ? c.sectionId : null);
   // Les épinglées restent au-dessus de tout ; une conversation rangée dans une section y reste même en sourdine.

@@ -10,6 +10,8 @@ import { POST as tokenPOST } from "@/app/api/oauth/token/route";
 import { POST as revokePOST } from "@/app/api/oauth/revoke/route";
 import { clientAllowsRedirect, clientMetadata, createCode } from "@/lib/mcp/oauth";
 import { createHash } from "node:crypto";
+import { current } from "@/lib/session";
+import { discardProposal, sendProposal } from "@/lib/mcp-proposal-actions";
 import { db } from "@/lib/db";
 import { hashToken, newSecret } from "@/lib/mcp/rules";
 
@@ -212,7 +214,61 @@ try {
   ok("interrupteur coupé : découverte et jeton en 404", (await asGET()).status === 404 && (await tokenPOST(form({ grant_type: "refresh_token" }))).status === 404);
   await db.mcpSettings.update({ where: { id: 1 }, data: { enabled: true } });
 
-  // @@E3@@
+
+  // 6. Propositions (E3)
+  ok("sans droit de proposer : outils absents", !(await rpc(secret, "tools/list", {})).json.result.tools.some((t: { name: string }) => t.name === "propose_message"));
+  await db.mcpAccess.update({ where: { userId: alice.id }, data: { canPropose: true } });
+  const toolsP = (await rpc(secret, "tools/list", {})).json.result.tools.map((t: { name: string }) => t.name);
+  ok("droit de proposer : outils exposés", ["propose_message", "propose_reaction", "proposal_status"].every((n) => toolsP.includes(n)), toolsP.join(","));
+  const chatBefore = await db.chatMessage.count({ where: { conversationId: convX.id } });
+  const postBefore = await db.message.count({ where: { channelId: c1.id } });
+  const pm = await call(secret, "propose_message", { conversation_id: convX.id, text: `Bonjour @${bob.name}, je regarde ça` });
+  ok("propose_message conversation", !pm.error && /Proposition \S+ créée/.test(pm.text), pm.text);
+  const pc = await call(secret, "propose_message", { channel_id: c1.id, text: "Proposition de publication" });
+  const pt = await call(secret, "propose_message", { channel_id: c1.id, thread_id: m1.id, text: "Proposition de réponse" });
+  ok("propose_message canal et fil", !pc.error && !pt.error, pc.text + pt.text);
+  ok("propose_message canal privé : refusé", (await call(secret, "propose_message", { channel_id: c2.id, text: "x" })).error);
+  ok("propose_message conversation d'autrui : refusé", (await call(secret, "propose_message", { conversation_id: convY.id, text: "x" })).error);
+  await db.channel.update({ where: { id: c1.id }, data: { postPolicy: "owners" } });
+  const mod = await call(secret, "propose_message", { channel_id: c1.id, text: "x" });
+  ok("canal modéré : refusé pour un non-propriétaire", mod.error, mod.text);
+  await db.channel.update({ where: { id: c1.id }, data: { postPolicy: "all" } });
+  const xMsg = await db.chatMessage.findFirstOrThrow({ where: { conversationId: convX.id } });
+  const pr = await call(secret, "propose_reaction", { message_id: xMsg.id, emoji: "👍" });
+  ok("propose_reaction", !pr.error, pr.text);
+  ok("propose_reaction émoji inconnu : refusé", (await call(secret, "propose_reaction", { message_id: xMsg.id, emoji: "zz" })).error);
+  ok("propose_reaction message privé : refusé", (await call(secret, "propose_reaction", { message_id: m2.id, emoji: "👍" })).error);
+  ok("aucun message publié sans clic", (await db.chatMessage.count({ where: { conversationId: convX.id } })) === chatBefore && (await db.message.count({ where: { channelId: c1.id } })) === postBefore);
+  const props = await db.mcpProposal.findMany({ where: { userId: alice.id }, orderBy: { createdAt: "asc" } });
+  ok("propositions enregistrées au nom du jeton", props.length === 4 && props.every((p) => p.tokenName === "Claude Code test" && p.status === "pending"));
+  current.id = bob.id;
+  let refusedForOther = false;
+  try { await sendProposal(props[0].id); } catch { refusedForOther = true; }
+  ok("une autre personne ne peut pas envoyer la proposition", refusedForOther);
+  current.id = alice.id;
+  await sendProposal(props[0].id);
+  const sent = await db.chatMessage.findFirst({ where: { conversationId: convX.id, authorId: alice.id }, orderBy: { createdAt: "desc" } });
+  ok("Envoyer : message publié au nom de la personne", !!sent && sent.body.includes("je regarde ça"), sent?.body ?? "");
+  let twice = false;
+  try { await sendProposal(props[0].id); } catch { twice = true; }
+  ok("double envoi impossible", twice);
+  await sendProposal(props[2].id, "Réponse modifiée par la personne");
+  const reply = await db.message.findFirst({ where: { parentId: m1.id, authorId: alice.id, body: { contains: "modifiée" } } });
+  ok("Modifier puis envoyer : réponse au fil", !!reply && (await db.mcpProposal.findUniqueOrThrow({ where: { id: props[2].id } })).status === "edited");
+  const postsBeforeDiscard = await db.message.count({ where: { channelId: c1.id, parentId: null } });
+  await discardProposal(props[1].id);
+  ok("Jeter : rien de publié", (await db.message.count({ where: { channelId: c1.id, parentId: null } })) === postsBeforeDiscard && !(await db.message.findFirst({ where: { body: "Proposition de publication" } })) && (await db.mcpProposal.findUniqueOrThrow({ where: { id: props[1].id } })).status === "discarded");
+  await sendProposal(props[3].id);
+  ok("réaction envoyée au nom de la personne", !!(await db.chatReaction.findFirst({ where: { messageId: xMsg.id, userId: alice.id, emoji: "👍" } })));
+  const pe = await call(secret, "propose_message", { conversation_id: convX.id, text: "Sera périmée" });
+  await db.chatMessage.create({ data: { conversationId: convX.id, authorId: alice.id, body: "Alice écrit elle-même", createdAt: new Date(Date.now() + 1000) } });
+  const st = await call(secret, "proposal_status", {});
+  ok("périmée quand la personne a écrit depuis", st.text.includes("périmée") && st.text.includes("envoyée") && st.text.includes("modifiée") && st.text.includes("jetée"), pe.text + "\n" + st.text);
+  const old = await db.mcpProposal.create({ data: { userId: alice.id, tokenName: "x", kind: "message", conversationId: convX.id, content: "vieux", createdAt: new Date(Date.now() - 25 * 3600_000) } });
+  await call(secret, "proposal_status", {});
+  ok("périmée après 24 h", (await db.mcpProposal.findUniqueOrThrow({ where: { id: old.id } })).status === "expired");
+
+  // @@E3BIS@@
 } finally {
   // ---------- Nettoyage ----------
   await db.mcpAuditLog.deleteMany({ where: { userId: { in: [alice.id, bob.id, carol.id] } } });

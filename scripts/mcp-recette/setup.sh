@@ -22,10 +22,12 @@ open("tsconfig.json", "w").write('''{
     "baseUrl": ".",
     "paths": {
       "@/lib/db": ["./db.ts"],
+      "@/lib/session": ["./stubs/session.ts"],
       "@/*": ["%s/src/*"],
       "server-only": ["./stubs/server-only.ts"],
       "next/cache": ["./stubs/next-cache.ts"],
       "next/navigation": ["./stubs/next-navigation.ts"],
+      "next/server": ["./stubs/next-server.ts"],
       "@prisma/client": ["./client/index.js"]
     }
   }

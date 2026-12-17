@@ -21,7 +21,8 @@ export async function fingerprint(userId: string, scope: string | null): Promise
          WHERE c."visibility" <> 'private' OR EXISTS (SELECT 1 FROM "ChannelMember" x WHERE x."channelId" = c."id" AND x."userId" = ${userId})),
       (SELECT concat(count(*), '-', extract(epoch from max("createdAt"))) FROM "TaskNotification" WHERE "userId" = ${userId}),
       (SELECT concat(count(*), '-', extract(epoch from max("updatedAt"))) FROM "ActivityState" WHERE "userId" = ${userId}),
-      (SELECT concat(count(*), '-', extract(epoch from max(coalesce("sentAt", "createdAt")))) FROM "ScheduledMessage" WHERE "authorId" = ${userId})
+      (SELECT concat(count(*), '-', extract(epoch from max(coalesce("sentAt", "createdAt")))) FROM "ScheduledMessage" WHERE "authorId" = ${userId}),
+      (SELECT concat(count(*), '-', extract(epoch from max("createdAt"))) FROM "McpProposal" WHERE "userId" = ${userId} AND "status" = 'pending')
     ) AS v`;
   // Portée : la conversation ou le canal ouvert (titre, image, membres).
   const extra =

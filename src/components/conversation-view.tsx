@@ -23,6 +23,7 @@ import { ProfileCardTrigger } from "@/components/client/presence";
 import { IconBack } from "@/components/icons";
 import { ConvAvatar } from "@/components/conv-avatar";
 import { ChatComposer, MarkRead, ParticipantsMenu, AddPeopleForm } from "@/components/client/chat";
+import { ProposalSlot } from "@/components/proposals";
 import { ChatBubble, DeletedNotice } from "@/components/client/message-actions";
 import { Reactions } from "@/components/client/reactions";
 import { AutoRefresh, LocalTime, RefreshAfter } from "@/components/client/misc";
@@ -316,7 +317,10 @@ export async function ConversationView({
               {otherUser.deletedAt ? "Ce compte a été supprimé" : "Ce compte est désactivé"} : vous ne pouvez plus envoyer de messages à {otherUser.name}. L’historique reste consultable.
             </p>
           ) : (
-            <ChatComposer conversationId={conv.id} mentions={mentions} placeholder="Taper un message" />
+            <>
+              <ProposalSlot userId={user.id} where={{ conversationId: conv.id }} />
+              <ChatComposer conversationId={conv.id} mentions={mentions} placeholder="Taper un message" />
+            </>
           )}
         </div>
       </div>

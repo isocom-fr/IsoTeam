@@ -20,6 +20,8 @@ export type ConversationRowData = {
   muted: boolean;
   sectionId: string | null;
   names: string;
+  /** Propositions d'un agent IA en attente (lot E3) */
+  proposals?: number;
 };
 
 /** preview : aperçu du dernier message (réglage « Afficher l'aperçu des messages dans la liste »). */
@@ -47,6 +49,11 @@ export function ConversationRow({ c, preview = true }: { c: ConversationRowData;
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
             <span className={`min-w-0 flex-1 truncate text-[14px] ${unread ? "font-bold" : "font-normal"} ${c.muted ? "text-muted" : ""}`}>{c.title}</span>
+            {!!c.proposals && (
+              <span className="shrink-0 rounded-full bg-navy px-1.5 text-[11px] font-bold text-white" title={`${c.proposals} proposition${c.proposals > 1 ? "s" : ""} de l’agent IA`} aria-label={`${c.proposals} proposition${c.proposals > 1 ? "s" : ""} de l’agent IA`}>
+                IA {c.proposals}
+              </span>
+            )}
             {!preview && badge}
             <span className="shrink-0 text-[12px] font-normal text-muted"><LocalTime iso={c.lastMessageAt} mode="list" /></span>
           </span>
