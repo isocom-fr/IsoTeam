@@ -17,6 +17,7 @@ import {
 } from "@/lib/actions";
 import { formatBytes } from "@/lib/utils";
 import { IconX } from "@/components/icons";
+import { PollDialog } from "@/components/client/poll";
 import { GifPreview, type Gif } from "@/components/client/expression-picker";
 import { messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
 import { editLastOwn, MoreMenu, QUOTE_EVENT } from "@/components/client/message-actions";
@@ -456,6 +457,7 @@ export function ConversationHeaderMenu({
 
 export function ChatComposer({ conversationId, mentions, placeholder }: { conversationId: string; mentions: MentionItem[]; placeholder: string }) {
   const router = useRouter();
+  const [polling, setPolling] = useState(false);
   const [empty, setEmpty] = useState(true);
   const [gif, setGif] = useState<Gif | null>(null);
   const [format, setFormat] = useState(false);
@@ -576,8 +578,10 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
           onSend={send}
           canSend={canSend}
           pending={pending}
+          onPoll={() => setPolling(true)}
         />
       </div>
+      {polling && <PollDialog target={{ conversationId }} onClose={() => setPolling(false)} />}
       <ComposerHint />
       <input
         ref={fileInput}

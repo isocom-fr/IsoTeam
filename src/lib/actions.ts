@@ -400,8 +400,9 @@ export async function postMessage(channelId: string, _: FormState, formData: For
 /** Modifie un message ; `html` vient de l'éditeur riche et est nettoyé côté serveur. */
 export async function editMessage(messageId: string, html: string, subject?: string, applyToCopies = false): Promise<FormState> {
   const user = await requireUser();
-  const msg = await db.message.findUniqueOrThrow({ where: { id: messageId } });
+  const msg = await db.message.findUniqueOrThrow({ where: { id: messageId }, include: { poll: { select: { id: true } } } });
   if (msg.authorId !== user.id || msg.deletedAt) throw new Error("Vous ne pouvez modifier que vos propres messages.");
+  if (msg.poll) return { error: "Un sondage ne se modifie pas : supprimez-le et créez-en un nouveau." };
   await assertChannelAccess(msg.channelId, user.id);
   const content = prepareContent({ html });
   if ("error" in content) return content;
@@ -569,8 +570,9 @@ export async function sendChatMessage(conversationId: string, html: string, impo
 
 export async function editChatMessage(messageId: string, html: string): Promise<FormState> {
   const user = await requireUser();
-  const msg = await db.chatMessage.findUniqueOrThrow({ where: { id: messageId } });
+  const msg = await db.chatMessage.findUniqueOrThrow({ where: { id: messageId }, include: { poll: { select: { id: true } } } });
   if (msg.authorId !== user.id || msg.deletedAt) throw new Error("Vous ne pouvez modifier que vos propres messages.");
+  if (msg.poll) return { error: "Un sondage ne se modifie pas : supprimez-le et créez-en un nouveau." };
   const content = prepareContent({ html });
   if ("error" in content) return content;
   if (!content.body) return { error: "Le message ne peut pas être vide." };

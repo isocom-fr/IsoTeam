@@ -59,6 +59,7 @@ model User {
   deletedAt           DateTime?
   messageAcks         MessageAck[]
   absences            Absence[]
+  pollVotes           PollVote[]
   /// Message de statut, effacé automatiquement à statusExpiresAt (si renseigné)
   statusMessage       String?
   statusExpiresAt     DateTime?
@@ -248,6 +249,7 @@ model Message {
   ackReminders  Int       @default(0)
   ackRemindedAt DateTime?
   acks          MessageAck[]
+  poll          Poll?
   channel     Channel     @relation(fields: [channelId], references: [id], onDelete: Cascade)
   author      User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
   parent      Message?    @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
@@ -383,6 +385,7 @@ model ChatMessage {
   saved          SavedItem[]
   reminders      Reminder[]
   files          ChatFile[]
+  poll           Poll?
 
   @@index([conversationId, createdAt])
   /// Texte normalisé pour la recherche (colonne générée par Postgres : ne jamais écrire)
@@ -1072,4 +1075,34 @@ model Absence {
 
   @@index([userId, endDay])
   @@index([endDay, startDay])
+}
+
+/// Sondage d'un message de conversation ou d'une publication de canal
+model Poll {
+  id            String       @id @default(cuid())
+  chatMessageId String?      @unique
+  messageId     String?      @unique
+  question      String
+  /// Liste des choix (2 à 10 textes)
+  options       Json
+  multiple      Boolean      @default(false)
+  anonymous     Boolean      @default(false)
+  closedAt      DateTime?
+  createdById   String
+  createdAt     DateTime     @default(now())
+  chatMessage   ChatMessage? @relation(fields: [chatMessageId], references: [id], onDelete: Cascade)
+  message       Message?     @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  votes         PollVote[]
+}
+
+model PollVote {
+  pollId    String
+  userId    String
+  option    Int
+  createdAt DateTime @default(now())
+  poll      Poll     @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([pollId, userId, option])
+  @@index([userId])
 }

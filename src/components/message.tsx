@@ -8,6 +8,8 @@ import { editSource } from "@/lib/rich";
 import { ProfileCardTrigger } from "@/components/client/presence";
 import { bannerColor } from "@/lib/announce";
 import { AckBox, type AckView } from "@/components/client/ack";
+import { PollCard } from "@/components/client/poll";
+import { pollInclude, pollView } from "@/lib/poll-view";
 import type { AckSummary } from "@/lib/acks";
 
 export type MessageData = {
@@ -37,6 +39,7 @@ export type MessageData = {
   bannerFileId?: string | null;
   crossPostId?: string | null;
   ackRequired?: boolean;
+  poll?: Parameters<typeof pollView>[0] | null;
 };
 
 /** Résumé serveur → données du bloc « À lire et confirmer » (dates en texte pour le composant client). */
@@ -53,6 +56,7 @@ export function messageInclude(viewerId: string) {
     reactions: { include: { user: { select: { name: true } } }, orderBy: { createdAt: "asc" as const } },
     saved: { where: { userId: viewerId }, select: { id: true } },
     threadMutes: { where: { userId: viewerId }, select: { userId: true } },
+    poll: { include: pollInclude },
   };
 }
 
@@ -131,7 +135,7 @@ export function MessageItem({
         source={src}
         mentions={mentions}
         subject={root ? m.subject ?? null : undefined}
-        canEdit={m.authorId === viewerId}
+        canEdit={m.authorId === viewerId && !m.poll}
         canDelete={m.authorId === viewerId || isOwner}
         hasCopies={root && !!m.crossPostId && m.authorId === viewerId}
         canPin={root && isMember}
@@ -166,7 +170,7 @@ export function MessageItem({
       >
         {m.important && <p className="mt-0.5 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
         {root && m.subject && <h2 className="mb-1.5 mt-1 font-display text-[17px] font-semibold leading-snug text-text">{m.subject}</h2>}
-        {m.body && (root ? <FoldLong lines={8}><RichBody body={m.body} html={m.html} names={names} /></FoldLong> : <RichBody body={m.body} html={m.html} names={names} />)}
+        {m.poll ? <PollCard poll={pollView(m.poll, viewerId)} /> : m.body && (root ? <FoldLong lines={8}><RichBody body={m.body} html={m.html} names={names} /></FoldLong> : <RichBody body={m.body} html={m.html} names={names} />)}
         {m.files.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-2">
             {m.files.map((f) => <FileChip key={f.id} file={f} />)}
