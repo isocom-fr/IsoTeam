@@ -130,7 +130,7 @@ export async function ConversationView({
   return (
     <div data-conv-detail className="flex min-h-0 flex-1 flex-col">
       {/* En-tête de 60 px sur le fond de la zone des messages, titre 18 px gras (lot D5). */}
-      <div className="flex h-[60px] shrink-0 items-center gap-3 bg-paper px-3 sm:px-5">
+      <div className="flex h-[60px] shrink-0 items-center gap-3 bg-canvas px-3 sm:px-5">
         <Link href={backHref} className="rounded p-1 text-muted hover:bg-black/5 md:hidden" aria-label={backLabel}><IconBack width={20} height={20} /></Link>
         <ConvAvatar isGroup={conv.isGroup} others={others} size={32} card photoId={conv.photoAt ? `${conv.id}?v=${conv.photoAt.getTime()}` : null} />
         <div className="min-w-0 flex-1">
@@ -157,7 +157,7 @@ export async function ConversationView({
         {!linkBase && <DetailsButton href={details ? `/conversations/${conv.id}` : `/conversations/${conv.id}?details=1`} open={details} />}
       </div>
       {!linkBase && (
-        <nav className="flex shrink-0 gap-5 border-b border-line bg-paper px-3 text-[14px] sm:px-5" aria-label="Onglets de la conversation">
+        <nav className="flex shrink-0 gap-5 border-b border-line bg-canvas px-3 text-[14px] sm:px-5" aria-label="Onglets de la conversation">
           {(
             [
               ["conversation", "Conversation", `/conversations/${conv.id}`],
@@ -178,7 +178,7 @@ export async function ConversationView({
       <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
       <PinnedBar items={pinned.map((p) => ({ id: p.id, href: `#msg-${p.id}`, author: p.author.name, text: plainText(p.body).slice(0, 140) }))} />
-      <div data-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-paper">
+      <div data-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-canvas">
         <div className="mx-auto flex max-w-[798px] flex-col px-3 py-4 sm:px-6">
           {olderHref ? (
             <LoadMore href={olderHref} label="Messages plus anciens" className="mb-2" />
@@ -245,7 +245,7 @@ export async function ConversationView({
                               )}
                             </span>
                           ) : undefined}>
-                          <div className={`min-w-0 rounded-md px-[15px] pb-2 pt-1.5 text-[14px] shadow-[0_1px_2px_rgba(0,0,0,0.08)] ${mine ? "bg-navy-50" : "bg-white"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
+                          <div className={`min-w-0 rounded-md px-[15px] pb-2 pt-1.5 text-[14px] ${mine ? "bg-bubble-me" : "bg-bubble"} ${m.important ? "border-l-4 border-red-600" : ""}`}>
                             {m.important && <p className="text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
                             {!(m.files.length > 0 && m.html === null && m.body.startsWith("📎 ")) && <RichBody body={m.body} html={m.html} names={names} />}
                             {m.files.length > 0 && (
@@ -281,7 +281,7 @@ export async function ConversationView({
         </div>
       </div>
 
-      <div className="shrink-0 border-t border-line bg-paper px-3 pb-3 pt-1 sm:px-6">
+      <div className="shrink-0 bg-canvas px-3 pb-3 pt-1 sm:px-6">
         {/* Zone de saisie centrée, 750 px au plus, alignée sur la colonne des messages (lot D5). */}
         <div className="mx-auto max-w-[750px]">
           <p className="h-5 px-1 text-xs italic text-muted" aria-live="polite">
