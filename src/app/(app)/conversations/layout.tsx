@@ -63,7 +63,7 @@ function Panel() {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-14 shrink-0 items-center justify-between px-4">
         <h1 className="screen-title">Conversation</h1>
-        <NewChatLink className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text" />
+        <NewChatLink className="hidden rounded p-1.5 text-muted hover:bg-black/5 hover:text-text md:block" />
       </div>
       <nav className="scrollbar-thin min-h-0 flex-1 overflow-y-auto" aria-label="Conversations">
         <Suspense fallback={<div className="space-y-3 p-4">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-10 w-full" />)}</div>}>
