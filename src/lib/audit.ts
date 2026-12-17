@@ -10,6 +10,7 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   "user.deactivate": "Compte désactivé",
   "user.delete": "Compte supprimé",
   "app.logo": "Logo modifié",
+  "app.telephony": "Téléphonie modifiée",
   "user.password": "Mot de passe réinitialisé",
   "user.access": "Accès aux équipes modifiés",
   "team.members": "Membres ajoutés à une équipe",

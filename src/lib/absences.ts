@@ -22,15 +22,6 @@ export async function todayAbsences(userIds: string[], day = parisDay()): Promis
   return out;
 }
 
-/** Absences qui touchent une période (planning de l'équipe). */
-export async function absencesBetween(from: string, to: string) {
-  return db.absence.findMany({
-    where: { endDay: { gte: from }, startDay: { lte: to }, user: { active: true } },
-    select: { id: true, userId: true, kind: true, startDay: true, endDay: true, message: true },
-    orderBy: { startDay: "asc" },
-  });
-}
-
 /**
  * Statut affiché en tenant compte des absences du jour : une absence remplace le lieu du jour par son libellé
  * (« Congés jusqu'au … ») et son message sert de statut à défaut ; le télétravail donne « À distance » si

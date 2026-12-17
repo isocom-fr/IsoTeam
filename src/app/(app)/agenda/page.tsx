@@ -361,7 +361,7 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
         <h2 className="screen-title px-1">Agenda</h2>
         <MiniMonth day={day} view={view} days={days} />
         <Link href="/absences" className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] font-semibold text-navy hover:bg-black/[0.04]">
-          <span aria-hidden>🌴</span> Absences et télétravail de l’équipe
+          <span aria-hidden>🌴</span> Indiquer une absence
         </Link>
         {upcoming.length > 0 && (
           <section>
