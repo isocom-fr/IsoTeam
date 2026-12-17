@@ -58,6 +58,7 @@ model User {
   /// Compte supprimé par un administrateur : plus de connexion, adresse libérée, absent des listes ; messages et fichiers conservés
   deletedAt           DateTime?
   messageAcks         MessageAck[]
+  absences            Absence[]
   /// Message de statut, effacé automatiquement à statusExpiresAt (si renseigné)
   statusMessage       String?
   statusExpiresAt     DateTime?
@@ -1052,4 +1053,23 @@ model MessageAck {
 
   @@id([messageId, userId])
   @@index([userId])
+}
+
+/// Absence ou télétravail planifié : jours en heure de Paris (AAAA-MM-JJ), bornes incluses
+model Absence {
+  id          String   @id @default(cuid())
+  userId      String
+  /// conges, absent, formation, deplacement, teletravail
+  kind        String   @default("conges")
+  startDay    String
+  endDay      String
+  /// Message affiché à qui écrit pendant l'absence (comme la réponse automatique de Teams)
+  message     String?
+  /// Saisie par un administrateur pour quelqu'un d'autre
+  createdById String?
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, endDay])
+  @@index([endDay, startDay])
 }

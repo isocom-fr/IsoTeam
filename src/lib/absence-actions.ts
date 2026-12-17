@@ -1,0 +1,40 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { db } from "@/lib/db";
+import { requireUser } from "@/lib/session";
+import { parisDay } from "@/lib/status";
+import { validateAbsence } from "@/lib/absence-rules";
+
+type State = { error?: string; ok?: string } | undefined;
+
+/** Ajoute une absence ou une période de télétravail (pour soi ; un administrateur peut la saisir pour quelqu'un). */
+export async function addAbsence(_: State, formData: FormData): Promise<State> {
+  const user = await requireUser();
+  const input = {
+    kind: String(formData.get("kind") ?? ""),
+    startDay: String(formData.get("startDay") ?? ""),
+    endDay: String(formData.get("endDay") ?? "") || String(formData.get("startDay") ?? ""),
+  };
+  const err = validateAbsence(input, parisDay());
+  if (err) return { error: err };
+  const forId = String(formData.get("userId") ?? "") || user.id;
+  if (forId !== user.id) {
+    if (user.role !== "ADMIN") return { error: "Seul un administrateur peut saisir l’absence d’une autre personne." };
+    if (!(await db.user.findFirst({ where: { id: forId, active: true }, select: { id: true } }))) return { error: "Cette personne n’a plus de compte actif." };
+  }
+  const message = String(formData.get("message") ?? "").trim().slice(0, 300) || null;
+  await db.absence.create({ data: { userId: forId, kind: input.kind, startDay: input.startDay, endDay: input.endDay, message, createdById: forId === user.id ? null : user.id } });
+  revalidatePath("/", "layout");
+  return { ok: "Période enregistrée." };
+}
+
+/** Supprime une période (la sienne, ou n'importe laquelle pour un administrateur). */
+export async function deleteAbsence(id: string) {
+  const user = await requireUser();
+  const a = await db.absence.findUnique({ where: { id }, select: { userId: true } });
+  if (!a) return;
+  if (a.userId !== user.id && user.role !== "ADMIN") throw new Error("Vous ne pouvez supprimer que vos propres absences.");
+  await db.absence.delete({ where: { id } });
+  revalidatePath("/", "layout");
+}
