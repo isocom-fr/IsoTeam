@@ -1,5 +1,5 @@
 import "server-only";
-import { addDays, dayStart, today } from "@/lib/agenda";
+import { addDays, dayStart, dedupeEvents, today } from "@/lib/agenda";
 import { calendarEnabled, CalendarAuthError, loadCalendar, type CalendarEvent } from "@/lib/google-calendar";
 import { loadSubscriptions } from "@/lib/ics-subscriptions";
 
@@ -29,7 +29,7 @@ async function load(userId: string, from: Date, to: Date): Promise<AgendaFeed> {
       return { events: [] as CalendarEvent[], subscriptions: [] };
     }),
   ]);
-  const events = [...(google?.events ?? []), ...ics.events].sort((a, b) => a.start.getTime() - b.start.getTime());
+  const events = dedupeEvents([...(google?.events ?? []), ...ics.events].sort((a, b) => a.start.getTime() - b.start.getTime()));
   return { connected: Boolean(google) || ics.subscriptions.length > 0, events };
 }
 

@@ -149,3 +149,27 @@ export function eventsOfDay<T extends { start: Date; end: Date; allDay: boolean 
     .filter((e) => e.start.getTime() < to && e.end.getTime() > from)
     .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.getTime() - b.start.getTime());
 }
+
+/**
+ * Un même événement présent dans plusieurs agendas (agenda personnel, agenda partagé, calendrier ajouté)
+ * n'est affiché qu'une fois : même titre (casse et espaces ignorés), même début, même fin.
+ * La première occurrence est gardée (agenda principal en premier), sauf si une copie permet de répondre à l'invitation ;
+ * le lien Meet d'une copie est repris s'il manque.
+ */
+export function dedupeEvents<E extends { title: string; start: Date; end: Date; allDay: boolean; meetUrl: string | null; canRespond?: boolean }>(events: E[]): E[] {
+  const index = new Map<string, number>();
+  const out: E[] = [];
+  for (const e of events) {
+    const key = `${e.title.trim().replace(/\s+/g, " ").toLowerCase()}|${e.start.getTime()}|${e.end.getTime()}|${e.allDay}`;
+    const i = index.get(key);
+    if (i === undefined) {
+      index.set(key, out.length);
+      out.push(e);
+    } else {
+      // Copie où je peux répondre à l'invitation : préférée (boutons Accepter, Refuser…).
+      const keep = !out[i].canRespond && e.canRespond ? e : out[i];
+      out[i] = { ...keep, meetUrl: keep.meetUrl ?? out[i].meetUrl ?? e.meetUrl };
+    }
+  }
+  return out;
+}
