@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
-import { conversationTitle, requireConversationMember } from "@/lib/chat";
+import { assertConversationWritable, conversationTitle, requireConversationMember } from "@/lib/chat";
 import { notifyChannelMessage, notifyChatMessage } from "@/lib/notify";
 import { prepareContent } from "@/lib/rich";
 import { assertCanWrite } from "@/lib/channel-policy";
@@ -104,6 +104,7 @@ export async function forwardMessage(srcs: ForwardSource | ForwardSource[], targ
       conversationId = conv.id;
     } else {
       await requireConversationMember(conversationId, user.id);
+      await assertConversationWritable(conversationId);
     }
     await db.$transaction([
       db.chatMessage.create({ data: { conversationId, authorId: user.id, body: content.body, html: content.html, createdAt: now } }),

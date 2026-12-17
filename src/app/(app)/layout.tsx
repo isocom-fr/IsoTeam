@@ -23,6 +23,8 @@ import { PresencePicker, WorkLocationRow } from "@/components/client/lotb";
 import { HeaderMore } from "@/components/client/header-more";
 import { LiveSearch } from "@/components/client/live-search";
 import { NextEvent } from "@/components/client/next-event";
+import { getLogo } from "@/lib/branding";
+import { connection } from "next/server";
 import { Popover } from "@/components/client/menu";
 import { PrefsSync } from "@/components/client/prefs";
 import { FocusFromNotification, QuoteLinks, ReplyShortcuts } from "@/components/client/message-shortcuts";
@@ -156,6 +158,26 @@ async function UserMenu() {
   );
 }
 
+function DefaultLogo() {
+  return (
+    <>
+      <LogoMark size={28} onDark />
+      <span className="font-display text-[17px] font-bold tracking-tight">
+        Iso<span className="text-coral">Teams</span>
+      </span>
+    </>
+  );
+}
+
+/** Logo choisi par un administrateur (Administration › Apparence), sinon le logo IsoTeams. */
+async function HeaderLogo() {
+  await connection(); // lu à chaque requête (jamais pendant le rendu préalable du build)
+  const logo = await getLogo();
+  if (!logo) return <DefaultLogo />;
+  // eslint-disable-next-line @next/next/no-img-element -- image servie par l'appli, dimensions inconnues (logo libre)
+  return <img src={`/api/logo?v=${logo.v}`} alt="IsoTeams" className="h-8 w-auto max-w-[180px] object-contain" />;
+}
+
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-dvh flex-col overflow-clip">
@@ -185,10 +207,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <CommandPalette />
       <header className="flex h-12 shrink-0 items-center gap-3 bg-navy px-3 text-white">
         <Link href="/accueil" className="flex shrink-0 items-center gap-2 md:w-[260px] lg:w-auto lg:pr-2" aria-label="IsoTeams, accueil">
-          <LogoMark size={28} onDark />
-          <span className="font-display text-[17px] font-bold tracking-tight">
-            Iso<span className="text-coral">Teams</span>
-          </span>
+          <Suspense fallback={<DefaultLogo />}>
+            <HeaderLogo />
+          </Suspense>
         </Link>
         {/* Prochain événement de l'agenda (écrans larges). */}
         <NextEvent />

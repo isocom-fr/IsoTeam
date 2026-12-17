@@ -174,6 +174,17 @@ export async function getConversationForUser(id: string, userId: string) {
   return conv;
 }
 
+export const INACTIVE_PEER = "Ce compte est désactivé : vous ne pouvez plus lui envoyer de messages.";
+
+/**
+ * Conversation à deux avec un compte désactivé ou supprimé : plus aucun envoi (message, fichier, transfert,
+ * message programmé). Les groupes restent ouverts aux autres participants.
+ */
+export async function assertConversationWritable(conversationId: string) {
+  const c = await db.conversation.findUnique({ where: { id: conversationId }, select: { isGroup: true, members: { select: { user: { select: { active: true } } } } } });
+  if (c && !c.isGroup && c.members.length === 2 && c.members.some((m) => !m.user.active)) throw new Error(INACTIVE_PEER);
+}
+
 export async function requireConversationMember(conversationId: string, userId: string) {
   const m = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId, userId } } });
   if (!m) throw new Error("Vous ne participez pas à cette conversation.");

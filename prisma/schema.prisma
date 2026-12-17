@@ -55,6 +55,8 @@ model User {
   notifIcon           Boolean?
   pushSubscriptions   PushSubscription[]
   lastSeenAt          DateTime?
+  /// Compte supprimé par un administrateur : plus de connexion, adresse libérée, absent des listes ; messages et fichiers conservés
+  deletedAt           DateTime?
   /// Message de statut, effacé automatiquement à statusExpiresAt (si renseigné)
   statusMessage       String?
   statusExpiresAt     DateTime?
@@ -1025,4 +1027,11 @@ model ChannelMember {
 
   @@id([channelId, userId])
   @@index([userId])
+}
+
+/// Réglages généraux de l'application (clé → valeur JSON), modifiables par un administrateur
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }
