@@ -198,7 +198,7 @@ async function UnreadMessages() {
   );
 }
 
-/* ---------- Cartes qui me sont attribuées ---------- */
+/* ---------- Tâches qui me sont attribuées ---------- */
 
 async function MyCards() {
   const user = await requireUser();
@@ -214,7 +214,7 @@ async function MyCards() {
   ]);
   const now = new Date();
   return (
-    <Block title="Cartes qui me sont attribuées" icon={<SquareKanban size={18} />} href="/taches/mes-cartes" count={total}>
+    <Block title="Tâches qui me sont attribuées" icon={<SquareKanban size={18} />} href="/taches/mes-cartes" count={total}>
       {cards.length === 0 ? (
         <Empty><CheckCircle2 size={16} className="text-green-700" aria-hidden />Aucune carte en cours.</Empty>
       ) : (
