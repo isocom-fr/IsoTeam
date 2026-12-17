@@ -8,6 +8,7 @@ import { connectGoogleCalendar, disconnectGoogleCalendar } from "@/lib/calendar-
 import {
   addDays,
   dayStart,
+  dedupeEvents,
   eventsOfDay,
   fmtDayLong,
   fmtDayNum,
@@ -344,7 +345,7 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
       </div>
     );
   }
-  const events = [...(google?.events ?? []), ...ics.events].sort((a, b) => a.start.getTime() - b.start.getTime());
+  const events = dedupeEvents([...(google?.events ?? []), ...ics.events].sort((a, b) => a.start.getTime() - b.start.getTime()));
   // Agenda en écriture (lot C6) : activé sur le serveur et accordé par la personne.
   const writeOn = calendarWriteEnabled() && !!google;
   const writeOk = writeOn && (await hasCalendarWrite(user.id));
