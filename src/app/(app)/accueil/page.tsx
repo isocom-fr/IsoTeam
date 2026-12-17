@@ -12,7 +12,7 @@ import { todayAgenda } from "@/lib/agenda-feed";
 import { today, fmtDayLong } from "@/lib/agenda";
 import { calendarEnabled, gmailEnabled } from "@/lib/google-calendar";
 import { hasGmailScope, mailPreview, mailUnread } from "@/lib/gmail";
-import { connectMailPreview } from "@/lib/calendar-actions";
+import { connectGoogleCalendar, connectMailPreview } from "@/lib/calendar-actions";
 import { effectivePresence, PRESENCES, type PresenceKey } from "@/lib/presence";
 import { currentStatus } from "@/lib/status";
 import { dueState, myCardsWhere } from "@/lib/tasks";
@@ -75,14 +75,17 @@ async function TodayEvents() {
   const past = feed.events.length - events.length;
   return (
     <Block title="Mes événements du jour" icon={<CalendarDays size={18} />} href={`/agenda?d=${today()}&vue=jour`} hrefLabel="Agenda">
+      {calendarEnabled() && !feed.google && (
+        <div className="mb-2 flex flex-wrap items-center gap-3 rounded-md bg-paper px-3 py-2.5 text-sm text-muted">
+          <span className="min-w-0 flex-1">Votre agenda Google n’est pas encore connecté. Connectez-le pour voir vos réunions ici, répondre aux invitations et créer des réunions Meet.</span>
+          <form action={connectGoogleCalendar}>
+            <input type="hidden" name="retour" value="/accueil" />
+            <button className="btn btn-primary shrink-0">Connecter mon agenda</button>
+          </form>
+        </div>
+      )}
       {!feed.connected ? (
-        <Empty>
-          {calendarEnabled() ? (
-            <>Agenda non connecté. <Link href="/agenda" className="font-semibold text-navy underline">Connecter mon agenda</Link></>
-          ) : (
-            <>Aucun agenda configuré.</>
-          )}
-        </Empty>
+        calendarEnabled() ? null : <Empty>Aucun agenda configuré.</Empty>
       ) : events.length === 0 ? (
         <Empty><CheckCircle2 size={16} className="text-green-700" aria-hidden />{past > 0 ? "Plus aucun événement aujourd’hui." : "Aucun événement aujourd’hui."}</Empty>
       ) : (
@@ -318,7 +321,7 @@ async function MailBlock() {
   );
 }
 
-/* ---------- Mon équipe aujourd'hui (présence, lieu de travail, statut) ---------- */
+/* ---------- Mon équipe (présence, lieu de travail, statut ; prénom cliquable pour écrire) ---------- */
 
 const PRESENCE_ORDER: PresenceKey[] = ["available", "busy", "dnd", "brb", "away", "offline"];
 
@@ -333,19 +336,20 @@ async function TeamToday() {
   const rows = people
     .map((p) => ({ ...p, state: effectivePresence(p, now.getTime()), status: currentStatus(p, now) }))
     .sort((a, b) => PRESENCE_ORDER.indexOf(a.state) - PRESENCE_ORDER.indexOf(b.state) || a.name.localeCompare(b.name, "fr"));
-  const office = rows.filter((r) => r.status.location === "bureau").length;
-  const remote = rows.filter((r) => r.status.location === "distance").length;
   return (
-    <Block title="Mon équipe aujourd’hui" icon={<Users size={18} />}>
-      <p className="mb-2 px-2 text-xs text-muted">
-        {rows.filter((r) => r.state !== "offline").length} en ligne · {office} au bureau · {remote} à distance
-      </p>
+    <Block title="Mon équipe" icon={<Users size={18} />}>
       <ul className="grid gap-0.5 sm:grid-cols-2">
         {rows.map((r) => (
           <li key={r.id} className="flex items-center gap-2.5 rounded-md px-2 py-1.5" title={r.title ?? undefined}>
             <Avatar name={r.name} color={r.avatarColor} id={r.id} size={30} card />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{r.name}{r.id === me.id ? <span className="font-normal text-muted"> (vous)</span> : null}</span>
+              {r.id === me.id ? (
+                <span className="block truncate text-sm font-medium">{r.name}<span className="font-normal text-muted"> (vous)</span></span>
+              ) : (
+                <Link href={`/conversations/new?avec=${r.id}`} className="block truncate text-sm font-medium hover:text-navy hover:underline" title={`Envoyer un message à ${r.name}`}>
+                  {r.name}
+                </Link>
+              )}
               <span className="flex items-center gap-1.5 truncate text-xs text-muted">
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: PRESENCES[r.state].color }} aria-hidden />
                 {PRESENCES[r.state].label}
