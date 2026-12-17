@@ -67,3 +67,41 @@ export function RoleSelect({ action, value, label }: { action: (role: "OWNER" | 
     </select>
   );
 }
+
+/**
+ * Suppression d'un compte : la personne tape son nom pour confirmer (évite la suppression par erreur),
+ * puis une dernière confirmation. Le serveur revérifie le nom.
+ */
+export function DeleteUserForm({ name, action }: { name: string; action: (confirmName: string) => Promise<void> }) {
+  const [typed, setTyped] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const ok = typed.trim() === name.trim();
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!ok || !confirm(`Supprimer définitivement le compte de ${name} ? Cette action ne peut pas être annulée.`)) return;
+        setPending(true);
+        setError(null);
+        try {
+          await action(typed);
+        } catch (err) {
+          if (err && typeof err === "object" && "digest" in err && String((err as { digest: string }).digest).startsWith("NEXT_REDIRECT")) throw err;
+          setError(err instanceof Error ? err.message : "Suppression impossible.");
+          setPending(false);
+        }
+      }}
+    >
+      <label className="label" htmlFor="confirm-delete">
+        Pour confirmer, tapez <b>{name}</b>
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <input id="confirm-delete" className="input min-w-0 flex-1" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+        <button className="btn btn-danger shrink-0" disabled={!ok || pending}>{pending ? "Suppression…" : "Supprimer le compte"}</button>
+      </div>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    </form>
+  );
+}

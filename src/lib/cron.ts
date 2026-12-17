@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { INACTIVE_PEER, assertConversationWritable } from "@/lib/chat";
 import { plainText } from "@/lib/emojis";
 import { mailTaskNotifications, notifyChannelMessage, notifyChatMessage } from "@/lib/notify";
 import { prepareContent } from "@/lib/rich";
@@ -139,6 +140,7 @@ export async function runScheduled(now = new Date(), onlyId?: string) {
     if (s.conversationId) {
       const member = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: s.conversationId, userId: s.authorId } } });
       if (!member) { await fail("Vous ne faites plus partie de la conversation."); continue; }
+      if (!(await assertConversationWritable(s.conversationId).then(() => true, () => false))) { await fail(INACTIVE_PEER); continue; }
       await db.$transaction([
         db.chatMessage.create({ data: { conversationId: s.conversationId, authorId: s.authorId, ...content, important: s.important, createdAt: now } }),
         db.conversation.update({ where: { id: s.conversationId }, data: { lastMessageAt: now } }),

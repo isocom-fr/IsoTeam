@@ -15,6 +15,7 @@ import { requireAdmin, requireUser } from "@/lib/session";
 import { EMAIL_KINDS, getPolicies } from "@/lib/mail/policy";
 import { DEVICE_CHANNELS, getDevicePolicies } from "@/lib/device-policy";
 import { getStorage } from "@/lib/storage";
+import { getLogo, LOGO_MAX_BYTES, LOGO_TYPES } from "@/lib/branding";
 import type { FormState } from "@/lib/actions";
 
 const AVATAR_COLORS = ["#1E304F", "#F2535F", "#E7711B", "#2A4470", "#B9403B", "#3E7C6B", "#7A4E9C", "#2B6CB0"];
@@ -108,10 +109,58 @@ export async function adminSetActive(userId: string, active: boolean) {
   const admin = await requireAdmin();
   if (userId === admin.id) throw new Error("Vous ne pouvez pas désactiver votre propre compte.");
   const target = await db.user.findUniqueOrThrow({ where: { id: userId } });
+  if (active && target.deletedAt) throw new Error("Un compte supprimé ne peut pas être réactivé.");
   if (!active && target.role === "ADMIN" && (await activeAdminCount(userId)) === 0) throw new Error("Il doit rester au moins un administrateur actif.");
   await db.user.update({ where: { id: userId }, data: { active } });
   if (target.active !== active) await audit({ actorId: admin.id, action: active ? "user.activate" : "user.deactivate", targetType: "user", targetId: userId, targetName: target.name });
   done();
+}
+
+/**
+ * Supprime un compte (administrateur seulement, confirmation par saisie du nom côté écran et ici).
+ * Le compte reste en base pour que ses messages et fichiers restent visibles avec son nom ; il ne peut plus se
+ * connecter (désactivé, mot de passe aléatoire, adresse libérée), n'apparaît plus dans les listes, perd ses accès
+ * (équipes, canaux privés, groupes de mention, tableaux, cartes) et ses connexions Google et notifications.
+ */
+export async function adminDeleteUser(userId: string, confirmName: string) {
+  const admin = await requireAdmin();
+  if (userId === admin.id) throw new Error("Vous ne pouvez pas supprimer votre propre compte.");
+  const target = await db.user.findUniqueOrThrow({ where: { id: userId } });
+  if (target.deletedAt) throw new Error("Ce compte est déjà supprimé.");
+  if (confirmName.trim() !== target.name.trim()) throw new Error("Le nom saisi ne correspond pas : compte non supprimé.");
+  if (target.role === "ADMIN" && (await activeAdminCount(userId)) === 0) throw new Error("Il doit rester au moins un administrateur actif.");
+  const passwordHash = await bcrypt.hash(randomBytes(32).toString("hex"), 10);
+  await db.$transaction([
+    db.user.update({
+      where: { id: userId },
+      data: {
+        active: false,
+        deletedAt: new Date(),
+        role: "USER",
+        email: `supprime-${userId}@comptes-supprimes.invalid`,
+        passwordHash,
+        managerId: null,
+        statusMessage: null,
+        statusExpiresAt: null,
+        presence: null,
+        workLocation: null,
+        workLocationDay: null,
+      },
+    }),
+    db.user.updateMany({ where: { managerId: userId }, data: { managerId: null } }),
+    db.membership.deleteMany({ where: { userId } }),
+    db.channelMember.deleteMany({ where: { userId } }),
+    db.channelFollow.deleteMany({ where: { userId } }),
+    db.mentionGroupMember.deleteMany({ where: { userId } }),
+    db.taskProjectManager.deleteMany({ where: { userId } }),
+    db.taskBoardMember.deleteMany({ where: { userId } }),
+    db.taskCardMember.deleteMany({ where: { userId } }),
+    db.googleToken.deleteMany({ where: { userId } }),
+    db.pushSubscription.deleteMany({ where: { userId } }),
+  ]);
+  await audit({ actorId: admin.id, action: "user.delete", targetType: "user", targetId: userId, targetName: target.name, before: { email: target.email, role: target.role } });
+  done();
+  redirect("/admin");
 }
 
 export async function adminResetPassword(userId: string, _: FormState, formData: FormData): Promise<FormState> {
@@ -449,4 +498,35 @@ export async function adminSendTestMail(): Promise<FormState> {
     console.error("[mail:test]", e);
     return { error: e instanceof Error ? e.message : "Envoi impossible." };
   }
+}
+
+/** Logo de la barre du haut : PNG, JPEG, WebP ou SVG, 512 Ko au plus (administrateur). */
+export async function adminSetLogo(_: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const file = formData.get("logo");
+  if (!(file instanceof File) || file.size === 0) return { error: "Choisissez une image." };
+  const ext = LOGO_TYPES[file.type];
+  if (!ext) return { error: "Format accepté : PNG, JPEG, WebP ou SVG." };
+  if (file.size > LOGO_MAX_BYTES) return { error: "Image trop lourde (512 Ko au plus)." };
+  const data = Buffer.from(await file.arrayBuffer());
+  if (file.type === "image/svg+xml" && !/<svg[\s>]/i.test(data.toString("utf8", 0, Math.min(data.length, 4096)))) return { error: "Ce fichier SVG n’est pas valide." };
+  const previous = await getLogo();
+  const v = Date.now();
+  const key = `branding/logo-${v}${ext}`;
+  await getStorage().put(key, data, file.type);
+  await db.appSetting.upsert({ where: { key: "logo" }, update: { value: JSON.stringify({ key, type: file.type, v }) }, create: { key: "logo", value: JSON.stringify({ key, type: file.type, v }) } });
+  if (previous) await getStorage().delete(previous.key).catch(() => undefined);
+  await audit({ actorId: admin.id, action: "app.logo", targetType: "app", targetId: "logo", targetName: "Logo", after: { type: file.type, taille: file.size } });
+  done();
+  return { ok: "Logo enregistré." };
+}
+
+/** Retour au logo IsoTeams d'origine. */
+export async function adminResetLogo() {
+  const admin = await requireAdmin();
+  const previous = await getLogo();
+  await db.appSetting.deleteMany({ where: { key: "logo" } });
+  if (previous) await getStorage().delete(previous.key).catch(() => undefined);
+  await audit({ actorId: admin.id, action: "app.logo", targetType: "app", targetId: "logo", targetName: "Logo", after: { origine: true } });
+  done();
 }

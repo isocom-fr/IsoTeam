@@ -294,7 +294,13 @@ export async function ConversationView({
             </p>
           ))}
           <ScheduledList items={scheduled.map((x) => ({ id: x.id, sendAt: x.sendAt.toISOString(), text: plainText(htmlToText(sanitizeRich(x.html))), error: x.error, html: sanitizeRich(x.html), important: x.important, subject: null, conversationId: conv.id, channelId: null }))} />
-          <ChatComposer conversationId={conv.id} mentions={mentions} placeholder="Taper un message" />
+          {otherUser && !otherUser.active ? (
+            <p className="rounded-md border border-line bg-paper px-4 py-3 text-center text-sm text-muted" role="status">
+              {otherUser.deletedAt ? "Ce compte a été supprimé" : "Ce compte est désactivé"} : vous ne pouvez plus envoyer de messages à {otherUser.name}. L’historique reste consultable.
+            </p>
+          ) : (
+            <ChatComposer conversationId={conv.id} mentions={mentions} placeholder="Taper un message" />
+          )}
         </div>
       </div>
       </div>

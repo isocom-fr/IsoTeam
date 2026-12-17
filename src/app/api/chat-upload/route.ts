@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
+import { INACTIVE_PEER, assertConversationWritable } from "@/lib/chat";
 import { notifyChatMessage } from "@/lib/notify";
 import { prepareContent } from "@/lib/rich";
 import { getStorage } from "@/lib/storage";
@@ -19,6 +20,7 @@ export async function POST(req: Request) {
   const conversationId = String(form.get("conversationId") ?? "");
   const member = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId, userId: user.id } } });
   if (!member) return NextResponse.json({ error: "Conversation introuvable." }, { status: 404 });
+  if (!(await assertConversationWritable(conversationId).then(() => true, () => false))) return NextResponse.json({ error: INACTIVE_PEER }, { status: 403 });
   const content = prepareContent({ html: form.get("html")?.toString() });
   if ("error" in content) return NextResponse.json({ error: content.error }, { status: 400 });
   const important = form.get("important") === "1";

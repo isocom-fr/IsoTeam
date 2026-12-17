@@ -8,7 +8,7 @@ import { z } from "zod";
 import { auth, signIn, signOut } from "@/auth";
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
-import { requireConversationMember } from "@/lib/chat";
+import { assertConversationWritable, requireConversationMember } from "@/lib/chat";
 import { notifyChannelMessage, notifyChatMessage, notifyTeamAdded } from "@/lib/notify";
 import { getStorage } from "@/lib/storage";
 import { canWrite, policyError } from "@/lib/channel-policy";
@@ -505,8 +505,8 @@ export async function startConversation(_: FormState, formData: FormData): Promi
   const title = String(formData.get("title") ?? "").trim().slice(0, 80) || null;
   const toSelf = ids.length === 0 && formData.getAll("userIds").map(String).includes(user.id);
   if (ids.length === 0 && !toSelf) return { error: "Ajoutez au moins une personne." };
-  const found = await db.user.count({ where: { id: { in: ids } } });
-  if (found !== ids.length) return { error: "Une des personnes choisies n’existe plus." };
+  const found = await db.user.count({ where: { id: { in: ids }, active: true } });
+  if (found !== ids.length) return { error: "Une des personnes choisies n’a plus de compte actif." };
 
   let conversationId: string;
   if (toSelf) {
@@ -566,6 +566,7 @@ export async function sendQuickMessage(toUserId: string, text: string): Promise<
 export async function sendChatMessage(conversationId: string, html: string, important = false): Promise<FormState> {
   const user = await requireUser();
   await requireConversationMember(conversationId, user.id);
+  await assertConversationWritable(conversationId);
   const content = prepareContent({ html });
   if ("error" in content) return content;
   if (!content.body) return { error: "Écrivez d’abord un message." };
@@ -785,6 +786,7 @@ export async function addConversationMembers(conversationId: string, _: FormStat
   const current = new Set(conv.members.map((m) => m.userId));
   const ids = [...new Set(formData.getAll("userIds").map(String))].filter((id) => id && !current.has(id));
   if (ids.length === 0) return { error: "Choisissez au moins une nouvelle personne." };
+  if ((await db.user.count({ where: { id: { in: ids }, active: true } })) !== ids.length) return { error: "Une des personnes choisies n’a plus de compte actif." };
   if (!conv.isGroup) {
     // Ajouter quelqu'un à un 1:1 crée un nouveau groupe, comme dans la plupart des messageries.
     const group = await db.conversation.create({

@@ -4,6 +4,7 @@ import { remindTime, type ReminderWhen } from "@/lib/reminder-times";
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
+import { assertConversationWritable } from "@/lib/chat";
 import { requireMember, requireUser } from "@/lib/session";
 import { runScheduled } from "@/lib/cron";
 import { assertCanWrite } from "@/lib/channel-policy";
@@ -135,6 +136,11 @@ export async function scheduleMessage(
   if ("conversationId" in target) {
     const m = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: target.conversationId, userId: user.id } } });
     if (!m) return { error: "Conversation introuvable." };
+    try {
+      await assertConversationWritable(target.conversationId);
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : "Envoi impossible." };
+    }
   } else {
     try {
       await assertChannelAccess(target.channelId, user.id);

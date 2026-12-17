@@ -13,12 +13,13 @@ async function Users({ searchParams }: { searchParams: PageProps<"/admin">["sear
   const users = await db.user.findMany({
     where: {
       ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }, { title: { contains: q, mode: "insensitive" } }] } : {}),
+      ...(statut === "supprimes" ? { deletedAt: { not: null } } : { deletedAt: null }),
       ...(statut === "actifs" ? { active: true } : statut === "desactives" ? { active: false } : statut === "admins" ? { role: "ADMIN" } : {}),
     },
     orderBy: [{ active: "desc" }, { name: "asc" }],
     include: { memberships: { include: { team: { select: { name: true } } } } },
   });
-  const filters = [["tous", "Tous"], ["actifs", "Actifs"], ["desactives", "Désactivés"], ["admins", "Administrateurs"]] as const;
+  const filters = [["tous", "Tous"], ["actifs", "Actifs"], ["desactives", "Désactivés"], ["admins", "Administrateurs"], ["supprimes", "Supprimés"]] as const;
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-4 sm:p-8">
@@ -53,7 +54,7 @@ async function Users({ searchParams }: { searchParams: PageProps<"/admin">["sear
                     <Avatar id={u.id} name={u.name} color={u.avatarColor} size={32} />
                     <span className="min-w-0">
                       <span className="block truncate font-semibold text-navy hover:underline">{u.name}</span>
-                      <span className="block truncate text-xs text-muted">{u.email}</span>
+                      <span className="block truncate text-xs text-muted">{u.deletedAt ? "Compte supprimé" : u.email}</span>
                     </span>
                   </Link>
                 </td>
@@ -64,7 +65,7 @@ async function Users({ searchParams }: { searchParams: PageProps<"/admin">["sear
                 <td className="px-4 py-2.5">
                   <div className="flex flex-wrap gap-1">
                     {u.role === "ADMIN" && <span className="rounded-full bg-ember-soft px-2 py-0.5 text-xs font-semibold text-ember">Admin</span>}
-                    {u.active ? <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand">Actif</span> : <span className="rounded-full bg-paper px-2 py-0.5 text-xs text-muted">Désactivé</span>}
+                    {u.active ? <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand">Actif</span> : <span className="rounded-full bg-paper px-2 py-0.5 text-xs text-muted">{u.deletedAt ? "Supprimé" : "Désactivé"}</span>}
                   </div>
                 </td>
               </tr>
