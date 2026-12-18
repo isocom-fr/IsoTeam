@@ -195,7 +195,8 @@ async function UnreadMessages() {
                   {face ? <Avatar name={c.isGroup && c.title ? c.title : face.name} color={face.avatarColor} id={c.isGroup ? null : face.id} size={32} /> : null}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{conversationTitle(c, user.id)}</span>
-                    {last && <span className="block truncate text-xs text-muted">{c.isGroup ? `${last.author.name.split(" ")[0]} : ` : ""}{plainText(last.body)}</span>}
+                    {/* Pas d'aperçu du message : l'Accueil peut être vu par-dessus l'épaule (confidentialité). */}
+                    <span className="block truncate text-xs text-muted">{(() => { const n = unreadConv.get(c.id) ?? 0; return `${n} message${n > 1 ? "s" : ""} non lu${n > 1 ? "s" : ""}`; })()}{c.isGroup && last ? ` · dernier de ${last.author.name.split(" ")[0]}` : ""}</span>
                   </span>
                   {last && <span className="shrink-0 text-[11.5px] text-muted"><LocalTime iso={last.createdAt.toISOString()} mode="list" /></span>}
                   <span className="shrink-0 rounded-full bg-coral px-1.5 text-[11px] font-bold leading-[18px] text-white">{unreadConv.get(c.id)}</span>
