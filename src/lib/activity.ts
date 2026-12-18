@@ -140,6 +140,17 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       take: 40 * scale,
     }),
   ]);
+  // Réponses d'un fil que je n'ai pas lancé : seulement celles arrivées après ma première réponse
+  // (pas les réponses antérieures des autres participants, lot F).
+  const replyParents = [...new Set(replies.filter((r) => r.parentId).map((r) => r.parentId!))];
+  const roots = replyParents.length ? await db.message.findMany({ where: { id: { in: replyParents } }, select: { id: true, authorId: true } }) : [];
+  const startedByOthers = roots.filter((r) => r.authorId !== userId).map((r) => r.id);
+  const firstMine = startedByOthers.length
+    ? await db.message.groupBy({ by: ["parentId"], where: { parentId: { in: startedByOthers }, authorId: userId }, _min: { createdAt: true } })
+    : [];
+  const joinedAt = new Map(firstMine.map((f) => [f.parentId!, f._min.createdAt!]));
+  const othersRoots = new Set(startedByOthers);
+  const repliesAfterJoin = replies.filter((r) => !othersRoots.has(r.parentId!) || (joinedAt.has(r.parentId!) && r.createdAt > joinedAt.get(r.parentId!)!));
   const convLabel = (c: { title: string | null; members: { user: { id: string; name: string } }[] }) =>
     c.title || c.members.filter((m) => m.user.id !== userId).map((m) => m.user.name).join(", ") || "Conversation";
 
@@ -169,7 +180,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       via: via === "equipe" ? "équipe" : via,
     })),
     ...posts
-      .filter((m) => !mentionIds.has(m.id) && !replies.some((r) => r.id === m.id))
+      .filter((m) => !mentionIds.has(m.id) && !repliesAfterJoin.some((r) => r.id === m.id))
       .map((m) => ({
         key: `p-${m.id}`,
         kind: m.parentId ? ("reponse" as const) : ("publication" as const),
@@ -183,7 +194,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
         channel: channelLabel(m.channel),
       channelId: m.channel.id,
       })),
-    ...replies
+    ...repliesAfterJoin
       .filter((m) => !mentionIds.has(m.id))
       .map((m) => ({
         key: `r-${m.id}`,

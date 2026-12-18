@@ -119,7 +119,7 @@ export async function forwardMessage(srcs: ForwardSource | ForwardSource[], targ
 /** « Marquer comme non lu » sur une publication ou réponse de canal : le canal repasse en gras à partir de ce message. */
 export async function markChannelMessageUnread(messageId: string) {
   const user = await requireUser();
-  const m = await db.message.findFirst({ where: { id: messageId }, select: { channelId: true, createdAt: true, authorId: true, channel: { select: { teamId: true } } } });
+  const m = await db.message.findFirst({ where: { id: messageId }, select: { id: true, parentId: true, channelId: true, createdAt: true, authorId: true, channel: { select: { teamId: true } } } });
   if (!m) throw new Error("Ce message n’existe plus.");
   await requireMember(m.channel.teamId, user.id);
   await assertChannelAccess(m.channelId, user.id);
@@ -130,5 +130,21 @@ export async function markChannelMessageUnread(messageId: string) {
     create: { userId: user.id, channelId: m.channelId, lastReadAt, markedUnread: m.authorId === user.id },
     update: { lastReadAt, markedUnread: m.authorId === user.id },
   });
+  // Activité : les notifications de ce message et des réponses suivantes du même fil redeviennent non lues
+  // (publication, réponse ou mention : clés « p- », « r- », « m- » de lib/activity.ts).
+  const rootId = m.parentId ?? m.id;
+  const later = await db.message.findMany({
+    where: { OR: [{ id: rootId }, { parentId: rootId }], createdAt: { gte: m.createdAt }, authorId: { not: user.id } },
+    select: { id: true },
+    orderBy: { createdAt: "asc" },
+    take: 100,
+  });
+  const keys = later.flatMap((x) => [`p-${x.id}`, `r-${x.id}`, `m-${x.id}`]);
+  if (keys.length) {
+    await db.$transaction([
+      db.activityState.updateMany({ where: { userId: user.id, key: { in: keys } }, data: { read: false } }),
+      db.activityState.createMany({ data: keys.map((key) => ({ userId: user.id, key, read: false })), skipDuplicates: true }),
+    ]);
+  }
   revalidatePath("/", "layout");
 }
