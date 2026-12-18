@@ -10,6 +10,7 @@ import { notifyAckRequest } from "@/lib/ack-notify";
 import { prepareContent } from "@/lib/rich";
 import { getStorage } from "@/lib/storage";
 import { slugify } from "@/lib/utils";
+import { SUBJECT_REQUIRED } from "@/lib/announce";
 
 /**
  * Multipart upload. Fields: channelId, files[] (1..10), optional html (ou body) + parentId + important.
@@ -45,6 +46,8 @@ export async function POST(req: Request) {
   if (files.length === 0 && !body) return NextResponse.json({ error: "Rien à envoyer." }, { status: 400 });
   const ann = parentId || !(asMessage || body) ? { kind: "post" as const } : await announcementData(form, channelId, userId);
   if ("error" in ann) return NextResponse.json({ error: ann.error }, { status: 400 });
+  // Objet obligatoire pour une nouvelle publication (une annonce a son titre ; un simple dépôt de fichier n'est pas une publication).
+  if ((asMessage || body) && !parentId && ann.kind !== "announcement" && !subject) return NextResponse.json({ error: SUBJECT_REQUIRED }, { status: 400 });
   if (files.length > 10) return NextResponse.json({ error: "10 fichiers maximum à la fois." }, { status: 400 });
 
   const maxBytes = Number(process.env.MAX_UPLOAD_MB ?? 25) * 1024 * 1024;

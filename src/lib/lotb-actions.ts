@@ -13,6 +13,7 @@ import { CHOOSABLE, chosenPresence, type PresenceDuration, type PresenceKey } fr
 import { releaseDeferredMail } from "@/lib/mail/outbox";
 import { parisDay, parisMidnight } from "@/lib/status";
 import { prepareContent } from "@/lib/rich";
+import { SUBJECT_REQUIRED } from "@/lib/announce";
 
 /** Présence choisie dans le menu du compte (null = automatique). */
 export async function setPresence(value: string | null, duration: PresenceDuration = "never") {
@@ -133,6 +134,7 @@ export async function scheduleMessage(
   if ("error" in content) return { error: content.error };
   const subject = "channelId" in target ? input.subject?.trim().slice(0, 200) || null : null;
   if (!content.body && !subject) return { error: "Écrivez d’abord un message." };
+  if ("channelId" in target && !subject) return { error: SUBJECT_REQUIRED };
   if ("conversationId" in target) {
     const m = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: target.conversationId, userId: user.id } } });
     if (!m) return { error: "Conversation introuvable." };

@@ -1,5 +1,6 @@
 "use client";
 
+import { SUBJECT_REQUIRED } from "@/lib/announce";
 import { AnnouncementEditor, AnnouncementToggle, CrossPostPicker, CrossPostSummary, EMPTY_ANNOUNCEMENT, type Announcement } from "@/components/client/post-options";
 
 import { FOCUS_COMPOSER_EVENT, QUOTE_EVENT, REPLY_EVENT } from "@/components/client/message-shortcuts";
@@ -51,6 +52,7 @@ export function Composer({
   const [pending, startTransition] = useTransition();
   const fileInput = useRef<HTMLInputElement>(null);
   const editor = useRef<RichEditorHandle>(null);
+  const subjectInput = useRef<HTMLInputElement>(null);
   const [gif, setGif] = useState<Gif | null>(null);
   const [scheduleAt, setScheduleAt] = useState<Date | null>(null);
 
@@ -105,6 +107,11 @@ export function Composer({
     setError(null);
     const html = messageHtml(editor.current?.getHTML() ?? "", gif ? [gif.url] : []);
     if (isAnn && !ann.headline.trim()) return setError("Donnez un titre à l’annonce.");
+    // Objet obligatoire pour une nouvelle publication (contrôlé aussi côté serveur).
+    if (withSubject && !isAnn && !subject.trim()) {
+      subjectInput.current?.focus();
+      return setError(SUBJECT_REQUIRED);
+    }
     if (scheduleAt) {
       if (files.length) return setError("Les pièces jointes ne peuvent pas être planifiées. Retirez-les ou publiez maintenant.");
       if (isAnn || alsoIn.length) return setError("Les annonces et les publications dans plusieurs canaux ne peuvent pas être planifiées.");
@@ -269,11 +276,17 @@ export function Composer({
           <label className="sr-only" htmlFor={`${id}-subject`}>Objet</label>
           <input
             id={`${id}-subject`}
+            ref={subjectInput}
+            required
+            aria-invalid={error === SUBJECT_REQUIRED || undefined}
             value={subject}
-            onChange={(e) => changeSubject(e.target.value)}
+            onChange={(e) => {
+              changeSubject(e.target.value);
+              if (error === SUBJECT_REQUIRED) setError(null);
+            }}
             placeholder="Ajouter un objet"
             maxLength={200}
-            className="block w-full border-b border-line bg-transparent px-4 py-3 text-[18px] outline-none placeholder:text-muted"
+            className="block w-full border-b border-line bg-transparent px-4 py-3 text-[18px] outline-none placeholder:text-muted aria-invalid:border-b-red-400 aria-invalid:placeholder:text-red-700/70"
           />
         </>
       )}

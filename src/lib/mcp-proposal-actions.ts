@@ -55,6 +55,8 @@ export async function sendProposal(id: string, text?: string) {
         const fd = new FormData();
         fd.set("html", html);
         if (p.parentId) fd.set("parentId", p.parentId);
+        // Nouvelle publication : objet obligatoire ; la première ligne de la proposition sert d'objet.
+        else fd.set("subject", body.split("\n")[0].trim().slice(0, 120));
         const res = await postMessage(p.channelId, undefined, fd);
         if (res?.error) throw new Error(res.error);
       } else throw new Error("Destination inconnue.");

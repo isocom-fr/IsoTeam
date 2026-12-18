@@ -32,7 +32,7 @@ const done = (pid: string) => ({ text: `Proposition ${pid} créée. Elle s’aff
 export function registerProposeTools(tool: ToolFn) {
   tool(
     "propose_message",
-    "Propose un message à la personne : dans une conversation, comme nouvelle publication d'un canal, ou en réponse à un fil (thread_id). Texte brut ; « @Prénom Nom » mentionne quelqu'un. Rien n'est publié : la personne valide dans IsoTeams.",
+    "Propose un message à la personne : dans une conversation, comme nouvelle publication d'un canal, ou en réponse à un fil (thread_id). Pour une nouvelle publication de canal, la première ligne du texte sert d'objet (obligatoire). Texte brut ; « @Prénom Nom » mentionne quelqu'un. Rien n'est publié : la personne valide dans IsoTeams.",
     { conversation_id: id.optional(), channel_id: id.optional(), thread_id: id.optional().describe("Publication du canal à laquelle répondre"), text: z.string().min(1).max(8000) },
     async ({ conversation_id, channel_id, thread_id, text }, ctx) => {
       if (!!conversation_id === !!channel_id) throw new ToolRefusal("Indiquez soit conversation_id, soit channel_id.");

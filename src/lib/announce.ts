@@ -6,3 +6,6 @@ export const BANNER_COLORS = [
   { id: "green", label: "Vert", value: "#3E7C6B" },
 ] as const;
 export const bannerColor = (id: string | null | undefined) => BANNER_COLORS.find((c) => c.id === id)?.value ?? BANNER_COLORS[0].value;
+
+/** Une nouvelle publication de canal doit avoir un objet (les annonces ont leur titre). */
+export const SUBJECT_REQUIRED = "Ajoutez un objet à votre publication.";

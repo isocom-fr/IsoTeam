@@ -24,6 +24,7 @@ import { purgeDeleted, undoDeadline } from "@/lib/deletion";
 import { parisDay, statusExpiry, WORK_LOCATIONS } from "@/lib/status";
 import { slugify, TEAM_COLORS } from "@/lib/utils";
 import { isKnownEmoji } from "@/lib/emoji";
+import { SUBJECT_REQUIRED } from "@/lib/announce";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -382,6 +383,8 @@ export async function postMessage(channelId: string, _: FormState, formData: For
   // Annonce (publications seulement) : titre, sous-titre, bandeau.
   const ann = parentId ? { kind: "post" as const } : await announcementData(formData, channelId, user.id);
   if ("error" in ann) return { error: ann.error };
+  // Objet obligatoire pour une nouvelle publication (une annonce a son titre).
+  if (!parentId && ann.kind !== "announcement" && !subject) return { error: SUBJECT_REQUIRED };
   // « À lire et confirmer » : publications seulement.
   const ackRequired = !parentId && formData.get("ack") === "1";
   const created = await db.message.create({ data: { channelId, authorId: user.id, body, html, parentId, subject, important, ackRequired, ...ann } });
@@ -407,6 +410,8 @@ export async function editMessage(messageId: string, html: string, subject?: str
   const content = prepareContent({ html });
   if ("error" in content) return content;
   if (!content.body && !subject?.trim() && !msg.subject) return { error: "Le message ne peut pas être vide." };
+  // L'objet d'une publication ne peut plus être effacé (objet obligatoire).
+  if (subject !== undefined && !subject.trim() && msg.subject && !msg.parentId && msg.kind !== "announcement") return { error: SUBJECT_REQUIRED };
   const data = { ...content, editedAt: new Date(), ...(subject !== undefined && !msg.parentId ? { subject: subject.trim().slice(0, 200) || null } : {}) };
   // Publication dans plusieurs canaux : appliquer aussi aux copies (mêmes auteur et crossPostId).
   const ids = applyToCopies && msg.crossPostId
