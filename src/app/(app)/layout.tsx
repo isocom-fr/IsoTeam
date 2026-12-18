@@ -23,6 +23,7 @@ import { PresencePicker, WorkLocationRow } from "@/components/client/lotb";
 import { HeaderMore } from "@/components/client/header-more";
 import { LiveSearch } from "@/components/client/live-search";
 import { NextEvent } from "@/components/client/next-event";
+import { NavArrows } from "@/components/client/nav-arrows";
 import { getLogo } from "@/lib/branding";
 import { connection } from "next/server";
 import { Popover } from "@/components/client/menu";
@@ -205,28 +206,35 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <FirstRun />
       </Suspense>
       <CommandPalette />
-      <header className="flex h-12 shrink-0 items-center gap-3 bg-navy px-3 text-white">
-        <Link href="/accueil" className="flex shrink-0 items-center gap-2 md:w-[260px] lg:w-auto lg:pr-2" aria-label="IsoTeams, accueil">
-          <Suspense fallback={<DefaultLogo />}>
-            <HeaderLogo />
+      {/* Écran large : trois colonnes égales autour de la recherche, qui reste au centre (lot F).
+          À gauche le logo et les flèches Précédent / Suivant, à droite le prochain événement, « … » et l'avatar. */}
+      <header className="flex h-12 shrink-0 items-center gap-3 bg-navy px-3 text-white lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,36rem)_minmax(0,1fr)]">
+        <div className="flex min-w-0 shrink-0 items-center gap-2 lg:justify-between">
+          <Link href="/accueil" className="flex shrink-0 items-center gap-2 md:w-[260px] lg:w-auto lg:pr-2" aria-label="IsoTeams, accueil">
+            <Suspense fallback={<DefaultLogo />}>
+              <HeaderLogo />
+            </Suspense>
+          </Link>
+          <Suspense fallback={null}>
+            <NavArrows />
           </Suspense>
-        </Link>
-        {/* Prochain événement de l'agenda (écrans larges). */}
-        <NextEvent />
+        </div>
         {/* usePathname : dans une limite Suspense (rendu préalable). */}
         <Suspense fallback={<div className="mx-auto hidden w-full max-w-xl sm:block" />}>
           <LiveSearch />
         </Suspense>
-        {/* Écran large : espace symétrique de la zone « prochain événement », la recherche reste centrée. */}
-        <div className="hidden flex-1 lg:block" aria-hidden />
-        <Link href="/recherche" className="ml-auto rounded p-1.5 hover:bg-white/10 sm:hidden" aria-label="Rechercher">
-          <IconSearch width={20} height={20} />
-        </Link>
-        <div className="flex items-center gap-1 sm:ml-0">
-          <HeaderMore />
-          <Suspense fallback={<span className="block h-8 w-8 rounded-full bg-white/15" />}>
-            <UserMenu />
-          </Suspense>
+        <div className="ml-auto flex shrink-0 items-center gap-1 lg:ml-0 lg:min-w-0 lg:shrink">
+          {/* Prochain événement de l'agenda, juste à droite de la recherche (écrans larges). */}
+          <NextEvent />
+          <Link href="/recherche" className="rounded p-1.5 hover:bg-white/10 sm:hidden" aria-label="Rechercher">
+            <IconSearch width={20} height={20} />
+          </Link>
+          <div className="flex shrink-0 items-center gap-1 lg:ml-auto">
+            <HeaderMore />
+            <Suspense fallback={<span className="block h-8 w-8 rounded-full bg-white/15" />}>
+              <UserMenu />
+            </Suspense>
+          </div>
         </div>
       </header>
       <Suspense fallback={null}>

@@ -53,9 +53,9 @@ export function NextEvent() {
     return () => clearTimeout(t);
   }, [ended, load]);
 
-  // Zone toujours présente sur écran large (même vide) : elle occupe l'espace entre le logo et la recherche,
-  // ce qui garde la recherche au même endroit qu'il y ait un événement ou non.
-  const zone = "hidden min-w-0 flex-1 items-center justify-center gap-1 lg:flex";
+  // Zone toujours présente sur écran large (même vide), juste à droite de la recherche (lot F),
+  // la grille de l’en-tête garde la recherche au centre, qu’il y ait un événement ou non.
+  const zone = "hidden min-w-0 flex-1 items-center justify-start gap-1 pl-2 lg:flex";
   if (!event || !now || ended) return <div className={zone} aria-hidden />;
   const start = new Date(event.start);
   const end = new Date(event.end);
