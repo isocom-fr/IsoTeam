@@ -111,6 +111,7 @@ Sur ordinateur, les pages d'équipe affichent le panneau « Équipes » (vues ra
 - Les auteurs modifient/suppriment leurs messages ; les propriétaires peuvent supprimer tout message, fichier, canal, gérer les membres et supprimer l'équipe.
 - Fusion de canaux : propriétaires dans leur équipe, administrateurs entre équipes ; Général jamais fusionné dans un autre.
 - Chaque téléchargement est vérifié contre l'appartenance à l'équipe.
+- Agents IA (MCP, lot E) : fermés par défaut ; seul un administrateur ouvre l'interrupteur et autorise chaque personne, avec deux droits d'écriture séparés (proposer des messages, créer et modifier des tâches). L'agent lit avec exactement les droits de la personne, jamais l'administration ; il ne publie jamais seul.
 
 ## Services tiers
 | Service | Nécessaire ? | Par défaut en local |
@@ -189,6 +190,15 @@ Inventaire fait sur un compte d'une autre organisation, puis complété sur le c
 - Confirmations de lecture dans les canaux.
 
 **Écarté** : Loop, autocollants, clips vidéo ; réunion de canal (à revoir avec Google Meet).
+
+## Lot E : serveur MCP pour agents IA (fait le 18 décembre 2026)
+Demande : `claude/demande-lot-e.md` du projet ; compte rendu : `claude/compte-rendu-lot-e.md`. Migration unique `20261222090000_lot_e_mcp` appliquée en production le 18 décembre 2026.
+- **E1** : Administration › Agents IA (MCP) (interrupteur, autorisations par personne, droits, jetons, exclusions d'équipes et de canaux, journal des appels conservé 12 mois, sans contenu) ; Mon compte › Agents IA (avertissement, conversations visibles Toutes / Sélection / Aucune, jetons personnels affichés une fois, hachés SHA-256, 90 jours) ; `/api/mcp` (SDK `@modelcontextprotocol/sdk` 1.32.3, sans session, 404 interrupteur coupé, 401 sans détail, 60 appels par minute).
+- **E2** : 11 outils de lecture (conversations, canaux, messages, fil, recherche sans accents, tableaux, cartes, mes tâches, whoami) ; 200 messages au plus par lecture ; fichiers jamais transmis (nom, taille, lien).
+- **E4** : OAuth 2.1 intégré pour Claude.ai (code + PKCE, identité publiée de Claude limitée à claude.ai et claude.com, consentement, jetons opaques hachés avec rotation, révocation). Fiche : `docs/connecteur-claude.md`.
+- **E3** : propositions de messages et de réactions (carte Envoyer / Modifier / Jeter au-dessus de la zone de saisie, badge IA, péremption 24 h).
+- **E3 bis** : tâches en direct sur les tableaux où la personne est éditrice (créer, modifier, checklist), membres et commentaires par proposition validée ; historique « Nom (via [jeton]) a … » ; ni suppression, ni archivage, ni droits.
+- Recette locale rejouable : `scripts/mcp-recette` (99 vérifications sur base de test).
 
 ## Tâches (portage de Planka Community 2.3.1) et agenda : décidé le 4 décembre 2026
 Choix : les fonctions de Planka sont réécrites dans IsoTeams (une seule application, une seule base, comptes unifiés), sous le nom « Tâches ». Licence PLANKA Community (Fair Use) : usage interne et intégration dans un outil interne autorisés, mentions de licence et avis de modification à conserver, pas de nom ni logo Planka dans l'interface. Maquettes : `docs/apercu/27` à `33`. Tout doit rester utilisable sur téléphone.
