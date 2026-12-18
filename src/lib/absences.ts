@@ -1,21 +1,38 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { parisDay, WORK_LOCATIONS } from "@/lib/status";
-import { absenceLabel, isAway } from "@/lib/absence-rules";
+import { absenceLabel, coversTime, isAway } from "@/lib/absence-rules";
 
-export type AbsenceRow = { id: string; userId: string; kind: string; startDay: string; endDay: string; message: string | null };
+export type AbsenceRow = {
+  id: string;
+  userId: string;
+  kind: string;
+  startDay: string;
+  endDay: string;
+  message: string | null;
+  reason: string | null;
+  startTime: string | null;
+  endTime: string | null;
+};
+
+const parisClock = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hour12: false });
+/** Heure de Paris au format HH:MM. */
+const parisTime = (d = new Date()) => parisClock.format(d).replace(/\s/g, "").replace("h", ":");
 
 /** Absence ou télétravail en cours aujourd'hui pour ces personnes (la plus longue si plusieurs). */
 export async function todayAbsences(userIds: string[], day = parisDay()): Promise<Map<string, AbsenceRow>> {
   if (userIds.length === 0) return new Map();
   const rows = await db.absence.findMany({
     where: { userId: { in: userIds }, startDay: { lte: day }, endDay: { gte: day } },
-    select: { id: true, userId: true, kind: true, startDay: true, endDay: true, message: true },
+    select: { id: true, userId: true, kind: true, startDay: true, endDay: true, message: true, reason: true, startTime: true, endTime: true },
     orderBy: { endDay: "desc" },
   });
   const out = new Map<string, AbsenceRow>();
+  // Plage horaire (lot F) : aujourd'hui, l'absence ne compte que pendant ses heures.
+  const now = day === parisDay() ? parisTime() : null;
   // Une absence (congés, formation…) passe avant le télétravail le même jour.
   for (const r of rows) {
+    if (now && !coversTime(r, now)) continue;
     const cur = out.get(r.userId);
     if (!cur || (cur.kind === "teletravail" && r.kind !== "teletravail")) out.set(r.userId, r);
   }

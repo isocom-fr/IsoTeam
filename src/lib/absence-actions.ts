@@ -15,6 +15,10 @@ export async function addAbsence(_: State, formData: FormData): Promise<State> {
     kind: String(formData.get("kind") ?? ""),
     startDay: String(formData.get("startDay") ?? ""),
     endDay: String(formData.get("endDay") ?? "") || String(formData.get("startDay") ?? ""),
+    // Motif libre (type « Autre ») et plage horaire sur une seule journée (lot F).
+    reason: String(formData.get("reason") ?? "").trim().slice(0, 80),
+    startTime: String(formData.get("startTime") ?? ""),
+    endTime: String(formData.get("endTime") ?? ""),
   };
   const err = validateAbsence(input, parisDay());
   if (err) return { error: err };
@@ -24,7 +28,19 @@ export async function addAbsence(_: State, formData: FormData): Promise<State> {
     if (!(await db.user.findFirst({ where: { id: forId, active: true }, select: { id: true } }))) return { error: "Cette personne n’a plus de compte actif." };
   }
   const message = String(formData.get("message") ?? "").trim().slice(0, 300) || null;
-  await db.absence.create({ data: { userId: forId, kind: input.kind, startDay: input.startDay, endDay: input.endDay, message, createdById: forId === user.id ? null : user.id } });
+  await db.absence.create({
+    data: {
+      userId: forId,
+      kind: input.kind,
+      startDay: input.startDay,
+      endDay: input.endDay,
+      reason: input.kind === "autre" ? input.reason : null,
+      startTime: input.startTime || null,
+      endTime: input.endTime || null,
+      message,
+      createdById: forId === user.id ? null : user.id,
+    },
+  });
   revalidatePath("/", "layout");
   return { ok: "Période enregistrée." };
 }

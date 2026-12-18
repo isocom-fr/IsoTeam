@@ -5,6 +5,7 @@ import { parisDay } from "@/lib/status";
 import { ABSENCE_KINDS, absenceLabel, isAbsenceKind } from "@/lib/absence-rules";
 import { addAbsence, deleteAbsence } from "@/lib/absence-actions";
 import { ActionForm, ConfirmAction, SubmitButton } from "@/components/client/forms";
+import { AbsenceFields } from "@/components/client/absence-fields";
 import { PageSkeleton } from "@/components/ui";
 
 export const metadata = { title: "Absences" };
@@ -28,7 +29,7 @@ async function Absences() {
 
         <section className="card space-y-4 p-5">
           <h2 className="font-semibold">Indiquer une période</h2>
-          <ActionForm action={addAbsence} resetOnOk className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr] lg:grid-cols-[repeat(4,1fr)_auto] lg:items-end">
+          <ActionForm action={addAbsence} resetOnOk className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr] lg:grid-cols-[repeat(4,1fr)] lg:items-end">
             {isAdmin && (
               <div>
                 <label className="label" htmlFor="abs-user">Personne</label>
@@ -37,27 +38,14 @@ async function Absences() {
                 </select>
               </div>
             )}
-            <div>
-              <label className="label" htmlFor="abs-kind">Type</label>
-              <select id="abs-kind" name="kind" className="input" defaultValue="conges">
-                {Object.entries(ABSENCE_KINDS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="label" htmlFor="abs-start">Du</label>
-              <input id="abs-start" name="startDay" type="date" required min={today} defaultValue={today} className="input" />
-            </div>
-            <div>
-              <label className="label" htmlFor="abs-end">Au (inclus)</label>
-              <input id="abs-end" name="endDay" type="date" min={today} className="input" />
-            </div>
-            <div className={isAdmin ? "sm:col-span-3 lg:col-span-4" : "sm:col-span-3 lg:col-span-3"}>
+            <AbsenceFields today={today} />
+            <div className="sm:col-span-2 lg:col-span-3">
               <label className="label" htmlFor="abs-msg">Message pour qui vous écrit (facultatif)</label>
               <input id="abs-msg" name="message" maxLength={300} className="input" placeholder="Ex. : de retour le 5 janvier, pour une urgence voir Antoine." />
             </div>
             <SubmitButton className="btn btn-primary" pendingText="Enregistrement…">Enregistrer</SubmitButton>
           </ActionForm>
-          <p className="text-xs text-muted">Pendant une absence, votre statut l’indique dans « Mon équipe », sur votre carte de profil et dans vos conversations, avec votre message. Le télétravail affiche « À distance ».</p>
+          <p className="text-xs text-muted">Une absence d’une seule journée peut se limiter à une plage horaire : votre statut ne l’indique alors que pendant ces heures. Pendant une absence, votre statut l’indique dans « Mon équipe », sur votre carte de profil et dans vos conversations, avec votre message. Le télétravail affiche « À distance ».</p>
 
           {(mine.length > 0 || all.length > 0) && (
             <div className="border-t border-line pt-3">
