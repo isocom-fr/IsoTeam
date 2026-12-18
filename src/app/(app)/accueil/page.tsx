@@ -280,7 +280,7 @@ async function Mentions() {
           {items.slice(0, SHOWN).map((i) => (
             <li key={i.key}>
               <Link href={`/activite?filtre=mentions&fil=${i.threadId}${i.messageId ? `&m=${i.messageId}` : ""}`} className={rowClass}>
-                <Avatar name={i.who.name} color={i.who.avatarColor} id={i.who.id} size={32} />
+                <Avatar name={i.who.name} color={i.who.avatarColor} id={i.who.id} size={32} presence={false} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm">
                     <b>{i.who.name.split(" ")[0]}</b>
