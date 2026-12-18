@@ -11,8 +11,8 @@ import { ContextArea, MoreMenu, type MenuItem } from "@/components/client/menu";
 import { useDomFilter } from "@/components/client/list-filter";
 
 /**
- * En-tête de la liste Activité (lot D2) : loupe pour filtrer la liste, « … » avec Tout marquer comme lu
- * et Paramètres de notification.
+ * En-tête de la liste Activité (lot D2) : « … » avec Tout marquer comme lu et Paramètres de notification,
+ * puis la loupe pour filtrer la liste (ordre de Teams, lot F).
  */
 export function ActivityTools({ hasUnread }: { hasUnread: boolean }) {
   const [, start] = useTransition();
@@ -32,9 +32,6 @@ export function ActivityTools({ hasUnread }: { hasUnread: boolean }) {
   return (
     <>
       <span className="flex items-center gap-0.5">
-        <button type="button" onClick={() => { setSearching(!searching); setQuery(""); }} aria-expanded={searching} className="rounded p-1 text-muted hover:bg-black/5 hover:text-text" aria-label="Filtrer les notifications" title="Filtrer les notifications">
-          <Search size={16} aria-hidden />
-        </button>
         <MoreMenu
           label="Options de l’activité"
           items={[
@@ -42,6 +39,9 @@ export function ActivityTools({ hasUnread }: { hasUnread: boolean }) {
             { label: "Paramètres de notification", icon: Settings2, onSelect: () => router.push("/compte#notif") },
           ]}
         />
+        <button type="button" onClick={() => { setSearching(!searching); setQuery(""); }} aria-expanded={searching} className="rounded p-1 text-muted hover:bg-black/5 hover:text-text" aria-label="Filtrer les notifications" title="Filtrer les notifications">
+          <Search size={18} aria-hidden />
+        </button>
       </span>
       {searching && (
         <div className="relative order-last mt-2 w-full">
