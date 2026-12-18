@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BarChart3, CircleAlert, ListChecks, Paperclip, Plus, SendHorizontal } from "lucide-react";
+import { BarChart3, CircleAlert, ListChecks, Paperclip, Plus, SendHorizontal, Share2 } from "lucide-react";
 import { ScheduleIcon, ScheduleDialog } from "@/components/client/schedule";
 import { ExpressionButton, type Gif } from "@/components/client/expression-picker";
 import { FormatToggle } from "@/components/client/rich-editor-bits";
@@ -10,7 +10,7 @@ import { usePrefs } from "@/components/client/prefs";
 const iconBtn = "rounded p-1.5 text-muted hover:bg-black/5 hover:text-text aria-expanded:bg-navy-50 aria-expanded:text-navy";
 
 /** Menu « + » de la zone de saisie, comme dans Teams (options de livraison). */
-function PlusMenu({ important, onImportant, onSchedule, ack = false, onAck, onPoll }: { important: boolean; onImportant?: () => void; onSchedule?: (at: Date) => void; ack?: boolean; onAck?: () => void; onPoll?: () => void }) {
+function PlusMenu({ important, onImportant, onSchedule, ack = false, onAck, onPoll, onCross, crossCount = 0, align = "right", size = 16 }: { important: boolean; onImportant?: () => void; onSchedule?: (at: Date) => void; ack?: boolean; onAck?: () => void; onPoll?: () => void; onCross?: () => void; crossCount?: number; align?: "left" | "right"; size?: number }) {
   const [open, setOpen] = useState(false);
   const [scheduling, setScheduling] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -25,16 +25,24 @@ function PlusMenu({ important, onImportant, onSchedule, ack = false, onAck, onPo
   return (
     <div ref={ref} className="relative">
       <button type="button" className={iconBtn} aria-label="Actions et applications" title="Actions et applications" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Plus size={16} strokeWidth={1.75} aria-hidden />
+        <Plus size={size} strokeWidth={1.75} aria-hidden />
       </button>
       {scheduling && onSchedule && <ScheduleDialog onPick={(at) => { setScheduling(false); onSchedule(at); }} onClose={() => setScheduling(false)} />}
       {open && (
-        <ul role="menu" className="absolute bottom-full right-0 z-40 mb-2 w-72 overflow-hidden rounded-lg border border-line bg-white py-1 text-sm shadow-xl">
+        <ul role="menu" className={`absolute bottom-full ${align === "left" ? "left-0" : "right-0"} z-40 mb-2 w-72 overflow-hidden rounded-lg border border-line bg-white py-1 text-sm shadow-xl`}>
           {onSchedule && (
             <li role="none">
               <button type="button" role="menuitem" onClick={() => { setOpen(false); setScheduling(true); }} className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-paper">
                 <ScheduleIcon size={18} className="text-navy" />
                 <span className="flex-1">Planifier un message</span>
+              </button>
+            </li>
+          )}
+          {onCross && (
+            <li role="none">
+              <button type="button" role="menuitem" onClick={() => { setOpen(false); onCross(); }} className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-paper">
+                <Share2 size={18} strokeWidth={1.75} className={crossCount ? "text-navy" : "text-muted"} aria-hidden />
+                <span className="flex-1">{crossCount ? `Publier dans plusieurs canaux (${crossCount + 1})` : "Publier dans plusieurs canaux"}</span>
               </button>
             </li>
           )}
@@ -79,6 +87,9 @@ export function ComposerActions({
   ack,
   onAck,
   onPoll,
+  onCross,
+  crossCount,
+  variant = "chat",
 }: {
   format: boolean;
   onFormat: () => void;
@@ -99,7 +110,33 @@ export function ComposerActions({
   onAck?: () => void;
   /** « Créer un sondage » dans le menu « + » */
   onPoll?: () => void;
+  /** Nouvelle publication : « Publier dans plusieurs canaux » dans le menu « + » */
+  onCross?: () => void;
+  crossCount?: number;
+  /**
+   * « post » : pied de la carte « Nouvelle publication », comme dans Teams (lot F) : émojis, trombone et « + » à gauche,
+   * bouton plein « Publication » à droite ; la barre de mise en forme est toujours affichée, sans bouton pour la masquer.
+   */
+  variant?: "chat" | "post";
 }) {
+  const plus = (onImportant || onSchedule || onAck || onPoll || onCross) && (
+    <PlusMenu important={!!important} onImportant={onImportant} onSchedule={onSchedule} ack={ack} onAck={onAck} onPoll={onPoll} onCross={onCross} crossCount={crossCount} align={variant === "post" ? "left" : "right"} size={variant === "post" ? 20 : 16} />
+  );
+  if (variant === "post")
+    return (
+      <div className="flex items-center gap-1 px-3 pb-3 pt-1">
+        <ExpressionButton onEmoji={onEmoji} onGif={onGif} align="left" iconSize={20} />
+        {onAttach && (
+          <button type="button" onClick={onAttach} className={iconBtn} aria-label="Joindre des fichiers" title="Joindre des fichiers">
+            <Paperclip size={20} strokeWidth={1.75} aria-hidden />
+          </button>
+        )}
+        {plus}
+        <button type="button" onClick={onSend} disabled={!canSend} className="btn btn-primary ml-auto h-8 min-w-[6.5rem] rounded px-3 text-[14px]">
+          {pending ? <span className="block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" aria-label="Envoi en cours" /> : scheduled ? <><ScheduleIcon size={16} /> Planifier</> : "Publication"}
+        </button>
+      </div>
+    );
   return (
     <div className="flex shrink-0 items-center justify-end gap-0.5 px-1.5 pb-1.5">
       <FormatToggle on={format} onToggle={onFormat} />
@@ -109,7 +146,7 @@ export function ComposerActions({
           <Paperclip size={16} strokeWidth={1.75} aria-hidden />
         </button>
       )}
-      {(onImportant || onSchedule || onAck || onPoll) && <PlusMenu important={!!important} onImportant={onImportant} onSchedule={onSchedule} ack={ack} onAck={onAck} onPoll={onPoll} />}
+      {plus}
       <span className="mx-1 h-5 w-px bg-line" aria-hidden />
       <button type="button" onClick={onSend} disabled={!canSend} className="rounded p-1.5 text-navy hover:bg-navy-50 disabled:text-muted/60 disabled:hover:bg-transparent" aria-label={scheduled ? "Planifier l’envoi" : "Envoyer"} title={scheduled ? "Planifier l’envoi" : "Envoyer"}>
         {pending ? <span className="block h-5 w-5 animate-spin rounded-full border-2 border-navy border-t-transparent" /> : scheduled ? <ScheduleIcon size={18} /> : <SendHorizontal size={18} strokeWidth={1.75} aria-hidden />}

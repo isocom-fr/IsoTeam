@@ -53,6 +53,7 @@ export function RichEditor({
   autoFocus,
   handleRef,
   toolbar,
+  toolbarExtra,
   minHeight = 40,
   draftKey,
   onArrowUpEmpty,
@@ -67,6 +68,8 @@ export function RichEditor({
   handleRef?: React.RefObject<RichEditorHandle | null>;
   /** Barre de mise en forme visible */
   toolbar?: boolean;
+  /** Boutons ajoutés à la barre de mise en forme, avant « … » (mégaphone de la nouvelle publication, comme dans Teams) */
+  toolbarExtra?: React.ReactNode;
   minHeight?: number;
   /** Brouillon gardé dans le navigateur pour cette cible (voir lib/drafts) */
   draftKey?: string;
@@ -304,7 +307,7 @@ export function RichEditor({
         setTableMenu({ x: e.clientX, y: e.clientY });
       }}
     >
-      {toolbar && editor && <Toolbar editor={editor} />}
+      {toolbar && editor && <Toolbar editor={editor} extra={toolbarExtra} />}
       {/* La zone s'agrandit quand la mise en forme est affichée, comme dans Teams. */}
       {editor ? <EditorContent editor={editor} className="[&_.rich-input]:min-h-[var(--mh)]" style={{ "--mh": `${minHeight}px` } as React.CSSProperties} /> : <div className="px-3 py-2.5 text-[14px] text-muted/80" style={{ minHeight }}>{placeholder}</div>}
       {tableMenu && editor && <TableMenu editor={editor} at={tableMenu} onClose={() => setTableMenu(null)} />}
@@ -472,7 +475,7 @@ function Swatches({ colors, onPick, onClear, clearLabel }: { colors: readonly { 
 }
 
 /** Barre de mise en forme, dans l'ordre de Teams. */
-function Toolbar({ editor }: { editor: Editor }) {
+function Toolbar({ editor, extra }: { editor: Editor; extra?: React.ReactNode }) {
   const active = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -539,6 +542,12 @@ function Toolbar({ editor }: { editor: Editor }) {
       <Drop label="Insérer un tableau" icon={TableIcon}>
         {(close) => <TableGrid onPick={(r, c) => { editor.chain().focus().insertTable({ rows: r, cols: c, withHeaderRow: r > 1 }).run(); close(); }} />}
       </Drop>
+      {extra && (
+        <>
+          <Sep />
+          {extra}
+        </>
+      )}
       <Drop label="Plus d'options" icon={Ellipsis}>
         {(close) => {
           const opt = (label: string, Icon: LucideIcon, run: () => void, kbd?: string) => (

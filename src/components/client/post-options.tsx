@@ -8,30 +8,43 @@ import { crossPostTargets } from "@/lib/channel-actions";
 export type Announcement = { headline: string; subheadline: string; color: string; image: File | null };
 export const EMPTY_ANNOUNCEMENT: Announcement = { headline: "", subheadline: "", color: "navy", image: null };
 
-/** Choix « Publication » ou « Annonce », et accès à « Publier dans plusieurs canaux ». */
-export function PostKindBar({ kind, onKind, crossCount, onCross }: { kind: "post" | "announcement"; onKind: (k: "post" | "announcement") => void; crossCount: number; onCross: () => void }) {
-  const tab = (k: "post" | "announcement", label: string, Icon?: typeof Megaphone) => (
+/** Mégaphone de la barre de mise en forme : bascule Publication / Annonce, comme dans Teams (lot F). */
+export function AnnouncementToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
     <button
       type="button"
-      role="tab"
-      aria-selected={kind === k}
-      onClick={() => onKind(k)}
-      className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold ${kind === k ? "bg-navy-50 text-navy" : "text-muted hover:bg-paper hover:text-text"}`}
+      aria-pressed={on}
+      aria-label={on ? "Revenir à une publication simple" : "Transformer en annonce"}
+      title={on ? "Revenir à une publication simple" : "Annonce"}
+      onMouseDown={(e) => { e.preventDefault(); onToggle(); }}
+      className="inline-flex h-8 min-w-8 items-center justify-center rounded text-text/80 hover:bg-black/5 aria-pressed:bg-navy-50 aria-pressed:text-navy"
     >
-      {Icon && <Icon size={14} aria-hidden />}
-      {label}
+      <Megaphone size={18} strokeWidth={1.75} aria-hidden />
     </button>
   );
+}
+
+/** Ligne discrète « Publier aussi dans : … » sous l'objet, avec une croix par canal (lot F). */
+export function CrossPostSummary({ channelId, selected, onChange, onEdit }: { channelId: string; selected: string[]; onChange: (ids: string[]) => void; onEdit: () => void }) {
+  const [list, setList] = useState<{ id: string; label: string }[]>([]);
+  useEffect(() => {
+    crossPostTargets(channelId).then(setList).catch(() => setList([]));
+  }, [channelId]);
+  if (!selected.length) return null;
+  const label = (id: string) => list.find((c) => c.id === id)?.label ?? "…";
   return (
-    <div className="flex flex-wrap items-center gap-1 border-b border-line px-2 py-1.5">
-      <div role="tablist" aria-label="Type de publication" className="flex gap-1">
-        {tab("post", "Publication")}
-        {tab("announcement", "Annonce", Megaphone)}
-      </div>
-      <button type="button" onClick={onCross} className={`ml-auto flex items-center gap-1.5 rounded-md px-2 py-1 text-xs ${crossCount ? "font-semibold text-navy" : "text-muted hover:bg-paper hover:text-text"}`}>
-        <Share2 size={14} aria-hidden />
-        {crossCount ? `Aussi dans ${crossCount} canal${crossCount > 1 ? "x" : ""}` : "Publier dans plusieurs canaux"}
+    <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-4 py-1.5 text-xs text-muted">
+      <button type="button" onClick={onEdit} className="flex items-center gap-1 hover:text-text">
+        <Share2 size={13} aria-hidden /> Publier aussi dans :
       </button>
+      {selected.map((id) => (
+        <span key={id} className="flex items-center gap-1 rounded bg-paper px-1.5 py-0.5 text-text">
+          {label(id)}
+          <button type="button" aria-label={`Ne pas publier dans ${label(id)}`} onClick={() => onChange(selected.filter((x) => x !== id))} className="text-muted hover:text-text">
+            <X size={12} aria-hidden />
+          </button>
+        </span>
+      ))}
     </div>
   );
 }

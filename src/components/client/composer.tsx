@@ -1,6 +1,6 @@
 "use client";
 
-import { AnnouncementEditor, CrossPostPicker, EMPTY_ANNOUNCEMENT, PostKindBar, type Announcement } from "@/components/client/post-options";
+import { AnnouncementEditor, AnnouncementToggle, CrossPostPicker, CrossPostSummary, EMPTY_ANNOUNCEMENT, type Announcement } from "@/components/client/post-options";
 
 import { FOCUS_COMPOSER_EVENT, QUOTE_EVENT, REPLY_EVENT } from "@/components/client/message-shortcuts";
 
@@ -193,52 +193,52 @@ export function Composer({
   }
 
   const id = `composer-${parentId ?? channelId}`;
-  return (
-    <div {...drop.handlers} className={`group/composer rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${drop.dragging ? "border-navy ring-2 ring-navy/30" : important ? "border-red-300" : "border-line"}`}>
-      {drop.dragging && <p className="border-b border-line bg-navy-50 px-3 py-1 text-xs text-navy">Déposez les fichiers pour les joindre</p>}
-      {important && <p className="border-b border-red-100 bg-red-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
-      {ack && <p className="flex items-center justify-between gap-2 border-b border-line bg-navy-50 px-3 py-1 text-[12px] text-navy">À lire et confirmer : chaque destinataire devra cliquer « J’ai lu ». <button type="button" className="font-semibold hover:underline" onClick={() => setAck(false)}>Retirer</button></p>}
-      {scheduleAt && <ScheduleBanner at={scheduleAt} onCancel={() => setScheduleAt(null)} />}
-      {withSubject && <PostKindBar kind={kind} onKind={setKind} crossCount={alsoIn.length} onCross={() => setCrossOpen(!crossOpen)} />}
-      {withSubject && crossOpen && <CrossPostPicker channelId={channelId} selected={alsoIn} onChange={setAlsoIn} onClose={() => setCrossOpen(false)} />}
-      {isAnn && <AnnouncementEditor value={ann} onChange={setAnn} />}
-      {withSubject && !isAnn && (
-        <>
-          <label className="sr-only" htmlFor={`${id}-subject`}>Objet</label>
-          <input
-            id={`${id}-subject`}
-            value={subject}
-            onChange={(e) => changeSubject(e.target.value)}
-            placeholder="Ajouter un objet"
-            maxLength={200}
-            className="block w-full border-b border-line bg-transparent px-3 py-2.5 font-display text-[16px] font-semibold outline-none placeholder:font-normal placeholder:text-muted/80"
-          />
-        </>
-      )}
-      <div className={format ? "" : "flex items-end"}>
-        <div className={format ? "" : "min-w-0 flex-1"}>
-          <RichEditor id={id} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={setEmpty} autoFocus={autoFocus} toolbar={format} minHeight={withSubject || format ? 72 : 40} draftKey={draftKey} onArrowUpEmpty={parentId ? () => editLastOwn(`[data-thread-id="${parentId}"][data-own]`) : undefined} />
-        </div>
-        <ComposerActions
-          format={format}
-          onFormat={() => setFormat(!format)}
-          onEmoji={(e) => editor.current?.insertText(e)}
-          onGif={setGif}
-          onAttach={() => fileInput.current?.click()}
-          important={important}
-          onImportant={() => setImportant(!important)}
-          onSchedule={parentId ? undefined : setScheduleAt}
-          scheduled={!!scheduleAt}
-          ack={ack}
-          onAck={parentId ? undefined : () => setAck(!ack)}
-          onPoll={parentId ? undefined : () => setPolling(true)}
-          onSend={send}
-          canSend={canSend}
-          pending={pending}
-        />
-        {polling && <PollDialog target={{ channelId }} onClose={() => setPolling(false)} />}
-      </div>
-      <ComposerHint />
+  // Nouvelle publication (lot F) : la carte elle-même sert de cadre, comme dans Teams ; pas de bordure intérieure.
+  const post = withSubject;
+  const frame = post
+    ? `group/composer bg-white ${drop.dragging ? "ring-2 ring-inset ring-navy/30" : ""}`
+    : `group/composer rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${drop.dragging ? "border-navy ring-2 ring-navy/30" : important ? "border-red-300" : "border-line"}`;
+  const editorEl = (
+    <RichEditor
+      id={id}
+      handleRef={editor}
+      items={mentions}
+      placeholder={placeholder}
+      onSubmit={send}
+      onEmptyChange={setEmpty}
+      autoFocus={autoFocus}
+      toolbar={post || format}
+      toolbarExtra={post ? <AnnouncementToggle on={isAnn} onToggle={() => setKind(isAnn ? "post" : "announcement")} /> : undefined}
+      minHeight={post ? 100 : format ? 72 : 40}
+      draftKey={draftKey}
+      onArrowUpEmpty={parentId ? () => editLastOwn(`[data-thread-id="${parentId}"][data-own]`) : undefined}
+    />
+  );
+  const actionsEl = (
+    <ComposerActions
+      variant={post ? "post" : "chat"}
+      onCross={post ? () => setCrossOpen(!crossOpen) : undefined}
+      crossCount={alsoIn.length}
+      format={format}
+      onFormat={() => setFormat(!format)}
+      onEmoji={(e) => editor.current?.insertText(e)}
+      onGif={setGif}
+      onAttach={() => fileInput.current?.click()}
+      important={important}
+      onImportant={() => setImportant(!important)}
+      onSchedule={parentId ? undefined : setScheduleAt}
+      scheduled={!!scheduleAt}
+      ack={ack}
+      onAck={parentId ? undefined : () => setAck(!ack)}
+      onPoll={parentId ? undefined : () => setPolling(true)}
+      onSend={send}
+      canSend={canSend}
+      pending={pending}
+    />
+  );
+  // Pièces jointes en attente et erreur : au-dessus du pied de carte pour une publication, sous la saisie sinon.
+  const attachEl = (
+    <>
       {gif && <GifPreview gif={gif} onRemove={() => setGif(null)} />}
       {files.length > 0 && (
         <ul className="flex flex-wrap gap-2 px-3 pb-2">
@@ -253,6 +253,48 @@ export function Composer({
           ))}
         </ul>
       )}
+      {error && <p className="px-3 pb-2 text-xs text-red-700">{error}</p>}
+    </>
+  );
+  return (
+    <div {...drop.handlers} className={frame}>
+      {drop.dragging && <p className="border-b border-line bg-navy-50 px-3 py-1 text-xs text-navy">Déposez les fichiers pour les joindre</p>}
+      {important && <p className="border-b border-red-100 bg-red-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
+      {ack && <p className="flex items-center justify-between gap-2 border-b border-line bg-navy-50 px-3 py-1 text-[12px] text-navy">À lire et confirmer : chaque destinataire devra cliquer « J’ai lu ». <button type="button" className="font-semibold hover:underline" onClick={() => setAck(false)}>Retirer</button></p>}
+      {scheduleAt && <ScheduleBanner at={scheduleAt} onCancel={() => setScheduleAt(null)} />}
+      {withSubject && crossOpen && <CrossPostPicker channelId={channelId} selected={alsoIn} onChange={setAlsoIn} onClose={() => setCrossOpen(false)} />}
+      {isAnn && <AnnouncementEditor value={ann} onChange={setAnn} />}
+      {withSubject && !isAnn && (
+        <>
+          <label className="sr-only" htmlFor={`${id}-subject`}>Objet</label>
+          <input
+            id={`${id}-subject`}
+            value={subject}
+            onChange={(e) => changeSubject(e.target.value)}
+            placeholder="Ajouter un objet"
+            maxLength={200}
+            className="block w-full border-b border-line bg-transparent px-4 py-3 text-[18px] outline-none placeholder:text-muted"
+          />
+        </>
+      )}
+      {withSubject && !crossOpen && alsoIn.length > 0 && <CrossPostSummary channelId={channelId} selected={alsoIn} onChange={setAlsoIn} onEdit={() => setCrossOpen(true)} />}
+      {post ? (
+        <>
+          <div className="px-1 pt-1">{editorEl}</div>
+          {attachEl}
+          {actionsEl}
+        </>
+      ) : (
+        <>
+          <div className={format ? "" : "flex items-end"}>
+            <div className={format ? "" : "min-w-0 flex-1"}>{editorEl}</div>
+            {actionsEl}
+          </div>
+          <ComposerHint />
+          {attachEl}
+        </>
+      )}
+      {polling && <PollDialog target={{ channelId }} onClose={() => setPolling(false)} />}
       <input
         ref={fileInput}
         type="file"
@@ -263,7 +305,6 @@ export function Composer({
           e.target.value = "";
         }}
       />
-      {error && <p className="px-3 pb-2 text-xs text-red-700">{error}</p>}
     </div>
   );
 }
@@ -272,19 +313,21 @@ export function Composer({
 export function NewPostCard({ channelId, channelName, mentions, me }: { channelId: string; channelName: string; mentions: MentionItem[]; me: { id?: string; name: string; color: string } }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="rounded-lg bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.1)]">
+    <div className={`rounded-md bg-white shadow-[0_1px_4px_rgba(0,0,0,0.14)] ${open ? "" : "p-3"}`}>
       {!open ? (
         <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-3 rounded-md px-1 py-1 text-left">
           <Avatar id={me.id} name={me.name} color={me.color} size={32} />
           <span className="flex-1 rounded-md border border-line px-3 py-2 text-sm text-muted hover:border-navy/40">Publier dans le canal {channelName}</span>
         </button>
       ) : (
-        <div>
-          <div className="mb-2 flex items-center justify-between">
-            <p className="text-sm font-semibold">Nouvelle publication</p>
-            <button type="button" onClick={() => setOpen(false)} className="rounded p-1 text-muted hover:bg-black/5" aria-label="Fermer"><IconX width={16} height={16} /></button>
+        <div role="group" aria-label="Nouvelle publication">
+          {/* En-tête comme dans Teams (lot F) : mon avatar et mon nom, croix à droite ; le brouillon est gardé à la fermeture. */}
+          <div className="mx-4 flex items-center gap-2.5 border-b border-line py-3">
+            <Avatar id={me.id} name={me.name} color={me.color} size={32} />
+            <p className="min-w-0 flex-1 truncate text-[14px] font-semibold">{me.name}</p>
+            <button type="button" onClick={() => setOpen(false)} className="rounded p-1 text-muted hover:bg-black/5 hover:text-text" aria-label="Fermer" title="Fermer"><IconX width={20} height={20} /></button>
           </div>
-          <Composer channelId={channelId} mentions={mentions} withSubject autoFocus placeholder="Rédigez votre message. Tapez @ pour mentionner quelqu’un." onDone={() => setOpen(false)} />
+          <Composer channelId={channelId} mentions={mentions} withSubject autoFocus placeholder="Taper un message" onDone={() => setOpen(false)} />
         </div>
       )}
     </div>

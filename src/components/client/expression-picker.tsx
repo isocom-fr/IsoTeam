@@ -47,8 +47,8 @@ function useOpenUp(open: boolean, ref: React.RefObject<HTMLElement | null>) {
 }
 
 const toolBtn = "rounded p-1.5 text-muted hover:bg-black/5 hover:text-text aria-expanded:bg-navy-50 aria-expanded:text-navy";
-const panelBase = "absolute right-0 z-40 w-[min(340px,calc(100vw-2rem))] overflow-hidden rounded-lg border border-line bg-white shadow-xl";
-const panel = (up: boolean) => `${panelBase} ${up ? "bottom-full mb-2" : "top-full mt-2"}`;
+const panelBase = "absolute z-40 w-[min(340px,calc(100vw-2rem))] overflow-hidden rounded-lg border border-line bg-white shadow-xl";
+const panel = (up: boolean, align: "left" | "right" = "right") => `${panelBase} ${align === "left" ? "left-0" : "right-0"} ${up ? "bottom-full mb-2" : "top-full mt-2"}`;
 
 export function EmojiButton({ onPick }: { onPick: (emoji: string) => void }) {
   const [open, setOpen] = useState(false);
@@ -143,7 +143,7 @@ type Tab = "tout" | "emojis" | "gif";
  * Sélecteur unique « Émojis, GIF » de la zone de saisie (lot D3), comme dans Teams : onglets Tout / Émojis / GIF,
  * recherche commune, « Récemment utilisés », « Tout afficher » par section. Sans clé KLIPY, seuls les émojis restent.
  */
-export function ExpressionButton({ onEmoji, onGif }: { onEmoji: (emoji: string) => void; onGif: (gif: Gif) => void }) {
+export function ExpressionButton({ onEmoji, onGif, align = "right", iconSize = 16 }: { onEmoji: (emoji: string) => void; onGif: (gif: Gif) => void; /** Côté où s'ouvre le panneau (« left » quand le bouton est à gauche de la zone de saisie). */ align?: "left" | "right"; iconSize?: number }) {
   const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>("tout");
@@ -192,10 +192,10 @@ export function ExpressionButton({ onEmoji, onGif }: { onEmoji: (emoji: string) 
           setOpen(!open);
         }}
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0" /><path d="M9 9.5h.01M15 9.5h.01" strokeWidth="2.6" /></svg>
+        <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0" /><path d="M9 9.5h.01M15 9.5h.01" strokeWidth="2.6" /></svg>
       </button>
       {open && (
-        <div className={panel(up)} role="dialog" aria-label="Émojis, GIF">
+        <div className={panel(up, align)} role="dialog" aria-label="Émojis, GIF">
           <div className="space-y-2 border-b border-line p-2">
             <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={enabled ? "Rechercher des émojis et des GIF" : "Rechercher des émojis"} aria-label="Rechercher" className="input h-8 bg-paper text-sm" />
             <div className="flex gap-1" role="tablist" aria-label="Type">
