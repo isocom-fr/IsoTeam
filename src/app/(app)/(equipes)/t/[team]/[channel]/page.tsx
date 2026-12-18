@@ -34,7 +34,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
   const { team: teamSlug, channel: channelSlug } = await params;
   const sp = await searchParams;
   const merged = sp.fusion;
-  // Fenêtre d'historique : les publications actives depuis « depuis » (sinon les PAGE plus actives).
+  // Fenêtre d'historique : les publications parues depuis « depuis » (sinon les PAGE plus récentes).
   const since = parseDate(sp.depuis);
   const details = sp.details === "1";
   const user = await requireUser();
@@ -44,10 +44,10 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
   const include = messageInclude(user.id);
   const [{ members, groups, items: mentions }, roots, pinned, state, scheduled] = await Promise.all([
     channelMentionItems(team.id),
-    // Triées par dernière activité (déclencheur Postgres sur les réponses), index (channelId, parentId, lastActivityAt).
+    // Triées par date de publication, comme dans Teams : une réponse ne fait pas remonter la publication (lot F).
     db.message.findMany({
-      where: { channelId: channel.id, parentId: null, ...visibleTo(user.id), ...(since ? { lastActivityAt: { gte: since } } : {}) },
-      orderBy: [{ lastActivityAt: "desc" }, { id: "desc" }],
+      where: { channelId: channel.id, parentId: null, ...visibleTo(user.id), ...(since ? { createdAt: { gte: since } } : {}) },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: since ? MAX_WINDOW : PAGE,
       include: {
         ...include,
@@ -68,7 +68,6 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
     }),
   ]);
   const names = [...members.map((m) => m.name), "canal", "équipe", ...groups.map((g) => g.handle)];
-  // Comme dans une messagerie d'équipe : la conversation la plus récemment active remonte en haut.
   const threads = roots.map((t) => ({ ...t, replies: [...t.replies].reverse(), activity: t.lastActivityAt.getTime() }));
   const base = `/t/${team.slug}/${channel.slug}`;
   // Auteurs des réponses repliées (« Ouvrir 5 réponses de … ») : paires distinctes publication / auteur.
@@ -93,10 +92,10 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
     // Page suivante : l'ancre est l'activité de la PAGE-ième publication plus ancienne que la dernière affichée.
     oldest
       ? db.message.findMany({
-          where: { channelId: channel.id, parentId: null, ...visibleTo(user.id), lastActivityAt: { lt: oldest.lastActivityAt } },
-          orderBy: [{ lastActivityAt: "desc" }, { id: "desc" }],
+          where: { channelId: channel.id, parentId: null, ...visibleTo(user.id), createdAt: { lt: oldest.createdAt } },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           take: PAGE,
-          select: { lastActivityAt: true },
+          select: { createdAt: true },
         })
       : Promise.resolve([]),
     // Publications « À lire et confirmer » : compteurs, et détail pour l'auteur et les propriétaires.
@@ -107,7 +106,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
   if (unknown.length) for (const u of await db.user.findMany({ where: { id: { in: unknown } }, select: { id: true, name: true } })) authorNames.set(u.id, u.name.split(" ")[0]);
   const alsoIn = (t: { id: string; crossPostId: string | null }) =>
     t.crossPostId ? copies.filter((c) => c.crossPostId === t.crossPostId && c.id !== t.id).map((c) => `${c.channel.team.name} › ${channelLabel(c.channel)}`) : [];
-  const moreHref = older.length ? `${base}?${new URLSearchParams({ depuis: older.at(-1)!.lastActivityAt.toISOString() })}` : null;
+  const moreHref = older.length ? `${base}?${new URLSearchParams({ depuis: older.at(-1)!.createdAt.toISOString() })}` : null;
   // Réglage « plus anciennes d'abord » : même fenêtre (pagination du lot A), affichée du plus ancien au plus récent.
   const oldestFirst = user.channelOldestFirst;
   const ordered = oldestFirst ? [...threads].reverse() : threads;

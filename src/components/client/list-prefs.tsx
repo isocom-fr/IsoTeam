@@ -27,7 +27,7 @@ export function ListPrefs({ mutedSection, preview, oldestFirst = false }: { mute
         <legend className="mb-1">Publications des canaux</legend>
         {(
           [
-            [false, "Activité la plus récente d’abord", "La publication qui vient de recevoir une réponse remonte en haut."],
+            [false, "Plus récentes d’abord", "La dernière publication parue est en haut ; une réponse ne la fait pas remonter."],
             [true, "Plus anciennes d’abord", "Fil chronologique : la nouvelle publication arrive en bas, comme une conversation."],
           ] as const
         ).map(([val, label, help]) => (
