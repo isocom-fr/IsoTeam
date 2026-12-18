@@ -3,18 +3,18 @@ import { Suspense } from "react";
 import { loadActivity, type ActivityItem as Item } from "@/lib/activity";
 import { ActivityTools, MarkActivityRead, ActivityItemMenu } from "@/components/client/activity";
 import { requireUser } from "@/lib/session";
-import { Avatar, EmptyState, PageSkeleton } from "@/components/ui";
+import { EmptyState, PageSkeleton } from "@/components/ui";
+import { ActivityRow } from "@/components/activity-row";
 import { ThreadView } from "@/components/thread-view";
 import { ConversationView } from "@/components/conversation-view";
 import { TaskCardPane } from "@/components/task-card-pane";
 import { ProposalSlot } from "@/components/proposals";
-import { LocalTime } from "@/components/client/misc";
 
 export const metadata = { title: "Activité" };
 
+// Comme dans Teams (lot F) : pas de pastille « Tout » ; un second clic sur le filtre actif revient à tout afficher.
 const FILTERS = [
-  ["tout", "Tout"],
-  ["non-lus", "Non lus"],
+  ["non-lus", "Non lu(e)s"],
   ["mentions", "@Mentions"],
   ["reponses", "Réponses"],
   ["reactions", "Réactions"],
@@ -34,15 +34,6 @@ function keep(i: Item, filtre: string) {
     case "taches": return i.source === "tache";
     default: return true;
   }
-}
-
-function verb(i: Item) {
-  if (i.verb) return i.verb;
-  const first = i.who.name.split(" ")[0];
-  if (i.kind === "mention") return i.via ? `${first} a mentionné @${i.via}` : `${first} vous a mentionné`;
-  if (i.kind === "reponse") return `${first} a répondu au message`;
-  if (i.kind === "publication") return `${first} a publié un nouveau message`;
-  return `${first} a réagi à votre message`;
 }
 
 async function Activity({ searchParams }: { searchParams: PageProps<"/activite">["searchParams"] }) {
@@ -75,17 +66,18 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
             {FILTERS.map(([v, l]) => (
               <Link
                 key={v}
-                href={href(v)}
-                className={`flex h-6 items-center rounded-full border px-2.5 text-xs transition ${filtre === v ? "border-navy bg-navy text-white" : "border-line bg-transparent hover:border-text/40"}`}
+                href={href(filtre === v ? "tout" : v)}
+                aria-pressed={filtre === v}
+                className={`flex h-7 items-center rounded-full border px-3 text-[12px] transition ${filtre === v ? "border-navy bg-navy-50 font-semibold text-navy" : "border-line bg-white text-text hover:border-text/40"}`}
               >
                 {l}
               </Link>
             ))}
           </div>
         </div>
-        <ul id="activity-list" className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+        <ul id="activity-list" className="scrollbar-thin min-h-0 flex-1 overflow-y-auto pb-4">
           {(filtre === "tout" || filtre === "taches") && (
-            <li className="pt-2 empty:hidden">
+            <li className="px-2 pt-2 empty:hidden">
               <ProposalSlot userId={user.id} where={{ cardId: { not: null } }} cards />
             </li>
           )}
@@ -105,27 +97,8 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
             return (
               <li key={i.key} data-row data-filter-text={`${i.who.name} ${i.text} ${i.team} ${i.channel}`} data-unread={!i.read || undefined} className="group/item relative">
                 <ActivityItemMenu activityKey={i.key} read={i.read} channelId={i.channelId} conversationId={i.conversationId ?? (i.threadId.startsWith("c:") ? i.threadId.slice(2) : undefined)}>
-                <Link
-                  href={href(filtre, i.threadId, i.messageId)}
-                  className={`mb-1 flex gap-3 rounded-md px-3 py-2.5 pr-8 transition ${active ? "bg-white" : "hover:bg-white"}`}
-                >
-                  <span className="relative shrink-0">
-                    <Avatar id={i.who.id} name={i.who.name} color={i.who.avatarColor} size={36} />
-                    <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[10px] shadow">
-                      {i.kind === "reaction" ? i.emoji : i.kind === "mention" ? <span className="text-coral-700">@</span> : i.kind === "publication" ? <span className="text-navy">≡</span> : i.kind === "commentaire" ? <span className="text-navy">💬</span> : i.kind === "affectation" ? <span className="text-navy">+</span> : i.kind === "deplacement" ? <span className="text-navy">→</span> : i.kind === "echeance" ? <span className="text-navy">⏰</span> : i.kind === "rappel" ? <span className="text-navy">🔔</span> : <span className="text-navy">↩</span>}
-                    </span>
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline justify-between gap-2">
-                      <span className="truncate text-[13px] font-normal">
-                        {!i.read && <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-coral align-middle" aria-label="Non lu" />}
-                        {verb(i)}
-                      </span>
-                      <span className="shrink-0 text-[11.5px] text-muted"><LocalTime iso={i.at.toISOString()} mode="list" /></span>
-                    </span>
-                    <span className="line-clamp-2 text-[13px] text-text/85">{i.text}</span>
-                    <span className="block truncate text-[11.5px] uppercase tracking-wide text-muted">{i.team} › <span className="normal-case">{i.channel}</span></span>
-                  </span>
+                <Link href={href(filtre, i.threadId, i.messageId)} className="block">
+                  <ActivityRow i={i} active={active} />
                 </Link>
                 </ActivityItemMenu>
               </li>
