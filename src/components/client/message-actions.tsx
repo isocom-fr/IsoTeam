@@ -14,6 +14,7 @@ import {
   undoDeleteMessage,
 } from "@/lib/actions";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { AlarmClock, Bell, BellOff, Bookmark, BookmarkMinus, CalendarClock, CheckSquare, Copy, Eye, EyeOff, Forward, Quote, Languages, Link2, ListTodo, Mail, MessageSquareShare, Pencil, Pin, PinOff, Settings2, SmilePlus, Trash2 } from "lucide-react";
 import { markChannelMessageUnread } from "@/lib/forward-actions";
 import { quoteMessage, registerMessage } from "@/components/client/message-shortcuts";
@@ -109,7 +110,7 @@ type MenuOpts = {
   forward: () => void;
   copyLink: () => void;
   remindCustom: () => void;
-  note: (t: string) => void;
+  note: (t: React.ReactNode) => void;
   run: (fn: () => Promise<unknown>) => void;
   markUnread: () => Promise<unknown>;
   createTask: () => void;
@@ -139,7 +140,17 @@ function messageMenu(o: MenuOpts): MenuItem[] {
     { label: o.copied ? "Lien copié" : "Copier le lien", icon: Link2, onSelect: o.copyLink },
     { label: o.hasCopies ? "Supprimer dans ce canal" : "Supprimer", icon: Trash2, danger: true, kbd: "Suppr", hidden: !o.canDelete, onSelect: () => o.run(() => (o.kind === "message" ? deleteMessage(o.id) : deleteChatMessage(o.id))) },
     { label: "Supprimer partout (toutes les copies)", icon: Trash2, danger: true, hidden: !o.hasCopies || !o.canDelete, onSelect: () => o.run(() => deleteMessage(o.id, true)) },
-    { label: o.saved ? "Retirer des éléments enregistrés" : "Enregistrer", icon: o.saved ? BookmarkMinus : Bookmark, kbd: "S", onSelect: () => o.run(() => toggleSaved(o.kind, o.id)) },
+    {
+      label: o.saved ? "Retirer des éléments enregistrés" : "Enregistrer",
+      icon: o.saved ? BookmarkMinus : Bookmark,
+      kbd: "S",
+      // Dit où retrouver le message : Éléments enregistrés (menu de l'avatar, et « … » en haut à droite).
+      onSelect: () =>
+        o.run(async () => {
+          await toggleSaved(o.kind, o.id);
+          o.note(o.saved ? "Retiré des éléments enregistrés." : <>Enregistré. <Link href="/enregistres" className="font-semibold underline">Voir les éléments enregistrés</Link></>);
+        }),
+    },
     {
       label: "Rappelez-le moi",
       icon: AlarmClock,
@@ -409,7 +420,7 @@ export function EditableMessage({
     setError(null);
     try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : "Action impossible."); }
   });
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<React.ReactNode>(null);
   const [customReminder, setCustomReminder] = useState(false);
   const { rightClickActions } = usePrefs();
   const items = messageMenu({
@@ -431,7 +442,7 @@ export function EditableMessage({
     forward: () => setForwarding(true),
     copyLink: () => { void navigator.clipboard?.writeText(messageLink(id)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); },
     remindCustom: () => { setCustomReminder(true); setReminding(true); },
-    note: (t) => { setNote(t); setTimeout(() => setNote(null), 2500); },
+    note: (t) => { setNote(t); setTimeout(() => setNote(null), typeof t === "string" ? 2500 : 6000); },
     run,
     markUnread: () => markChannelMessageUnread(id),
     createTask: () => run(async () => router.push((await createTaskFromMessage("message", id)).href)),
@@ -446,7 +457,8 @@ export function EditableMessage({
     <ContextArea items={items} className="min-w-0 flex-1" nativeOn="a, img, video, input, textarea, [contenteditable=true]" header={canReact ? (close) => <QuickRow messageId={id} close={close} /> : undefined} label="Actions du message">
       <div className="flex items-start justify-between gap-2">
         <span className="flex min-w-0 items-start gap-2">
-          <span className="pt-0.5"><SelectBox kind="message" id={id} /></span>
+          {/* Case de sélection (mode « Sélectionner ») : vide hors sélection, elle ne doit pas décaler le nom. */}
+          <span className="pt-0.5 empty:hidden"><SelectBox kind="message" id={id} /></span>
           {meta}
         </span>
         <div className={`${rightClickActions ? "sm:hidden" : ""} opacity-100 transition sm:absolute sm:-top-4 sm:right-3 sm:z-20 sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/msg:opacity-100 [&:has([aria-expanded=true])]:opacity-100`}>
@@ -466,7 +478,7 @@ export function EditableMessage({
       {reminding && <div className="relative"><ReminderPicker kind="message" id={id} custom={customReminder} onClose={() => { setReminding(false); setCustomReminder(false); }} /></div>}
       {editing && source ? (
         <EditBox id={id} source={source} mentions={mentions} onCancel={() => setEditing(false)} onSave={(html) => editMessage(id, html, isRoot ? subj : undefined, hasCopies && applyCopies)}>
-          {isRoot && <input className="input font-semibold" value={subj} onChange={(e) => setSubj(e.target.value)} placeholder="Objet (facultatif)" aria-label="Objet" />}
+          {isRoot && <input className="input font-semibold" value={subj} onChange={(e) => setSubj(e.target.value)} placeholder="Objet" aria-label="Objet" required />}
           {hasCopies && (
             <label className="flex items-center gap-2 text-xs">
               <input type="checkbox" checked={applyCopies} onChange={(e) => setApplyCopies(e.target.checked)} />
@@ -519,7 +531,7 @@ export function ChatBubble({
   const [readers, setReaders] = useState(false);
   const [reminding, setReminding] = useState(false);
   const [customReminder, setCustomReminder] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<React.ReactNode>(null);
   const { rightClickActions } = usePrefs();
   const openEdit = useCallback(() => setEditing(true), []);
   useEditLast(id, mine && !!source, openEdit);
@@ -558,7 +570,7 @@ export function ChatBubble({
     forward: () => setForwarding(true),
     copyLink: () => { void navigator.clipboard?.writeText(messageLink(id)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); },
     remindCustom: () => { setCustomReminder(true); setReminding(true); },
-    note: (t) => { setNote(t); setTimeout(() => setNote(null), 2500); },
+    note: (t) => { setNote(t); setTimeout(() => setNote(null), typeof t === "string" ? 2500 : 6000); },
     run,
     markUnread: () => markConversationUnread(conversationId, id),
     createTask: () => run(async () => router.push((await createTaskFromMessage("chat", id)).href)),
@@ -570,7 +582,7 @@ export function ChatBubble({
   });
   return (
     <ContextArea items={items} className={`group/bubble flex items-end gap-1.5 ${mine ? "justify-end" : ""}`} nativeOn="a, img, video, input, textarea, [contenteditable=true]" header={(close) => <QuickRow messageId={id} close={close} />} label="Actions du message">
-      <span className="self-center"><SelectBox kind="chat" id={id} /></span>
+      <span className="self-center empty:hidden"><SelectBox kind="chat" id={id} /></span>
       <div className={`relative flex min-w-0 items-start gap-1 ${mine ? "flex-row-reverse" : ""}`}>
         {children}
         {/* Barre de survol au-dessus de la bulle, alignée à droite, sans masquer le nom ni l'heure (ligne au-dessus de la bulle). */}

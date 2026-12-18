@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CircleHelp, Download, Keyboard, Settings, X } from "lucide-react";
+import { Bookmark, CircleHelp, Download, Keyboard, Settings, X } from "lucide-react";
 import { MoreMenu } from "@/components/client/menu";
 import { restartOnboarding } from "@/lib/lotb-actions";
 
@@ -105,6 +105,7 @@ export function HeaderMore() {
         className="rounded p-1.5 text-white/85 hover:bg-white/10 hover:text-white"
         items={[
           { label: "Paramètres", icon: Settings, kbd: "Ctrl+Maj+,", onSelect: () => router.push("/compte") },
+          { label: "Éléments enregistrés", icon: Bookmark, onSelect: () => router.push("/enregistres") },
           { label: "Aide : revoir la prise en main", icon: CircleHelp, onSelect: () => start(async () => { await restartOnboarding(); router.refresh(); }) },
           { label: "Raccourcis clavier", icon: Keyboard, onSelect: () => setDialog("keys") },
           { label: "Installer l’application", icon: Download, hidden: installed, onSelect: () => (installEvent ? void installEvent.prompt().then(() => setInstallEvent(null)) : setDialog("install")) },
