@@ -31,6 +31,10 @@ export type MessageData = {
   saved: { id: string }[];
   /** « Ne plus suivre la conversation » (publication racine, pour la personne qui regarde) */
   threadMutes?: { userId: string }[];
+  /** « Suivre la conversation » demandé explicitement (lot F) */
+  threadFollows?: { userId: string }[];
+  /** La personne qui regarde a répondu dans ce fil (suivi automatique) */
+  viewerReplied?: boolean;
   /** Annonce (lot C3) */
   kind?: string;
   headline?: string | null;
@@ -56,6 +60,7 @@ export function messageInclude(viewerId: string) {
     reactions: { include: { user: { select: { name: true } } }, orderBy: { createdAt: "asc" as const } },
     saved: { where: { userId: viewerId }, select: { id: true } },
     threadMutes: { where: { userId: viewerId }, select: { userId: true } },
+    threadFollows: { where: { userId: viewerId }, select: { userId: true } },
     poll: { include: pollInclude },
   };
 }
@@ -145,7 +150,8 @@ export function MessageItem({
         text={m.body}
         mine={m.authorId === viewerId}
         followable={root && isMember}
-        following={!m.threadMutes?.length}
+        // Suivi : demandé explicitement, ou automatique (ma publication, ou j'y ai répondu), sauf « Ne plus suivre ».
+        following={!m.threadMutes?.length && (!!m.threadFollows?.length || m.authorId === viewerId || !!m.viewerReplied)}
         author={m.author.name}
         date={m.createdAt.toISOString()}
         meta={

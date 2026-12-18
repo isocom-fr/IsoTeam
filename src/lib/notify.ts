@@ -156,6 +156,8 @@ export function notifyChannelMessage(messageId: string) {
           .filter((u) => (u.followStarted && u.id === msg.parent!.authorId) || (u.followReplied && repliers.has(u.id)) || (u.followMentioned && mentionedInThread.has(u.id)))
           .map((u) => u.id),
       );
+      // « Suivre la conversation » demandé explicitement (lot F), même sans avoir publié ni répondu.
+      for (const f of await db.threadFollow.findMany({ where: { messageId: msg.parent.id }, select: { userId: true } })) involved.add(f.userId);
       // Canal « Désactivé » ou « Ne plus suivre la conversation » : pas de notification de réponse (les mentions restent).
       const mutedThread = await db.threadMute.findMany({ where: { messageId: msg.parent.id }, select: { userId: true } });
       const silent = new Set([...off, ...mutedThread.map((r) => r.userId)]);
@@ -164,7 +166,7 @@ export function notifyChannelMessage(messageId: string) {
         const own = u.id === msg.parent.authorId;
         const content = {
           title: `Nouvelle réponse de ${author.name}`,
-          intro: `${own ? "À votre publication" : "Dans une conversation à laquelle vous avez participé"}${msg.parent.subject ? ` « ${msg.parent.subject} »` : ""}, ${where} :`,
+          intro: `${own ? "À votre publication" : repliers.has(u.id) ? "Dans une conversation à laquelle vous avez participé" : "Dans une conversation que vous suivez"}${msg.parent.subject ? ` « ${msg.parent.subject} »` : ""}, ${where} :`,
           quote: plainText(msg.body),
           cta: "Voir la réponse",
           href,

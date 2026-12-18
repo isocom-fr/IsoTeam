@@ -73,8 +73,17 @@ export async function setThreadFollow(messageId: string, follow: boolean) {
   await requireMember(msg.channel.teamId, user.id);
   await assertChannelAccess(msg.channelId, user.id);
   const rootId = msg.parentId ?? msg.id;
-  if (follow) await db.threadMute.deleteMany({ where: { userId: user.id, messageId: rootId } });
-  else await db.threadMute.upsert({ where: { userId_messageId: { userId: user.id, messageId: rootId } }, create: { userId: user.id, messageId: rootId }, update: {} });
+  // Suivre : notifié des réponses à venir même sans avoir publié ni répondu (lot F) ; ne plus suivre : plus aucune réponse notifiée.
+  if (follow)
+    await db.$transaction([
+      db.threadMute.deleteMany({ where: { userId: user.id, messageId: rootId } }),
+      db.threadFollow.upsert({ where: { userId_messageId: { userId: user.id, messageId: rootId } }, create: { userId: user.id, messageId: rootId }, update: {} }),
+    ]);
+  else
+    await db.$transaction([
+      db.threadFollow.deleteMany({ where: { userId: user.id, messageId: rootId } }),
+      db.threadMute.upsert({ where: { userId_messageId: { userId: user.id, messageId: rootId } }, create: { userId: user.id, messageId: rootId }, update: {} }),
+    ]);
   revalidatePath("/", "layout");
 }
 

@@ -120,6 +120,7 @@ model User {
   saved               SavedItem[]
   reminders           Reminder[]
   threadMutes         ThreadMute[]
+  threadFollows       ThreadFollow[]
   chatFiles           ChatFile[]
   scheduled           ScheduledMessage[]
   conversationSections ConversationSection[]
@@ -265,6 +266,7 @@ model Message {
   saved       SavedItem[]
   reminders   Reminder[]
   threadMutes ThreadMute[]
+  threadFollows ThreadFollow[]
   links       MessageLink[]
 
   @@index([channelId, createdAt])
@@ -920,6 +922,19 @@ model ThreadMute {
   @@index([messageId])
 }
 
+/// « Suivre la conversation » demandé explicitement sur une publication (lot F) : notifié des réponses
+/// arrivées après cette date, même sans avoir publié ni répondu.
+model ThreadFollow {
+  userId    String
+  messageId String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@id([userId, messageId])
+  @@index([messageId])
+}
+
 /// Pièce jointe d'une conversation privée (visible des seuls membres de la conversation).
 model ChatFile {
   id             String       @id @default(cuid())
@@ -1068,10 +1083,15 @@ model MessageAck {
 model Absence {
   id          String   @id @default(cuid())
   userId      String
-  /// conges, absent, formation, deplacement, teletravail
+  /// conges, absent, formation, deplacement, teletravail, autre
   kind        String   @default("conges")
   startDay    String
   endDay      String
+  /// Motif libre du type « Autre » (lot F)
+  reason      String?
+  /// Plage horaire HH:MM, heure de Paris, seulement pour une absence d'une seule journée (lot F)
+  startTime   String?
+  endTime     String?
   /// Message affiché à qui écrit pendant l'absence (comme la réponse automatique de Teams)
   message     String?
   /// Saisie par un administrateur pour quelqu'un d'autre

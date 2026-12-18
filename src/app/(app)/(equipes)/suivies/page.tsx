@@ -26,6 +26,8 @@ async function Followed({ searchParams }: PageProps<"/suivies">) {
   const teamIds = (await db.membership.findMany({ where: { userId: user.id }, select: { teamId: true } })).map((m) => m.teamId);
   const mention = { body: { contains: `@${user.name}`, mode: "insensitive" as const } };
   const or = [
+    // « Suivre la conversation » demandé explicitement (lot F).
+    { threadFollows: { some: { userId: user.id } } },
     ...(user.followStarted ? [{ authorId: user.id }] : []),
     ...(user.followReplied ? [{ replies: { some: { authorId: user.id, deletedAt: null } } }] : []),
     ...(user.followMentioned ? [mention, { replies: { some: { ...mention, deletedAt: null } } }] : []),

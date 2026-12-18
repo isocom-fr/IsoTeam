@@ -72,7 +72,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
         ...inMyTeams,
         createdAt: { gte: since },
         authorId: { not: userId },
-        parent: { OR: [{ authorId: userId }, { replies: { some: { authorId: userId } } }], threadMutes: { none: { userId } } },
+        parent: { OR: [{ authorId: userId }, { replies: { some: { authorId: userId } } }, { threadFollows: { some: { userId } } }], threadMutes: { none: { userId } } },
       },
       include: loc,
       orderBy: { createdAt: "desc" },
@@ -140,15 +140,21 @@ export async function loadActivity(user: { id: string; name: string; activityRea
       take: 40 * scale,
     }),
   ]);
-  // Réponses d'un fil que je n'ai pas lancé : seulement celles arrivées après ma première réponse
-  // (pas les réponses antérieures des autres participants, lot F).
+  // Réponses d'un fil que je n'ai pas lancé : seulement celles arrivées après ma première réponse ou après
+  // « Suivre la conversation » (pas les réponses antérieures des autres participants, lot F).
   const replyParents = [...new Set(replies.filter((r) => r.parentId).map((r) => r.parentId!))];
   const roots = replyParents.length ? await db.message.findMany({ where: { id: { in: replyParents } }, select: { id: true, authorId: true } }) : [];
   const startedByOthers = roots.filter((r) => r.authorId !== userId).map((r) => r.id);
-  const firstMine = startedByOthers.length
-    ? await db.message.groupBy({ by: ["parentId"], where: { parentId: { in: startedByOthers }, authorId: userId }, _min: { createdAt: true } })
-    : [];
-  const joinedAt = new Map(firstMine.map((f) => [f.parentId!, f._min.createdAt!]));
+  const [firstMine, explicit] = startedByOthers.length
+    ? await Promise.all([
+        db.message.groupBy({ by: ["parentId"], where: { parentId: { in: startedByOthers }, authorId: userId }, _min: { createdAt: true } }),
+        db.threadFollow.findMany({ where: { userId, messageId: { in: startedByOthers } }, select: { messageId: true, createdAt: true } }),
+      ])
+    : [[], []];
+  const joinedAt = new Map<string, Date>();
+  const join = (id: string, at: Date) => { const cur = joinedAt.get(id); if (!cur || at < cur) joinedAt.set(id, at); };
+  for (const f of firstMine) join(f.parentId!, f._min.createdAt!);
+  for (const f of explicit) join(f.messageId, f.createdAt);
   const othersRoots = new Set(startedByOthers);
   const repliesAfterJoin = replies.filter((r) => !othersRoots.has(r.parentId!) || (joinedAt.has(r.parentId!) && r.createdAt > joinedAt.get(r.parentId!)!));
   const convLabel = (c: { title: string | null; members: { user: { id: string; name: string } }[] }) =>
