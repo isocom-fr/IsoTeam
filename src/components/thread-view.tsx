@@ -11,6 +11,7 @@ import { channelLabel } from "@/components/channel-header";
 import { ackView, MessageItem, messageInclude, visibleTo } from "@/components/message";
 import { ackSummaries } from "@/lib/acks";
 import { Composer } from "@/components/client/composer";
+import { ProposalSlot } from "@/components/proposals";
 import { AutoRefresh, ScrollToBottom } from "@/components/client/misc";
 import { plainText } from "@/lib/emojis";
 
@@ -77,7 +78,10 @@ export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { 
         <div className="shrink-0 border-t border-line bg-paper px-3 py-3 sm:px-6">
           <div className="mx-auto max-w-[920px]">
             {canWrite(root.channel, membership.role, true) ? (
-              <Composer channelId={root.channelId} parentId={root.id} mentions={mentions} placeholder="Répondre dans le thread" />
+              <>
+                <ProposalSlot userId={viewerId} where={{ channelId: root.channelId, parentId: root.id }} />
+                <Composer channelId={root.channelId} parentId={root.id} mentions={mentions} placeholder="Répondre dans le thread" />
+              </>
             ) : (
               <p className="text-center text-sm text-muted">Canal modéré : seuls les propriétaires de l’équipe peuvent répondre.</p>
             )}

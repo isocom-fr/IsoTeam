@@ -201,8 +201,11 @@ export function CardModal({
   me,
   manager,
   cardPrefix,
+  proposals,
 }: {
   cardPrefix: string;
+  /** Propositions d'agent IA en attente sur la carte (lot E3 bis), rendues par le serveur */
+  proposals?: React.ReactNode;
   me: Person;
   manager: boolean;
   card: CardDetail;
@@ -284,6 +287,7 @@ export function CardModal({
           ) : (
             <h2 id="card-title" className="mt-1 font-display text-xl font-bold text-navy">{card.name}</h2>
           )}
+          {proposals && <div className="mt-3">{proposals}</div>}
 
           <div className="mt-4 flex flex-wrap gap-x-8 gap-y-4">
             <div>

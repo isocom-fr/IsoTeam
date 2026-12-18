@@ -2,6 +2,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { getBoardAccess } from "@/lib/tasks";
 import { actionText } from "@/lib/task-history";
+import { ProposalSlot } from "@/components/proposals";
 import { IconBack } from "@/components/icons";
 import { ActivityFeed } from "@/components/client/tasks/card-sections";
 import { AutoRefresh } from "@/components/client/misc";
@@ -55,6 +56,7 @@ export async function TaskCardPane({ cardId, viewer, backHref }: { cardId: strin
             {card.dueDate && <span>Échéance : {card.dueDate.toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Paris" })}{card.dueCompleted ? " (terminée)" : ""}</span>}
             {items.length > 0 && <span>Checklists : {items.filter((i) => i.done).length}/{items.length}</span>}
           </p>
+          <div className="mt-3"><ProposalSlot userId={viewer.id} where={{ cardId: card.id }} cards /></div>
           {card.description && <p className="mt-2 line-clamp-6 whitespace-pre-wrap rounded-md border border-line bg-white p-3 text-sm">{card.description}</p>}
           <ActivityFeed cardId={card.id} entries={entries} people={[...people.values()].filter((p) => p.id !== viewer.id)} me={person(viewer)} canModerate={access.manager} />
         </div>

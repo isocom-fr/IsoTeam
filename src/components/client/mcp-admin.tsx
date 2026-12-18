@@ -1,0 +1,76 @@
+"use client";
+
+import { useTransition } from "react";
+import { mcpAdminRevokeToken, mcpGrant, mcpRevoke, mcpSetEnabled, mcpSetRights } from "@/lib/mcp-admin-actions";
+
+function run(start: (cb: () => Promise<void>) => void, fn: () => Promise<void>) {
+  start(async () => {
+    try {
+      await fn();
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Une erreur est survenue.");
+    }
+  });
+}
+
+/** Interrupteur général des agents IA. */
+export function McpSwitch({ enabled }: { enabled: boolean }) {
+  const [pending, start] = useTransition();
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={enabled}
+      disabled={pending}
+      onClick={() => {
+        if (!enabled && !confirm("Ouvrir les agents IA ? Seules les personnes que vous autorisez ensuite pourront s’en servir.")) return;
+        if (enabled && !confirm("Couper les agents IA pour tout le monde ? Les agents connectés seront refusés immédiatement.")) return;
+        run(start, () => mcpSetEnabled(!enabled));
+      }}
+      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition ${enabled ? "bg-brand" : "bg-line"} disabled:opacity-60`}
+    >
+      <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition ${enabled ? "translate-x-6" : "translate-x-1"}`} />
+      <span className="sr-only">{enabled ? "Activés" : "Coupés"}</span>
+    </button>
+  );
+}
+
+/** Autoriser / retirer une personne et ses droits d'écriture. */
+export function McpAccessControls({ userId, name, granted, canPropose, canManageTasks }: { userId: string; name: string; granted: boolean; canPropose: boolean; canManageTasks: boolean }) {
+  const [pending, start] = useTransition();
+  if (!granted)
+    return (
+      <button type="button" disabled={pending} className="btn btn-outline h-8 px-3 text-sm" onClick={() => run(start, () => mcpGrant(userId))}>
+        Autoriser
+      </button>
+    );
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <label className="flex items-center gap-1.5 text-sm">
+        <input type="checkbox" checked={canPropose} disabled={pending} onChange={(e) => run(start, () => mcpSetRights(userId, { canPropose: e.target.checked }))} />
+        Peut proposer des messages
+      </label>
+      <label className="flex items-center gap-1.5 text-sm">
+        <input type="checkbox" checked={canManageTasks} disabled={pending} onChange={(e) => run(start, () => mcpSetRights(userId, { canManageTasks: e.target.checked }))} />
+        Peut créer et modifier des tâches
+      </label>
+      <button
+        type="button"
+        disabled={pending}
+        className="btn btn-outline h-8 px-3 text-sm text-red-700"
+        onClick={() => confirm(`Retirer l’accès aux agents IA à ${name} ? Tous ses jetons seront révoqués.`) && run(start, () => mcpRevoke(userId))}
+      >
+        Retirer
+      </button>
+    </div>
+  );
+}
+
+export function McpRevokeTokenButton({ tokenId, label }: { tokenId: string; label: string }) {
+  const [pending, start] = useTransition();
+  return (
+    <button type="button" disabled={pending} className="text-xs text-red-700 hover:underline" onClick={() => confirm(`Révoquer le jeton « ${label} » ?`) && run(start, () => mcpAdminRevokeToken(tokenId))}>
+      Révoquer
+    </button>
+  );
+}

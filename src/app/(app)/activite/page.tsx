@@ -7,6 +7,7 @@ import { Avatar, EmptyState, PageSkeleton } from "@/components/ui";
 import { ThreadView } from "@/components/thread-view";
 import { ConversationView } from "@/components/conversation-view";
 import { TaskCardPane } from "@/components/task-card-pane";
+import { ProposalSlot } from "@/components/proposals";
 import { LocalTime } from "@/components/client/misc";
 
 export const metadata = { title: "Activité" };
@@ -83,6 +84,11 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
           </div>
         </div>
         <ul id="activity-list" className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+          {(filtre === "tout" || filtre === "taches") && (
+            <li className="pt-2 empty:hidden">
+              <ProposalSlot userId={user.id} where={{ cardId: { not: null } }} cards />
+            </li>
+          )}
           {items.length === 0 && (
             <li className="p-4">
               <EmptyState title={filtre === "non-lus" ? "Tout est lu" : filtre === "taches" ? "Aucune notification de tâche" : "Rien de neuf"}>

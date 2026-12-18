@@ -1,4 +1,5 @@
 import { ScheduledList } from "@/components/client/schedule";
+import { ProposalSlot } from "@/components/proposals";
 import { htmlToText, sanitizeRich } from "@/lib/rich";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -160,6 +161,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
             </p>
           )}
           <ScheduledList items={scheduled.map((x) => ({ id: x.id, sendAt: x.sendAt.toISOString(), text: x.subject || plainText(htmlToText(sanitizeRich(x.html))), error: x.error, html: sanitizeRich(x.html), important: x.important, subject: x.subject, conversationId: null, channelId: channel.id }))} />
+          <ProposalSlot userId={user.id} where={{ channelId: channel.id }} />
           {oldestFirst ? older_ : newPost}
           {threads.length === 0 ? (
             <EmptyState title={`Bienvenue dans ${channelLabel(channel)}`}>

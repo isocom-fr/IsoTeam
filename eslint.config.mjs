@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Banc d'essai local du lot E (tsconfig et client Prisma propres)
+    "scripts/mcp-recette/**",
   ]),
 ]);
 

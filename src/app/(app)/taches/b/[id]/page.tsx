@@ -8,6 +8,7 @@ import { Avatar, PageSkeleton } from "@/components/ui";
 import { Board, CardTile, DueBadge, LabelChip, type CardData, type DueInfo, type ListData } from "@/components/client/tasks/board";
 import { BoardToolbar, EmptyTrashButton, ShelvedCardActions } from "@/components/client/tasks/toolbar";
 import { CardModal, type CardDetail } from "@/components/client/tasks/card-modal";
+import { ProposalSlot } from "@/components/proposals";
 import { BoardMenu, FavoriteStar, NewBoardButton, ShareBoard } from "@/components/client/tasks/bits";
 import { AutoRefresh } from "@/components/client/misc";
 import { actionText } from "@/lib/task-history";
@@ -387,6 +388,7 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
           targets={editableTargets.map((b) => ({ boardId: b.id, boardName: b.name, lists: b.lists }))}
           me={meAsPerson}
           manager={manager}
+          proposals={<ProposalSlot userId={user.id} where={{ cardId: detail.id }} cards />}
         />
       )}
       <AutoRefresh ms={15000} />

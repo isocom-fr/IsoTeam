@@ -152,6 +152,14 @@ Règles appliquées :
 - Non repris : images de fond de projet (dégradé par défaut), réglages personnels de Planka, webhooks.
 - **Relançable** : chaque élément importé est noté dans la table `ImportMap` ; un nouveau passage n'ajoute que ce qui manque et ne modifie pas ce qui a déjà été importé.
 
+## Agents IA (MCP)
+Serveur MCP intégré à l'adresse `/api/mcp`, pour Claude Code (jeton personnel) et Claude.ai (connecteur OAuth). Fermé par défaut.
+- Administration › Agents IA (MCP) : ouvrir l'interrupteur, autoriser les personnes une par une, cocher « Peut proposer des messages » et « Peut créer et modifier des tâches », exclure des équipes ou des canaux, consulter le journal des appels.
+- Mon compte › Agents IA (visible seulement pour une personne autorisée) : accepter l'avertissement, choisir les conversations visibles, créer ou révoquer un jeton (la commande Claude Code est affichée avec le jeton, une seule fois).
+- L'agent lit avec les droits de la personne et ne publie jamais seul : ses messages, réactions, affectations et commentaires sont des propositions validées dans IsoTeams.
+- Connecteur Claude.ai : voir `docs/connecteur-claude.md`.
+- Recette locale (base de test uniquement) : `bash scripts/mcp-recette/setup.sh` puis `bash scripts/mcp-recette/run.sh`.
+
 ## Raccourcis de la barre latérale
 
 Ordre de la barre latérale : Notifications, Messages, Équipes, Tâches, Agenda, Administration (admins seulement), puis, après un séparateur, les raccourcis externes.

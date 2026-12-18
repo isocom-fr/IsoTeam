@@ -17,6 +17,7 @@ import { DEVICE_CHANNELS, getDevicePolicies } from "@/lib/device-policy";
 import { getStorage } from "@/lib/storage";
 import { getLogo, LOGO_MAX_BYTES, LOGO_TYPES } from "@/lib/branding";
 import { normalizeExt } from "@/lib/phone-ext";
+import { revokeAllMcp } from "@/lib/mcp/core";
 import type { FormState } from "@/lib/actions";
 
 const AVATAR_COLORS = ["#1E304F", "#F2535F", "#E7711B", "#2A4470", "#B9403B", "#3E7C6B", "#7A4E9C", "#2B6CB0"];
@@ -116,6 +117,8 @@ export async function adminSetActive(userId: string, active: boolean) {
   if (active && target.deletedAt) throw new Error("Un compte supprimé ne peut pas être réactivé.");
   if (!active && target.role === "ADMIN" && (await activeAdminCount(userId)) === 0) throw new Error("Il doit rester au moins un administrateur actif.");
   await db.user.update({ where: { id: userId }, data: { active } });
+  // Désactivation : tous les jetons d'agent IA sont révoqués (lot E, principe 4).
+  if (!active) await revokeAllMcp(userId);
   if (target.active !== active) await audit({ actorId: admin.id, action: active ? "user.activate" : "user.deactivate", targetType: "user", targetId: userId, targetName: target.name });
   done();
 }
@@ -161,7 +164,9 @@ export async function adminDeleteUser(userId: string, confirmName: string) {
     db.taskCardMember.deleteMany({ where: { userId } }),
     db.googleToken.deleteMany({ where: { userId } }),
     db.pushSubscription.deleteMany({ where: { userId } }),
+    db.mcpAccess.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date(), canPropose: false, canManageTasks: false } }),
   ]);
+  await revokeAllMcp(userId);
   await audit({ actorId: admin.id, action: "user.delete", targetType: "user", targetId: userId, targetName: target.name, before: { email: target.email, role: target.role } });
   done();
   redirect("/admin");
