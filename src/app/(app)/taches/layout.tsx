@@ -7,6 +7,7 @@ import { projectBackground } from "@/lib/task-colors";
 import { Skeleton } from "@/components/ui";
 import { ChannelLink } from "@/components/client/nav";
 import { IconPlus } from "@/components/icons";
+import { CollapsiblePanel, PanelToggle } from "@/components/client/collapsible-panel";
 
 /** Panneau « Tâches » : vues, projets et leurs tableaux visibles. */
 async function TasksPanel() {
@@ -24,9 +25,13 @@ async function TasksPanel() {
     <div className="flex h-full flex-col">
       <div className="flex h-14 shrink-0 items-center justify-between px-4">
         <h1 className="screen-title">Tâches</h1>
-        <Link href="/taches?nouveau=1" className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text" title="Créer un projet" aria-label="Créer un projet">
-          <IconPlus width={18} height={18} />
-        </Link>
+        <span className="flex items-center gap-0.5">
+          <Link href="/taches?nouveau=1" className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text" title="Créer un projet" aria-label="Créer un projet">
+            <IconPlus width={18} height={18} />
+          </Link>
+          {/* Replier la colonne (lot H), à droite du « + ». */}
+          <PanelToggle />
+        </span>
       </div>
       <nav className="scrollbar-thin flex-1 overflow-y-auto px-2 pb-4" aria-label="Projets et tableaux">
         <ChannelLink href="/taches" exact><span aria-hidden="true">▦</span> Tous les projets</ChannelLink>
@@ -65,13 +70,16 @@ function PanelSkeleton() {
 
 export default function TachesLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-0 flex-1">
-      <aside className="hidden w-[260px] shrink-0 border-r border-line bg-panel lg:block">
+    <CollapsiblePanel
+      id="taches"
+      label="la liste des projets"
+      panel={
         <Suspense fallback={<PanelSkeleton />}>
           <TasksPanel />
         </Suspense>
-      </aside>
-      <section className="flex min-w-0 flex-1 flex-col">{children}</section>
-    </div>
+      }
+    >
+      {children}
+    </CollapsiblePanel>
   );
 }
