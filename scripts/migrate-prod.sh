@@ -32,8 +32,9 @@ npx prisma migrate status || true
 echo "› Application"
 npx prisma migrate deploy
 # Script de reprise facultatif, lancé après les migrations (ex. : scripts/index-links.ts).
+# Les arguments suivants sont transmis au script (ex. : scripts/import-teams-export.ts --appliquer).
 if [ "${1:-}" != "" ]; then
-  echo "› Script $1"
-  npx tsx "$1"
+  echo "› Script $*"
+  npx tsx "$@"
 fi
 echo "✓ Terminé"

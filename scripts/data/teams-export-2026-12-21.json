@@ -1,0 +1,185 @@
+{
+  "source": "Export Microsoft Teams du 21/12/2026 (TeamsList, UsersList)",
+  "users": [
+    {
+      "email": "anais@iso-com.fr",
+      "name": "Anaïs Guerlais",
+      "teamsDisplayName": "Anaïs"
+    },
+    {
+      "email": "benoit@iso-com.fr",
+      "name": "Benoit Berlin",
+      "teamsDisplayName": "Benoit"
+    },
+    {
+      "email": "marlon@iso-com.fr",
+      "name": "Marlon Hamon",
+      "teamsDisplayName": "Marlon"
+    },
+    {
+      "email": "aminata@iso-com.fr",
+      "name": "Aminata Cisse",
+      "teamsDisplayName": "Aminata"
+    },
+    {
+      "email": "matthieu@iso-com.fr",
+      "name": "Matthieu Alliot",
+      "teamsDisplayName": "Matthieu"
+    },
+    {
+      "email": "amaury@iso-com.fr",
+      "name": "Amaury Rondeau",
+      "teamsDisplayName": "Amaury"
+    },
+    {
+      "email": "aurelie@iso-com.fr",
+      "name": "Aurélie",
+      "teamsDisplayName": "Aurélie"
+    },
+    {
+      "email": "marine@iso-com.fr",
+      "name": "Marine",
+      "teamsDisplayName": "Marine"
+    },
+    {
+      "email": "antoine@iso-com.fr",
+      "name": "Antoine",
+      "teamsDisplayName": "Antoine"
+    },
+    {
+      "email": "erwan@iso-com.fr",
+      "name": "Erwan Le Digabel",
+      "teamsDisplayName": "Erwan"
+    },
+    {
+      "email": "o.jan@iso-com.fr",
+      "name": "Olivier Jan",
+      "teamsDisplayName": "Olivier"
+    },
+    {
+      "email": "louis@iso-com.fr",
+      "name": "Louis Lo Forté",
+      "teamsDisplayName": "Louis"
+    },
+    {
+      "email": "camille@iso-com.fr",
+      "name": "Camille De Villedon",
+      "teamsDisplayName": "Camille"
+    },
+    {
+      "email": "benoit.t@iso-com.fr",
+      "name": "Benoit Tancrel",
+      "teamsDisplayName": "Benoit T"
+    },
+    {
+      "email": "tahis@iso-com.fr",
+      "name": "Tahis Salaud",
+      "teamsDisplayName": "Tahis"
+    },
+    {
+      "email": "gildas@iso-com.fr",
+      "name": "Gildas Kergosien",
+      "teamsDisplayName": "Gildas"
+    },
+    {
+      "email": "alexandre@iso-com.fr",
+      "name": "Alexandre Seveno",
+      "teamsDisplayName": "Alexandre"
+    },
+    {
+      "email": "boris@iso-com.fr",
+      "name": "Boris Themanns",
+      "teamsDisplayName": "Boris"
+    }
+  ],
+  "teams": [
+    {
+      "name": "ACTIVITE OCTOBRE",
+      "description": "",
+      "visibility": "PRIVATE",
+      "standardChannels": 2,
+      "privateChannels": 0,
+      "members": 4
+    },
+    {
+      "name": "ADMINISTRATIF - RH",
+      "description": "Canal pour échange entre direction et assistantes de gestion",
+      "visibility": "PRIVATE",
+      "standardChannels": 4,
+      "privateChannels": 0,
+      "members": 4
+    },
+    {
+      "name": "Evènements ISOCOM ( JPO )",
+      "description": "Gérez les tâches, les documents et collaborez sur tous les éléments dont vous avez besoin pour réaliser un événement stimulant. Invitez des utilisateurs à collaborer de manière sécurisée à l’intérieur et à l’extérieur de votre entreprise.",
+      "visibility": "PRIVATE",
+      "standardChannels": 7,
+      "privateChannels": 0,
+      "members": 4
+    },
+    {
+      "name": "EXPEDITIONS - LIVRAISONS",
+      "description": "Tout ce qui attrait aux expéditions et aux livraisons de marchandises",
+      "visibility": "PRIVATE",
+      "standardChannels": 7,
+      "privateChannels": 0,
+      "members": 14
+    },
+    {
+      "name": "FLUX DE PRODUCTION TOUS PÔLES",
+      "description": "Canal relatif au traitement des commandes",
+      "visibility": "PRIVATE",
+      "standardChannels": 6,
+      "privateChannels": 0,
+      "members": 18
+    },
+    {
+      "name": "GERANCE - Réflexion Stratégique",
+      "description": "Tout ce qui nous concerne tous les 2",
+      "visibility": "PRIVATE",
+      "standardChannels": 11,
+      "privateChannels": 0,
+      "members": 2
+    },
+    {
+      "name": "ISOCOM - Vie de l'entreprise",
+      "description": "ISOCOM - tout ce qui attrait de près ou de loin à la vie de l'entreprise",
+      "visibility": "PUBLIC",
+      "standardChannels": 12,
+      "privateChannels": 2,
+      "members": 15
+    },
+    {
+      "name": "PAO - COMMUNICATION - SITES",
+      "description": "PAO - COMMUNICATION",
+      "visibility": "PRIVATE",
+      "standardChannels": 5,
+      "privateChannels": 0,
+      "members": 12
+    },
+    {
+      "name": "POLE COMMERCIAL - NEGOCE ET PRODUCTION",
+      "description": "Pôle Commercial - Négoce Objets Publicitaires et Production",
+      "visibility": "PRIVATE",
+      "standardChannels": 15,
+      "privateChannels": 0,
+      "members": 11
+    },
+    {
+      "name": "POLE PROD ADHESIFS TEXTILES SUBLI",
+      "description": "Pôle production Adhésifs, bâches, Roll up, Sublimation",
+      "visibility": "PRIVATE",
+      "standardChannels": 6,
+      "privateChannels": 0,
+      "members": 9
+    },
+    {
+      "name": "POLE PRODUCTION BADGES",
+      "description": "Production badges, porte-clés, pin's, etc...",
+      "visibility": "PRIVATE",
+      "standardChannels": 7,
+      "privateChannels": 0,
+      "members": 16
+    }
+  ]
+}
