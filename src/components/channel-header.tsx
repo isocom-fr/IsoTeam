@@ -1,3 +1,4 @@
+import { colorEmoji } from "@/lib/emoji";
 import Link from "next/link";
 import { TeamBadge } from "@/components/ui";
 import { IconSettings } from "@/components/icons";
@@ -7,7 +8,8 @@ import { ChannelSearch } from "@/components/client/conversation-tools";
 import { ChannelHeaderMenu, type ChannelMenuData } from "@/components/client/channel-sidebar";
 
 export function channelLabel(c: { name: string; isDefault?: boolean }) {
-  return c.isDefault ? "Général" : c.name;
+  // Symboles émoji (⚠…) en couleur, comme dans Teams (lot G).
+  return c.isDefault ? "Général" : colorEmoji(c.name);
 }
 
 export function ChannelHeader({

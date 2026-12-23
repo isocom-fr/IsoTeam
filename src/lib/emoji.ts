@@ -59,10 +59,27 @@ export function searchEmojis(q: string, limit = 96) {
 /** Séquences d'émojis dans un texte (avec variantes, couleurs de peau, combinaisons ZWJ, drapeaux, touches). */
 export const EMOJI_RE = /(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}\uFE0F?|[\u{1F3FB}-\u{1F3FF}])*|[\u{1F1E6}-\u{1F1FF}]{2}|[#*0-9]\uFE0F?\u20E3)/gu;
 
-/** Émoji « graphique » : on laisse en texte les symboles comme ©, ®, ™ ou ↔ quand ils n'ont pas la variante émoji. */
+/** Symboles laissés en texte : ©, ®, ™ (Teams dessine en couleur les autres, flèches ➡ comprises). */
+const TEXT_SYMBOLS = new Set([..."©®™"]);
+
+/**
+ * Émoji « graphique » affiché en image Fluent (en couleur). Comme dans Teams (lot G), les symboles émoji
+ * à présentation texte par défaut (⚠, ☎, ✔, ❤…) sont aussi en couleur ; seuls ©, ® et ™ restent en texte.
+ */
 export function emojiImage(e: string) {
-  const graphic = (e.codePointAt(0) ?? 0) >= 0x1f000 || e.includes("\uFE0F") || e.includes("\u20E3") || e.includes("\u200D");
-  return graphic ? emojiFile(e) : null;
+  const first = String.fromCodePoint(e.codePointAt(0) ?? 0);
+  if (TEXT_SYMBOLS.has(first) && !e.includes("\uFE0F")) return null;
+  return emojiFile(e);
+}
+
+/**
+ * Texte brut (noms de canaux, d'équipes…) : ajoute le sélecteur de variante émoji (U+FE0F) aux symboles
+ * à présentation texte par défaut, pour que le navigateur les dessine en couleur comme Teams (lot G).
+ */
+export function colorEmoji(text: string) {
+  return text.replace(/(\p{Extended_Pictographic})(?![\uFE0E\uFE0F\u200D\u{1F3FB}-\u{1F3FF}])/gu, (c) =>
+    TEXT_SYMBOLS.has(c) || /\p{Emoji_Presentation}/u.test(c) ? c : `${c}\uFE0F`,
+  );
 }
 
 /** Remplace, dans du HTML déjà nettoyé, les émojis du texte par leur image Fluent (les balises ne sont pas touchées). */
