@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { db } from "@/lib/db";
 
 /**
@@ -39,7 +40,8 @@ export type DevicePolicyValue = { enabled: boolean; defaultOn: boolean; locked: 
 export type DevicePolicies = Record<DeviceChannel, DevicePolicyValue>;
 type Prefs = Partial<Record<DeviceField, boolean | null>>;
 
-export async function getDevicePolicies(): Promise<DevicePolicies> {
+/** Lu une seule fois par requête (la mise en page et la page le demandent toutes les deux, audit React du 23/12/2026). */
+export const getDevicePolicies = cache(async (): Promise<DevicePolicies> => {
   const rows = await db.devicePolicy.findMany();
   const out = {} as DevicePolicies;
   for (const c of DEVICE_CHANNELS) {
@@ -47,7 +49,7 @@ export async function getDevicePolicies(): Promise<DevicePolicies> {
     out[c.channel] = { enabled: r?.enabled ?? true, defaultOn: r?.defaultOn ?? true, locked: r?.locked ?? false };
   }
   return out;
-}
+});
 
 /** Le canal est-il actif pour cette personne ? Coupé par l'administrateur : non ; verrouillé : la valeur imposée. */
 export function wantsDevice(user: Prefs, channel: DeviceChannel, policies: DevicePolicies): boolean {

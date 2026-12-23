@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { adminAddTeamMembers } from "@/lib/admin-actions";
-import { PeoplePicker, type Person } from "@/components/client/chat";
+import { PeoplePicker, type Person } from "@/components/client/people-picker";
 import { errorText } from "@/lib/user-error";
 
 /** Champ mot de passe provisoire avec génération aléatoire et affichage en clair. */

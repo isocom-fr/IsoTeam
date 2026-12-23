@@ -88,9 +88,11 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
   ) as Record<Section, number>;
   // Tous les mots doivent être présents (n'importe quel ordre), sans accents ni majuscules : colonnes searchText générées par Postgres.
   const all = (field = "searchText") => words.map((w) => ({ [field]: { contains: w } }));
-  const teamIds = (await db.membership.findMany({ where: { userId: user.id }, select: { teamId: true } })).map((m) => m.teamId);
-  // Historique partagé à l'ajout (lot C3) : dans ces conversations, rien avant la date d'arrivée.
-  const limited = await db.conversationMember.findMany({ where: { userId: user.id, historyFrom: { not: null } }, select: { conversationId: true, historyFrom: true } });
+  // Équipes et historique partagé à l'ajout (lot C3 : dans ces conversations, rien avant la date d'arrivée), lus ensemble.
+  const [teamIds, limited] = await Promise.all([
+    db.membership.findMany({ where: { userId: user.id }, select: { teamId: true } }).then((r) => r.map((m) => m.teamId)),
+    db.conversationMember.findMany({ where: { userId: user.id, historyFrom: { not: null } }, select: { conversationId: true, historyFrom: true } }),
+  ]);
   const chatScope = {
     OR: [
       { conversation: { members: { some: { userId: user.id, historyFrom: null } } } },
@@ -102,9 +104,11 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
   // L'onglet suit la recherche (nouvelle recherche, « Plus de résultats »).
   if (tab !== "tout") filters.onglet = tab;
   const personFilter = { active: true, AND: words.map((w) => ({ OR: [{ name: { contains: w, mode: "insensitive" as const } }, { email: { contains: w, mode: "insensitive" as const } }, { title: { contains: w, mode: "insensitive" as const } }, { department: { contains: w, mode: "insensitive" as const } }] })) };
-  const [people, channels] = q.length < 2 || words.length === 0
-    ? [[], []]
-    : await Promise.all([
+  const none = q.length < 2 || words.length === 0;
+  // Personnes et canaux, puis messages, fichiers et cartes : les deux groupes partent en même temps (audit React du 23/12/2026).
+  const peopleP = none
+    ? null
+    : Promise.all([
         wants("personnes") && !f.dans ? db.user.findMany({ where: personFilter, select: { id: true, name: true, title: true, department: true, avatarColor: true }, orderBy: { name: "asc" }, take: tab === "tout" ? 6 : 50 }) : Promise.resolve([]),
         wants("canaux") && !f.de ? db.channel.findMany({
           where: { team: { OR: [{ id: { in: teamIds } }, { visibility: "PUBLIC" }] }, ...channelVisibleWhere(user.id), AND: words.map((w) => ({ OR: [{ name: { contains: w, mode: "insensitive" as const } }, { description: { contains: w, mode: "insensitive" as const } }, { team: { name: { contains: w, mode: "insensitive" as const } } }] })) },
@@ -113,9 +117,9 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
           take: tab === "tout" ? 6 : 50,
         }) : Promise.resolve([]),
       ]);
-  const [messages, files, chats, cards] = q.length < 2 || words.length === 0
-    ? [[], [], [], []]
-    : await Promise.all([
+  const resultsP = none
+    ? null
+    : Promise.all([
         skipChannels || !wants("messages") ? Promise.resolve([]) : db.message.findMany({
           where: {
             channel: { teamId: { in: dansType === "t" && teamIds.includes(dansId) ? [dansId] : teamIds }, ...channelVisibleWhere(user.id) },
@@ -185,6 +189,9 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
           take: counts.taches + 1,
         }),
       ]);
+  const [pc, rs] = await Promise.all([peopleP, resultsP]);
+  const [people, channels] = pc ?? [[], []];
+  const [messages, files, chats, cards] = rs ?? [[], [], [], []];
   const more = { equipes: messages.length > counts.equipes, fichiers: files.length > counts.fichiers, messages: chats.length > counts.messages, taches: cards.length > counts.taches };
   const msgs = messages.slice(0, counts.equipes);
   const fils = files.slice(0, counts.fichiers);

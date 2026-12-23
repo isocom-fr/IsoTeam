@@ -2,7 +2,7 @@ import { bodyTooLarge } from "@/lib/upload-limit";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { auth } from "@/auth";
+import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
 import { getStorage, logStorageError } from "@/lib/storage";
 import { visibleProjectsWhere } from "@/lib/tasks";
@@ -11,13 +11,7 @@ import { BG_IMAGE_PREFIX, bgImageKey } from "@/lib/task-colors";
 const TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif" };
 const MAX_BYTES = 8 * 1024 * 1024;
 
-async function currentUser() {
-  const session = await auth();
-  const id = session?.user?.id;
-  if (!id) return null;
-  const user = await db.user.findUnique({ where: { id } });
-  return user?.active ? user : null;
-}
+const currentUser = apiUser;
 
 /** Image de fond d'un projet de tâches (lot G, comme Planka) : servie aux personnes qui voient le projet. */
 export async function GET(_: Request, ctx: RouteContext<"/api/taches/fond/[id]">) {

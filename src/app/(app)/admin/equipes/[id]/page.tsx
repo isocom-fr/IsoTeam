@@ -14,11 +14,11 @@ async function TeamAdmin({ params }: { params: PageProps<"/admin/equipes/[id]">[
   const { id } = await params;
   const team = await db.team.findUnique({
     where: { id },
-    include: { memberships: { include: { user: true }, orderBy: [{ role: "asc" }, { user: { name: "asc" } }] } },
+    include: { memberships: { include: { user: { select: { id: true, name: true, email: true, avatarColor: true, active: true } } }, orderBy: [{ role: "asc" }, { user: { name: "asc" } }] } },
   });
   if (!team) notFound();
   const memberIds = new Set(team.memberships.map((m) => m.userId));
-  const others = await db.user.findMany({ where: { active: true, id: { notIn: [...memberIds] } }, orderBy: { name: "asc" } });
+  const others = await db.user.findMany({ where: { active: true, id: { notIn: [...memberIds] } }, orderBy: { name: "asc" }, select: { id: true, name: true, avatarColor: true, title: true } });
   const people = others.map((u) => ({ id: u.id, name: u.name, color: u.avatarColor, title: u.title }));
   const priv = team.visibility === "PRIVATE";
 

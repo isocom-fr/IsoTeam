@@ -5,10 +5,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { FileText, Hash, ListTodo, MessageCircle, MessagesSquare, Search, Users } from "lucide-react";
 import { normSearch, searchWords } from "@/lib/search-norm";
 import { Avatar } from "@/components/ui";
+import type { QuickItem, QuickRecent, QuickResponse, SuggestMessage, SuggestResponse } from "@/lib/api-types";
+import { readJson } from "@/lib/read-json";
 
-type QuickItem = { kind: "conversation" | "canal" | "personne"; label: string; hint: string; href: string };
-type Recent = { id: string; name: string; color: string };
-type Msg = { id: string; author: string; at: string; text: string; where: string; href: string };
+type Recent = QuickRecent;
+type Msg = SuggestMessage;
 
 const SCOPES: [string, string, typeof Search][] = [
   ["messages", "Messages", MessagesSquare],
@@ -66,8 +67,8 @@ export function LiveSearch() {
   useEffect(() => {
     if (!open) return;
     fetch("/api/quick", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : { items: [], recent: [] }))
-      .then((d: { items: QuickItem[]; recent?: Recent[] }) => {
+      .then((r) => readJson<QuickResponse>(r, { items: [], recent: [] }))
+      .then((d) => {
         setItems(d.items);
         setRecent(d.recent ?? []);
       })
@@ -78,8 +79,8 @@ export function LiveSearch() {
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       fetch(`/api/search/suggest?q=${encodeURIComponent(term)}`, { signal: ctrl.signal, cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : { results: [] }))
-        .then((d: { results: Msg[] }) => setMsgs(d.results))
+        .then((r) => readJson<SuggestResponse>(r, { results: [] }))
+        .then((d) => setMsgs(d.results))
         .catch(() => {});
     }, 200);
     return () => {

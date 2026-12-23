@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { db } from "@/lib/db";
 
 /** Types d'e-mails réglables : valeur par défaut et verrouillage fixés par l'administrateur, choix personnel sinon. */
@@ -16,7 +17,8 @@ export type Policy = { defaultOn: boolean; locked: boolean };
 export type Policies = Record<EmailKind, Policy>;
 type Prefs = Partial<Record<EmailField, boolean | null>>;
 
-export async function getPolicies(): Promise<Policies> {
+/** Lu une seule fois par requête (la mise en page et la page le demandent toutes les deux, audit React du 23/12/2026). */
+export const getPolicies = cache(async (): Promise<Policies> => {
   const rows = await db.emailPolicy.findMany();
   const out = {} as Policies;
   for (const k of EMAIL_KINDS) {
@@ -24,7 +26,7 @@ export async function getPolicies(): Promise<Policies> {
     out[k.kind] = { defaultOn: r?.defaultOn ?? true, locked: r?.locked ?? false };
   }
   return out;
-}
+});
 
 /** La personne reçoit-elle ce type d'e-mail ? Verrouillé : la valeur de l'administrateur s'impose. */
 export function wants(user: Prefs, kind: EmailKind, policies: Policies): boolean {

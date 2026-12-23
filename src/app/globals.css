@@ -299,3 +299,9 @@ input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:foc
 .dark .rail-tile[aria-current="page"] { background-color: rgb(242 83 95 / 0.22); color: #fff; box-shadow: none; }
 .dark .rail-tile:not([aria-current="page"]):hover { background-color: rgb(242 83 95 / 0.12); color: #fff; }
 .dark .rail-mark { background-color: #f2535f; }
+
+/* Colonne repliable (collapsible-panel.tsx) : bande ou colonne choisie avant le premier affichage, sans saut. */
+@media (min-width: 64rem) {
+  html.panel-collapsed-taches [data-panel="taches"] > .panel-strip { display: flex; }
+  html.panel-collapsed-taches [data-panel="taches"] > .panel-aside { display: none; }
+}

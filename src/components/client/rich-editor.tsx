@@ -13,7 +13,6 @@ import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
 import { Suggestion } from "@tiptap/suggestion";
 import { PluginKey } from "@tiptap/pm/state";
-import { emojiSuggestions } from "@/lib/emoji-codes";
 import { Emoji } from "@/components/emoji";
 import { usePrefs } from "@/components/client/prefs";
 import { ALargeSmall, Baseline, Bold, Ellipsis, Heading1, Heading2, Heading3, Highlighter, IndentDecrease, IndentIncrease, Italic, Link2, List, ListOrdered, Minus, Pilcrow, Quote, RemoveFormatting, SquareCode, Strikethrough, Subscript as SubIcon, Superscript as SupIcon, Table as TableIcon, Trash2, Underline, type LucideIcon } from "lucide-react";
@@ -158,7 +157,8 @@ export function RichEditor({
             pluginKey: new PluginKey("emojiCodes"),
             char: ":",
             allowSpaces: false,
-            items: ({ query }) => (query.length >= 2 ? emojiSuggestions(query, 7) : []),
+            // Catalogue chargé à la première suggestion seulement (140 Ko, audit React du 23/12/2026).
+            items: async ({ query }) => (query.length >= 2 ? (await import("@/lib/emoji-codes")).emojiSuggestions(query, 7) : []),
             command: ({ editor, range, props }) => {
               editor.chain().focus().insertContentAt(range, props.emoji + " ").run();
             },

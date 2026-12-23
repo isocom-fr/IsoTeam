@@ -299,7 +299,8 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
   const googleOn = calendarEnabled();
   let data: Awaited<ReturnType<typeof loadCalendar>> = null;
   let error: string | null = null;
-  const [ics] = await Promise.all([
+  // Droit d'écriture lu avec les événements (audit React du 23/12/2026).
+  const [ics, , writeGranted] = await Promise.all([
     loadSubscriptions(user.id, from, to).catch((e) => {
       console.error("[agenda:ics]", e);
       return { events: [], subscriptions: [] as SubscriptionInfo[] };
@@ -314,6 +315,7 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
           },
         )
       : null,
+    calendarWriteEnabled() && googleOn ? hasCalendarWrite(user.id) : false,
   ]);
   const google = data as Awaited<ReturnType<typeof loadCalendar>>;
 
@@ -348,7 +350,7 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
   const events = dedupeEvents([...(google?.events ?? []), ...ics.events].sort((a, b) => a.start.getTime() - b.start.getTime()));
   // Agenda en écriture (lot C6) : activé sur le serveur et accordé par la personne.
   const writeOn = calendarWriteEnabled() && !!google;
-  const writeOk = writeOn && (await hasCalendarWrite(user.id));
+  const writeOk = writeOn && writeGranted;
   const people = writeOk ? await db.user.findMany({ where: { active: true, id: { not: user.id } }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : [];
   const preselected = typeof sp.avec === "string" ? sp.avec.split(",").slice(0, 50) : [];
 

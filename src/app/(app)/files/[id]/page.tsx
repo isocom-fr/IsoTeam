@@ -37,9 +37,12 @@ async function Preview({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
   const file = await db.file.findUnique({ where: { id }, include: { uploader: true, team: true, channel: true, message: true } });
   if (!file) notFound();
-  const membership = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: file.teamId } } });
+  const [membership, allowed] = await Promise.all([
+    db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: file.teamId } } }),
+    canAccessChannel(file.channelId, user.id), // canal privé (lot C6)
+  ]);
   if (!membership && file.team.visibility !== "PUBLIC") notFound();
-  if (!(await canAccessChannel(file.channelId, user.id))) notFound(); // canal privé (lot C6)
+  if (!allowed) notFound();
 
   const kind = fileKind(file.mimeType, file.name);
   const ext = file.name.split(".").pop()?.toLowerCase();

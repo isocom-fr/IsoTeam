@@ -6,8 +6,9 @@ import { CalendarDays, Hash, MessageCircle, Search, SquareKanban, User, Users, B
 import { finishOnboarding } from "@/lib/lotb-actions";
 import { normSearch } from "@/lib/search-norm";
 import { purgeOldDrafts } from "@/lib/drafts";
+import type { QuickItem, QuickResponse } from "@/lib/api-types";
+import { readJson } from "@/lib/read-json";
 
-type QuickItem = { kind: "conversation" | "canal" | "personne"; label: string; hint: string; href: string };
 
 const norm = normSearch;
 
@@ -42,8 +43,8 @@ export function CommandPalette() {
     if (!open) return;
     input.current?.focus();
     fetch("/api/quick", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : { items: [] }))
-      .then((d: { items: QuickItem[] }) => setItems(d.items))
+      .then((r) => readJson<QuickResponse>(r, { items: [], recent: [] }))
+      .then((d) => setItems(d.items))
       .catch(() => setItems([]));
   }, [open]);
 

@@ -1,39 +1,43 @@
 "use client";
 
 import { Avatar } from "@/components/ui";
-
-import { createContext, useActionState, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { createContext, useActionState, useContext, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSelectedLayoutSegment } from "next/navigation";
-import {
-  addConversationMembers,
-  leaveConversation,
-  markAllConversationsRead,
-  markConversationRead,
-  markConversationUnread,
-  renameConversation,
-  sendChatMessage,
-  openConversation,
-} from "@/lib/actions";
-import { formatBytes } from "@/lib/utils";
-import { IconX } from "@/components/icons";
-import { PollDialog } from "@/components/client/poll";
-import { GifPreview, type Gif } from "@/components/client/expression-picker";
-import { messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
-import { editLastOwn, MoreMenu, QUOTE_EVENT } from "@/components/client/message-actions";
-import { FOCUS_COMPOSER_EVENT } from "@/components/client/message-shortcuts";
+import { addConversationMembers, leaveConversation, markAllConversationsRead, markConversationRead, markConversationUnread, renameConversation } from "@/lib/actions";
+import { MoreMenu } from "@/components/client/message-actions";
 import { PhotoUpload } from "@/components/client/photo-upload";
-import { ComposerActions, ComposerHint, useFileDrop } from "@/components/client/composer-bar";
-import { useTypingPing } from "@/components/client/lotb";
-import { ScheduleBanner, useScheduledEdit } from "@/components/client/schedule";
-import { cancelScheduled, hideConversation, scheduleMessage, setConversationMuted, setConversationPinned } from "@/lib/lotb-actions";
-import { ArrowDown, ArrowUp, Bell, BellOff, CalendarPlus, CheckCheck, ChevronsUp, Eye, EyeOff, FilePen, FolderInput, FolderMinus, FolderPlus, Link2, LogOut, MessageCircle, Pencil, Settings2, Star, StarOff, Trash2, UserPlus, Users } from "lucide-react";
+import { hideConversation, setConversationMuted, setConversationPinned } from "@/lib/lotb-actions";
+import {
+  ArrowDown,
+  ArrowUp,
+  Bell,
+  BellOff,
+  CalendarPlus,
+  CheckCheck,
+  ChevronsUp,
+  Eye,
+  EyeOff,
+  FilePen,
+  FolderInput,
+  FolderMinus,
+  FolderPlus,
+  Link2,
+  LogOut,
+  MessageCircle,
+  Pencil,
+  Settings2,
+  Star,
+  StarOff,
+  Trash2,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { ContextArea, type MenuItem } from "@/components/client/menu";
 import { createSection, deleteSection, moveConversationToSection, moveSection, renameSection } from "@/lib/list-actions";
 import { ListSearch, useDomFilter } from "@/components/client/list-filter";
 import { safely } from "@/components/client/toast";
-import { errorText } from "@/lib/user-error";
-
+import { PeoplePicker, type Person } from "@/components/client/people-picker";
 /** Sur mobile : liste OU conversation ouverte. Sur ordinateur : les deux côte à côte. */
 export function ConversationShell({ panel, children }: { panel: React.ReactNode; children: React.ReactNode }) {
   const segment = useSelectedLayoutSegment();
@@ -469,175 +473,7 @@ export function ConversationHeaderMenu({
   return <MoreMenu label="Autres options de la conversation" items={items} />;
 }
 
-export function ChatComposer({ conversationId, mentions, placeholder }: { conversationId: string; mentions: MentionItem[]; placeholder: string }) {
-  const router = useRouter();
-  const [polling, setPolling] = useState(false);
-  const [empty, setEmpty] = useState(true);
-  const [gif, setGif] = useState<Gif | null>(null);
-  const [format, setFormat] = useState(false);
-  const [important, setImportant] = useState(false);
-  const [files, setFiles] = useState<File[]>([]);
-  const [scheduleAt, setScheduleAt] = useState<Date | null>(null);
-  // « Modifier » un message planifié : texte et date reviennent ici, l'envoi remplace l'ancien.
-  const sched = useScheduledEdit({ conversationId }, (d) => {
-    editor.current?.setContent(d.html);
-    setEmpty(false);
-    setImportant(d.important);
-    setScheduleAt(new Date(d.sendAt) > new Date(Date.now() + 60_000) ? new Date(d.sendAt) : null);
-  });
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-  const editor = useRef<RichEditorHandle>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const canSend = (!empty || !!gif || files.length > 0) && !pending;
-  const ping = useTypingPing(conversationId);
-  const drop = useFileDrop((added) => setFiles((cur) => [...cur, ...added].slice(0, 10)));
-  // « Répondre avec une citation » depuis le menu d'un message.
-  useEffect(() => {
-    const on = (ev: Event) => {
-      const d = (ev as CustomEvent<{ html: string; threadId?: string }>).detail;
-      if (!d.threadId) editor.current?.insertQuote(d.html);
-    };
-    const focus = () => editor.current?.focus();
-    window.addEventListener(QUOTE_EVENT, on);
-    window.addEventListener(FOCUS_COMPOSER_EVENT, focus);
-    return () => {
-      window.removeEventListener(QUOTE_EVENT, on);
-      window.removeEventListener(FOCUS_COMPOSER_EVENT, focus);
-    };
-  }, []);
 
-  function reset() {
-    editor.current?.clear();
-    setEmpty(true);
-    setGif(null);
-    setImportant(false);
-    setFiles([]);
-    setScheduleAt(null);
-  }
-
-  function send() {
-    if (!canSend) return;
-    const html = messageHtml(editor.current?.getHTML() ?? "", gif ? [gif.url] : []);
-    setError(null);
-    if (scheduleAt) {
-      if (files.length) return setError("Les pièces jointes ne peuvent pas être planifiées. Retirez-les ou envoyez maintenant.");
-      start(async () => {
-        const res = await scheduleMessage({ conversationId }, { html, sendAt: scheduleAt.toISOString(), important, replaceId: sched.editingId });
-        if (res.error) setError(res.error);
-        else {
-          reset();
-          sched.done();
-        }
-      });
-      return;
-    }
-    if (files.length) {
-      start(async () => {
-        const fd = new FormData();
-        fd.set("conversationId", conversationId);
-        fd.set("html", html);
-        if (important) fd.set("important", "1");
-        files.forEach((f) => fd.append("files", f));
-        const res = await fetch("/api/chat-upload", { method: "POST", body: fd });
-        if (!res.ok) setError((await res.json().catch(() => ({}))).error ?? "L’envoi a échoué.");
-        else {
-          if (sched.editingId) {
-            void cancelScheduled(sched.editingId);
-            sched.done();
-          }
-          reset();
-          router.refresh();
-        }
-      });
-      return;
-    }
-    const before = { gif, important, typed: editor.current?.getHTML() ?? "" };
-    // Envoi immédiat à l'écran (la zone se vide tout de suite) ; en cas d'échec, le texte tapé revient
-    // dans la zone et dans le brouillon (audit du 23/12/2026 : il était perdu).
-    const restore = (message: string) => {
-      setError(message);
-      if (before.typed) {
-        editor.current?.setContent(before.typed);
-        setEmpty(false);
-      }
-      setGif(before.gif);
-      setImportant(before.important);
-    };
-    const replaced = sched.editingId;
-    reset();
-    start(async () => {
-      try {
-        const res = await sendChatMessage(conversationId, html, before.important);
-        if (res?.error) return restore(res.error);
-        // Message planifié modifié puis envoyé tout de suite : l'ancienne planification est annulée après l'envoi.
-        if (replaced) {
-          sched.done();
-          void cancelScheduled(replaced);
-        }
-      } catch (e) {
-        restore(errorText(e, "Le message n’est pas parti. Vérifiez la connexion et réessayez."));
-      }
-    });
-  }
-
-  return (
-    <div {...drop.handlers} className={`group/composer rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${drop.dragging ? "border-navy ring-2 ring-navy/30" : important ? "border-red-300" : "border-line"}`}>
-      {important && <p className="border-b border-red-100 bg-red-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
-      {drop.dragging && <p className="border-b border-line bg-navy-50 px-3 py-1 text-xs text-navy">Déposez les fichiers pour les joindre</p>}
-      {scheduleAt && <ScheduleBanner at={scheduleAt} onCancel={() => setScheduleAt(null)} />}
-      <div className={format ? "" : "flex items-end"}>
-        <div className={format ? "" : "min-w-0 flex-1"}>
-          <RichEditor id={`chat-${conversationId}`} handleRef={editor} items={mentions} placeholder={placeholder} onSubmit={send} onEmptyChange={(e) => { setEmpty(e); if (!e) ping(); }} autoFocus toolbar={format} minHeight={format ? 64 : 40} draftKey={`c:${conversationId}`} onArrowUpEmpty={() => editLastOwn("[data-conv-detail] [data-own]")} />
-        </div>
-        <ComposerActions
-          format={format}
-          onFormat={() => setFormat(!format)}
-          onEmoji={(e) => editor.current?.insertText(e)}
-          onGif={setGif}
-          onAttach={() => fileInput.current?.click()}
-          important={important}
-          onImportant={() => setImportant(!important)}
-          onSchedule={setScheduleAt}
-          scheduled={!!scheduleAt}
-          onSend={send}
-          canSend={canSend}
-          pending={pending}
-          onPoll={() => setPolling(true)}
-        />
-      </div>
-      {polling && <PollDialog target={{ conversationId }} onClose={() => setPolling(false)} />}
-      <ComposerHint />
-      <input
-        ref={fileInput}
-        type="file"
-        multiple
-        className="hidden"
-        onChange={(e) => {
-          setFiles([...files, ...Array.from(e.target.files ?? [])].slice(0, 10));
-          e.target.value = "";
-        }}
-      />
-      {files.length > 0 && (
-        <ul className="flex flex-wrap gap-2 px-3 pb-2">
-          {files.map((f, i) => (
-            <li key={i} className="flex items-center gap-2 rounded border border-line bg-paper px-2 py-1 text-xs">
-              <span className="max-w-[12rem] truncate font-medium">{f.name}</span>
-              <span className="text-muted">{formatBytes(f.size)}</span>
-              <button type="button" aria-label={`Retirer ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))} className="text-muted hover:text-text">
-                <IconX width={14} height={14} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {gif && <GifPreview gif={gif} onRemove={() => setGif(null)} />}
-      {error && <p className="px-3 pb-2 text-xs text-red-700">{error}</p>}
-    </div>
-  );
-}
-
-export type Person = { id: string; name: string; color: string; title: string | null };
 
 /** Ajout de personnes à une conversation (menu Participants et panneau Détails), avec le choix de l'historique partagé. */
 export function AddPeopleForm({ conversationId, isGroup, candidates }: { conversationId: string; isGroup: boolean; candidates: Person[] }) {
@@ -669,199 +505,7 @@ export function AddPeopleForm({ conversationId, isGroup, candidates }: { convers
   );
 }
 
-function Chip({ p, onRemove }: { p: Person; onRemove: () => void }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-navy-50 py-0.5 pl-0.5 pr-2 text-sm text-navy">
-      <Avatar id={p.id} name={p.name} color={p.color} size={24} />
-      {p.name}
-      <button type="button" onClick={onRemove} aria-label={`Retirer ${p.name}`} className="text-navy/60 hover:text-navy"><IconX width={13} height={13} /></button>
-    </span>
-  );
-}
 
-/** Sélecteur de personnes avec recherche ; envoie des champs cachés userIds. */
-export function PeoplePicker({ people, selected, setSelected, autoFocus }: { people: Person[]; selected: Person[]; setSelected: (p: Person[]) => void; autoFocus?: boolean }) {
-  const [q, setQ] = useState("");
-  const [active, setActive] = useState(0);
-  const matches = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (!s) return [];
-    return people.filter((p) => !selected.some((x) => x.id === p.id) && p.name.toLowerCase().split(" ").some((w) => w.startsWith(s) || p.name.toLowerCase().startsWith(s))).slice(0, 6);
-  }, [q, people, selected]);
-  const add = (p: Person) => { setSelected([...selected, p]); setQ(""); setActive(0); };
-
-  return (
-    <div className="relative">
-      <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-line bg-white px-2 py-1.5 focus-within:border-navy">
-        <span className="pl-1 text-sm text-muted">À :</span>
-        {selected.map((p) => <Chip key={p.id} p={p} onRemove={() => setSelected(selected.filter((x) => x.id !== p.id))} />)}
-        <input
-          value={q}
-          autoFocus={autoFocus}
-          onChange={(e) => { setQ(e.target.value); setActive(0); }}
-          onKeyDown={(e) => {
-            if (matches.length && e.key === "ArrowDown") { e.preventDefault(); setActive((active + 1) % matches.length); }
-            else if (matches.length && e.key === "ArrowUp") { e.preventDefault(); setActive((active - 1 + matches.length) % matches.length); }
-            else if (matches.length && e.key === "Enter") { e.preventDefault(); add(matches[active]); }
-            else if (e.key === "Backspace" && !q && selected.length) setSelected(selected.slice(0, -1));
-          }}
-          placeholder={selected.length ? "" : "Saisissez un nom"}
-          aria-label="Rechercher une personne"
-          className="min-w-[8rem] flex-1 bg-transparent px-1 py-1 text-sm outline-none"
-        />
-      </div>
-      {selected.map((p) => <input key={p.id} type="hidden" name="userIds" value={p.id} />)}
-      {matches.length > 0 && (
-        <ul role="listbox" className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-md border border-line bg-white py-1 shadow-lg">
-          {matches.map((p, i) => (
-            <li key={p.id} role="option" aria-selected={i === active}>
-              <button type="button" onMouseDown={(e) => { e.preventDefault(); add(p); }} className={`flex w-full items-center gap-3 px-3 py-2 text-left ${i === active ? "bg-navy-50" : "hover:bg-paper"}`}>
-                <Avatar id={p.id} name={p.name} color={p.color} size={32} />
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium">{p.name}</span>
-                  {p.title && <span className="block truncate text-xs text-muted">{p.title}</span>}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-export function NewConversationForm({ people, initial, selfId }: { people: Person[]; initial: Person[]; selfId?: string }) {
-  const router = useRouter();
-  const [selected, setSelected] = useState<Person[]>(initial);
-  const [title, setTitle] = useState("");
-  const [empty, setEmpty] = useState(true);
-  const [gif, setGif] = useState<Gif | null>(null);
-  const [format, setFormat] = useState(false);
-  const [important, setImportant] = useState(false);
-  const [files, setFiles] = useState<File[]>([]);
-  const [scheduleAt, setScheduleAt] = useState<Date | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-  const editor = useRef<RichEditorHandle>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const drop = useFileDrop((added) => setFiles((cur) => [...cur, ...added].slice(0, 10)));
-  const others = selected.filter((p) => p.id !== selfId);
-  const canSend = selected.length > 0 && (!empty || !!gif || files.length > 0) && !pending;
-
-  // Même zone de saisie qu'une conversation existante : la conversation est ouverte (ou retrouvée) au premier
-  // envoi, puis le message part par le même chemin (texte, pièces jointes, message planifié).
-  function send() {
-    if (!canSend) return;
-    const html = messageHtml(editor.current?.getHTML() ?? "", gif ? [gif.url] : []);
-    if (scheduleAt && files.length) return setError("Les pièces jointes ne peuvent pas être planifiées. Retirez-les ou envoyez maintenant.");
-    setError(null);
-    start(async () => {
-      const opened = await openConversation(selected.map((p) => p.id), others.length > 1 ? title : null);
-      if (opened.error || !opened.conversationId) return setError(opened.error ?? "Conversation impossible.");
-      const conversationId = opened.conversationId;
-      if (scheduleAt) {
-        const res = await scheduleMessage({ conversationId }, { html, sendAt: scheduleAt.toISOString(), important });
-        if (res.error) return setError(res.error);
-      } else if (files.length) {
-        const fd = new FormData();
-        fd.set("conversationId", conversationId);
-        fd.set("html", html);
-        if (important) fd.set("important", "1");
-        files.forEach((f) => fd.append("files", f));
-        const res = await fetch("/api/chat-upload", { method: "POST", body: fd });
-        if (!res.ok) return setError((await res.json().catch(() => ({}))).error ?? "L’envoi a échoué.");
-      } else {
-        const res = await sendChatMessage(conversationId, html, important);
-        if (res?.error) return setError(res.error);
-      }
-      editor.current?.clear();
-      router.push(`/conversations/${conversationId}`);
-    });
-  }
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="space-y-2 border-b border-line bg-white px-4 py-3 sm:px-6">
-        <PeoplePicker people={people} selected={selected} setSelected={setSelected} autoFocus={initial.length === 0} />
-        {others.length > 1 && (
-          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="Nom du groupe (facultatif)" aria-label="Nom du groupe" className="input" />
-        )}
-      </div>
-      <div className="flex flex-1 flex-col items-center justify-center gap-1 bg-canvas p-6 text-center">
-        <p className="font-semibold">{selected.length === 0 ? "Vous démarrez une nouvelle conversation" : others.length === 0 ? "Conversation avec vous-même" : others.length === 1 ? `Nouvelle conversation avec ${others[0].name}` : `Nouveau groupe de ${others.length + 1} personnes`}</p>
-        <p className="text-sm text-muted">
-          {selected.length === 0 ? "Choisissez une ou plusieurs personnes, puis tapez votre premier message ci-dessous." : others.length === 0 ? "Notes, liens et fichiers que vous seul verrez." : "Tapez votre premier message ci-dessous."}
-        </p>
-      </div>
-      <div className="bg-canvas px-3 pb-3 pt-1 sm:px-6">
-        {error && <p role="alert" className="mb-2 text-sm text-red-700">{error}</p>}
-        <div {...drop.handlers} className={`group/composer mx-auto max-w-[750px] rounded-md border bg-white focus-within:border-b-2 focus-within:border-b-navy ${drop.dragging ? "border-navy ring-2 ring-navy/30" : important ? "border-red-300" : "border-line"}`}>
-          {important && <p className="border-b border-red-100 bg-red-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
-          {drop.dragging && <p className="border-b border-line bg-navy-50 px-3 py-1 text-xs text-navy">Déposez les fichiers pour les joindre</p>}
-          {scheduleAt && <ScheduleBanner at={scheduleAt} onCancel={() => setScheduleAt(null)} />}
-          <div className={format ? "" : "flex items-end"}>
-            <div className={format ? "" : "min-w-0 flex-1"}>
-              <RichEditor
-                id="new-chat-body"
-                handleRef={editor}
-                placeholder="Taper un message"
-                autoFocus={initial.length > 0}
-                onSubmit={send}
-                onEmptyChange={setEmpty}
-                toolbar={format}
-                minHeight={format ? 64 : 40}
-              />
-            </div>
-            <ComposerActions
-              format={format}
-              onFormat={() => setFormat(!format)}
-              onEmoji={(e) => editor.current?.insertText(e)}
-              onGif={setGif}
-              onAttach={() => fileInput.current?.click()}
-              important={important}
-              onImportant={() => setImportant(!important)}
-              onSchedule={setScheduleAt}
-              scheduled={!!scheduleAt}
-              onSend={send}
-              canSend={canSend}
-              pending={pending}
-            />
-          </div>
-          <ComposerHint />
-          <input
-            ref={fileInput}
-            type="file"
-            multiple
-            className="hidden"
-            onChange={(e) => {
-              setFiles([...files, ...Array.from(e.target.files ?? [])].slice(0, 10));
-              e.target.value = "";
-            }}
-          />
-          {gif && (
-            <div className="flex items-center gap-2 px-3 pb-2 text-xs text-muted">
-              GIF joint
-              <button type="button" className="text-navy hover:underline" onClick={() => setGif(null)}>Retirer</button>
-            </div>
-          )}
-          {files.length > 0 && (
-            <ul className="flex flex-wrap gap-2 px-3 pb-2">
-              {files.map((f, i) => (
-                <li key={i} className="flex items-center gap-2 rounded border border-line bg-paper px-2 py-1 text-xs">
-                  <span className="max-w-[12rem] truncate font-medium">{f.name}</span>
-                  <span className="text-muted">{formatBytes(f.size)}</span>
-                  <button type="button" aria-label={`Retirer ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))} className="text-muted hover:text-text">
-                    <IconX width={14} height={14} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 /** Panneau "Participants" : liste, ajout, nom du groupe, quitter. */
 export function ParticipantsMenu({

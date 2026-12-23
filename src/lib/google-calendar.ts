@@ -291,7 +291,7 @@ export async function hasCalendarWrite(userId: string) {
   return !!t?.scope?.split(" ").includes(CALENDAR_EVENTS_SCOPE);
 }
 
-async function gsend(userId: string, method: "POST" | "PATCH", path: string, params: Record<string, string>, body: unknown) {
+async function gsend(userId: string, method: "POST" | "PATCH", path: string, params: Record<string, string>, body: unknown): Promise<unknown> {
   const token = await accessToken(userId);
   if (!token) throw new CalendarAuthError("Agenda Google non connecté.");
   const res = await fetch(`${API()}${path}?${new URLSearchParams(params)}`, {
@@ -302,7 +302,7 @@ async function gsend(userId: string, method: "POST" | "PATCH", path: string, par
   });
   if (res.status === 401 || res.status === 403) throw new CalendarAuthError("Google refuse cette action : autorisez IsoTeams à modifier votre agenda.");
   if (!res.ok) throw new UserError("Google n’a pas accepté la demande. Réessayez.");
-  return res.json().catch(() => ({}));
+  return (await res.json().catch(() => ({}))) as unknown;
 }
 
 const GEvent = z.object({

@@ -22,7 +22,8 @@ import { ConversationShared, type SharedType } from "@/components/conversation-s
 import { ProfileCardTrigger } from "@/components/client/presence";
 import { IconBack } from "@/components/icons";
 import { ConvAvatar } from "@/components/conv-avatar";
-import { ChatComposer, MarkRead, ParticipantsMenu, AddPeopleForm } from "@/components/client/chat";
+import { MarkRead, ParticipantsMenu, AddPeopleForm } from "@/components/client/chat";
+import { ChatComposer } from "@/components/client/chat-composer";
 import { ProposalSlot } from "@/components/proposals";
 import { ChatBubble, DeletedNotice } from "@/components/client/message-actions";
 import { Reactions } from "@/components/client/reactions";
@@ -80,14 +81,14 @@ export async function ConversationView({
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       take: MAX_WINDOW,
       include: {
-        author: true,
+        author: { select: { id: true, name: true, avatarColor: true } },
         reactions: { include: { user: { select: { id: true, name: true } } } },
         saved: { where: { userId: user.id }, select: { id: true } },
         files: { select: { id: true, name: true, mimeType: true, size: true } },
         poll: { include: pollInclude },
       },
     }),
-    db.user.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    db.user.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, avatarColor: true, title: true } }),
   ]);
   const base = linkBase ?? `/conversations/${id}`;
   const withParams = (p: Record<string, string>) => `${base}${base.includes("?") ? "&" : "?"}${new URLSearchParams(p)}`;

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
 import { isPushEndpointAllowed } from "@/lib/push-endpoint";
 
@@ -15,11 +15,7 @@ const subSchema = z.object({
 });
 
 async function currentUserId() {
-  const session = await auth();
-  const id = session?.user?.id;
-  if (!id) return null;
-  const u = await db.user.findUnique({ where: { id }, select: { id: true, active: true } });
-  return u?.active ? u.id : null;
+  return (await apiUser())?.id ?? null;
 }
 
 export async function POST(req: Request) {
@@ -41,7 +37,9 @@ export async function POST(req: Request) {
 export async function DELETE(req: Request) {
   const userId = await currentUserId();
   if (!userId) return NextResponse.json({ error: "Non connecté." }, { status: 401 });
-  const body = (await req.json().catch(() => null)) as { endpoint?: string } | null;
+  const body = (await req.json().catch(() => null)) as { endpoint?: unknown } | null;
+  // Corps malformé : 400 plutôt qu'une erreur de Prisma (audit React du 23/12/2026).
+  if (body?.endpoint !== undefined && (typeof body.endpoint !== "string" || body.endpoint.length > 1000)) return NextResponse.json({ error: "Requête invalide." }, { status: 400 });
   if (body?.endpoint) await db.pushSubscription.deleteMany({ where: { endpoint: body.endpoint, userId } });
   return NextResponse.json({ ok: true });
 }

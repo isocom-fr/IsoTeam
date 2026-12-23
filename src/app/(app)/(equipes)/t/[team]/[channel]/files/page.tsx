@@ -25,7 +25,8 @@ async function Files({ params, searchParams }: PageProps<"/t/[team]/[channel]/fi
   const byName = sp.tri === "nom";
   // Filtres « Tous / Fichiers / Liens » (lot C3) : les liens viennent de l'index rempli à l'écriture des messages.
   const type = sp.type === "fichiers" || sp.type === "liens" ? sp.type : "tous";
-  const [files, links] = await Promise.all([
+  // « … » de l'en-tête aussi sur l'onglet Fichiers (même menu que Publications) : état lu avec les fichiers.
+  const [files, links, state] = await Promise.all([
     type === "liens"
       ? Promise.resolve([])
       : db.file.findMany({
@@ -46,10 +47,9 @@ async function Files({ params, searchParams }: PageProps<"/t/[team]/[channel]/fi
           take: 500,
           include: { message: { select: { id: true, parentId: true, author: { select: { name: true } } } } },
         }),
+    membership ? db.channelState.findUnique({ where: { userId_channelId: { userId: user.id, channelId: channel.id } }, select: { notifLevel: true, favoriteAt: true, hidden: true } }) : null,
   ]);
   const isOwner = membership?.role === "OWNER";
-  // « … » de l'en-tête aussi sur l'onglet Fichiers (même menu que Publications).
-  const state = membership ? await db.channelState.findUnique({ where: { userId_channelId: { userId: user.id, channelId: channel.id } }, select: { notifLevel: true, favoriteAt: true, hidden: true } }) : null;
   const base = `/t/${team.slug}/${channel.slug}/files`;
   const href = (p: { tri?: string; type?: string }) => {
     const tri = p.tri ?? (byName ? "nom" : "date");

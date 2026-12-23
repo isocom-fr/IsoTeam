@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiUser } from "@/lib/session";
 import { isGifUrl } from "@/lib/emojis";
+import type { GifStatusResponse, GifsResponse } from "@/lib/api-types";
 
 /**
  * Recherche de GIF via l'API KLIPY, côté serveur : la clé KLIPY_API_KEY n'est jamais envoyée au navigateur.
@@ -39,7 +40,7 @@ export async function GET(req: Request) {
   const userId = user.id;
   const key = process.env.KLIPY_API_KEY;
   const params = new URL(req.url).searchParams;
-  if (params.has("status")) return NextResponse.json({ enabled: !!key });
+  if (params.has("status")) return NextResponse.json({ enabled: !!key } satisfies GifStatusResponse);
   if (!key) return NextResponse.json({ error: "Les GIF ne sont pas activés sur ce serveur." }, { status: 503 });
 
   const q = (params.get("q") ?? "").trim().slice(0, 50);
@@ -83,7 +84,7 @@ export async function GET(req: Request) {
         };
       })
       .filter((g) => g.id && isGifUrl(g.url) && isGifUrl(g.preview));
-    return NextResponse.json({ gifs, next: json.data?.has_next ? page + 1 : null });
+    return NextResponse.json({ gifs, next: json.data?.has_next ? page + 1 : null } satisfies GifsResponse);
   } catch (err) {
     console.error("[gifs]", err);
     return NextResponse.json({ error: "Le service de GIF ne répond pas." }, { status: 502 });

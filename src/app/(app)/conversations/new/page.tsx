@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { IconBack } from "@/components/icons";
-import { NewConversationForm } from "@/components/client/chat";
+import { NewConversationForm } from "@/components/client/chat-composer";
 import { PageSkeleton } from "@/components/ui";
 
 async function NewConversation({ searchParams }: { searchParams: PageProps<"/conversations/new">["searchParams"] }) {

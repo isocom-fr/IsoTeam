@@ -1,7 +1,6 @@
 import { bodyTooLarge } from "@/lib/upload-limit";
 import { systemMessage } from "@/lib/chat-system";
 import { NextResponse } from "next/server";
-import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { getStorage, logStorageError } from "@/lib/storage";
 import { apiUser } from "@/lib/session";
@@ -27,8 +26,8 @@ async function record(kind: string, id: string) {
 
 export async function GET(req: Request, { params }: Ctx) {
   const { kind, id } = await params;
-  // Lecture : session valide suffit (pas de requête en base pour l'utilisateur, l'image peut être demandée souvent).
-  const uid = (await auth())?.user?.id;
+  // Lecture : compte actif et session encore valable (une seule requête en base, voir currentAccount).
+  const uid = (await apiUser())?.id;
   if (!uid) return new Response("Unauthorized", { status: 401 });
   // Image d'une discussion de groupe : réservée à ses membres.
   if (kind === "c" && !(await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: id, userId: uid } }, select: { id: true } })))

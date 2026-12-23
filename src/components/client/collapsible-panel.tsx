@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useSyncExternalStore } from "react";
 import { FlPanelLeft } from "@/components/fluent-icons";
 
-const KEY = "isoteams:panneau-replie:";
+/** Clé du stockage local ; relue aussi par le script de démarrage (src/lib/theme.ts). */
+export const KEY = "isoteams:panneau-replie:";
 const Ctx = createContext<{ collapsed: boolean; toggle: () => void; label: string } | null>(null);
 
 function ToggleButton({ collapsed, toggle, label }: { collapsed: boolean; toggle: () => void; label: string }) {
@@ -27,41 +28,40 @@ export function PanelToggle() {
   return c ? <ToggleButton {...c} /> : null;
 }
 
+const subscribe = (fn: () => void) => {
+  window.addEventListener(TOGGLE_EVENT, fn);
+  return () => window.removeEventListener(TOGGLE_EVENT, fn);
+};
+const TOGGLE_EVENT = "isoteams:panneau";
+
 /**
  * Colonne de gauche repliable (lot H), comme le bouton « Masquer le volet » de Teams : un clic sur l'icône
  * replie la colonne en une fine bande, un second clic la rouvre. Le choix est gardé sur cet appareil.
+ *
+ * Sans saut au chargement (audit React du 23/12/2026) : le script de démarrage de la page (src/lib/theme.ts) pose
+ * la classe panel-collapsed-<id> sur <html> avant le premier affichage, et la feuille de style choisit entre la
+ * colonne et la bande. React ne fait que lire et basculer cette classe.
  */
 export function CollapsiblePanel({ id, label, panel, children }: { id: string; label: string; panel: React.ReactNode; children: React.ReactNode }) {
-  const [collapsed, setCollapsed] = useState(false);
-  useEffect(() => {
-    try {
-      const v = localStorage.getItem(KEY + id) === "1";
-      // Lecture du stockage du navigateur après l'affichage (absent côté serveur).
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (v) setCollapsed(true);
-    } catch {
-      /* stockage indisponible : colonne ouverte */
-    }
-  }, [id]);
+  const cls = `panel-collapsed-${id}`;
+  const collapsed = useSyncExternalStore(subscribe, () => document.documentElement.classList.contains(cls), () => false);
   const toggle = () => {
-    const next = !collapsed;
-    setCollapsed(next);
+    const next = !document.documentElement.classList.contains(cls);
+    document.documentElement.classList.toggle(cls, next);
     try {
       localStorage.setItem(KEY + id, next ? "1" : "0");
     } catch {
       /* stockage indisponible */
     }
+    window.dispatchEvent(new Event(TOGGLE_EVENT));
   };
   return (
     <Ctx.Provider value={{ collapsed, toggle, label }}>
-      <div className="flex min-h-0 flex-1">
-        {collapsed ? (
-          <div className="hidden w-11 shrink-0 flex-col items-center border-r border-line bg-panel pt-3 lg:flex">
-            <ToggleButton collapsed toggle={toggle} label={label} />
-          </div>
-        ) : (
-          <aside className="hidden w-[260px] shrink-0 border-r border-line bg-panel lg:block">{panel}</aside>
-        )}
+      <div className="flex min-h-0 flex-1" data-panel={id}>
+        <div className="panel-strip hidden w-11 shrink-0 flex-col items-center border-r border-line bg-panel pt-3">
+          <ToggleButton collapsed toggle={toggle} label={label} />
+        </div>
+        <aside className="panel-aside hidden w-[260px] shrink-0 border-r border-line bg-panel lg:block">{panel}</aside>
         <section className="flex min-w-0 flex-1 flex-col">{children}</section>
       </div>
     </Ctx.Provider>

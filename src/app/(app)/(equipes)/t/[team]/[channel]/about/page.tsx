@@ -15,15 +15,14 @@ async function About({ params }: { params: Promise<{ team: string; channel: stri
   const privateChannel = channel.visibility === "private";
   // Canal privé (lot C6) : pas de fusion.
   const canMerge = !channel.isDefault && !privateChannel && (membership?.role === "OWNER" || user.role === "ADMIN");
-  const channelMembers = privateChannel
-    ? await db.channelMember.findMany({ where: { channelId: channel.id }, include: { user: { select: { id: true, name: true, title: true } } }, orderBy: [{ role: "desc" }, { user: { name: "asc" } }] })
-    : [];
-  const me = channelMembers.find((m) => m.userId === user.id);
-  const canManage = !!me && (me.role === "owner" || membership?.role === "OWNER");
-  const candidates = canManage
-    ? await db.membership.findMany({ where: { teamId: team.id, user: { active: true }, userId: { notIn: channelMembers.map((m) => m.userId) } }, select: { user: { select: { id: true, name: true } } }, orderBy: { user: { name: "asc" } } })
-    : [];
-  const [messages, files, posters, targets] = await Promise.all([
+  // Toutes les lectures en une fois (audit React du 23/12/2026) : les candidats sont filtrés en mémoire.
+  const [channelMembers, teamPeople, messages, files, posters, targets, roots] = await Promise.all([
+    privateChannel
+      ? db.channelMember.findMany({ where: { channelId: channel.id }, include: { user: { select: { id: true, name: true, title: true } } }, orderBy: [{ role: "desc" }, { user: { name: "asc" } }] })
+      : Promise.resolve([]),
+    privateChannel
+      ? db.membership.findMany({ where: { teamId: team.id, user: { active: true } }, select: { user: { select: { id: true, name: true } } }, orderBy: { user: { name: "asc" } } })
+      : Promise.resolve([]),
     db.message.count({ where: { channelId: channel.id, deletedAt: null } }),
     db.file.count({ where: { channelId: channel.id } }),
     db.message.groupBy({ by: ["authorId"], where: { channelId: channel.id, deletedAt: null } }),
@@ -34,8 +33,12 @@ async function About({ params }: { params: Promise<{ team: string; channel: stri
           include: { channels: { where: { id: { not: channel.id }, visibility: { not: "private" } }, orderBy: [{ isDefault: "desc" }, { name: "asc" }] } },
         })
       : Promise.resolve([]),
+    canMerge ? db.message.count({ where: { channelId: channel.id, parentId: null, deletedAt: null } }) : 0,
   ]);
-  const roots = canMerge ? await db.message.count({ where: { channelId: channel.id, parentId: null, deletedAt: null } }) : 0;
+  const me = channelMembers.find((m) => m.userId === user.id);
+  const canManage = !!me && (me.role === "owner" || membership?.role === "OWNER");
+  const inChannel = new Set(channelMembers.map((m) => m.userId));
+  const candidates = canManage ? teamPeople.filter((m) => !inChannel.has(m.user.id)) : [];
   // L'équipe courante en premier.
   const groups = [...targets].sort((a, b) => Number(b.id === team.id) - Number(a.id === team.id)).filter((t) => t.channels.length > 0);
   return (

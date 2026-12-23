@@ -33,7 +33,14 @@ function B({ children }: { children: React.ReactNode }) {
 
 async function Account() {
   const user = await requireUser();
-  const [policies, device] = await Promise.all([getPolicies(), getDevicePolicies()]);
+  // Toutes les lectures de la page en une fois (audit React du 23/12/2026) ; l'accès aux agents dépend du réglage.
+  const [policies, device, mcpSettings, pushDevices, gmailScope] = await Promise.all([
+    getPolicies(),
+    getDevicePolicies(),
+    getMcpSettings(),
+    pushConfigured() ? db.pushSubscription.count({ where: { userId: user.id } }) : 0,
+    gmailEnabled() ? hasGmailScope(user.id) : false,
+  ]);
   const channels = DEVICE_CHANNELS.filter((c) => device[c.channel].enabled && ((c.channel !== "push" && c.channel !== "preview") || pushConfigured())).map((c) => ({
     field: c.field,
     label: c.label,
@@ -43,7 +50,6 @@ async function Account() {
   }));
   const kinds = EMAIL_KINDS.map((k) => ({ field: k.field, label: k.label, help: k.help, ...policies[k.kind] }));
   const googleOn = gmailEnabled();
-  const mcpSettings = await getMcpSettings();
   const mcpAccess = mcpSettings.enabled ? await activeAccess(user.id) : null;
   const groups = [
     { id: "general", label: "Général" },
@@ -80,7 +86,7 @@ async function Account() {
           <B>
             <DevicePrefs
               channels={channels}
-              push={pushConfigured() && wantsDevice(user, "push", device) ? { vapidKey: vapidPublicKey(), devices: await db.pushSubscription.count({ where: { userId: user.id } }) } : null}
+              push={pushConfigured() && wantsDevice(user, "push", device) ? { vapidKey: vapidPublicKey(), devices: pushDevices } : null}
             />
           </B>
         )}
@@ -162,7 +168,7 @@ async function Account() {
           <B>
             <section id="mail" className="card scroll-mt-4 space-y-3 p-5">
               <h3 className="font-semibold">Mails non lus et agenda Google</h3>
-              {(await hasGmailScope(user.id)) ? (
+              {gmailScope ? (
                 <>
                   <p className="text-sm text-muted">
                     Activé. Le nombre de mails non lus de votre boîte de réception Gmail s’affiche sur le raccourci Mail de la barre latérale (sur ordinateur). IsoTeams ne lit que ce compteur, jamais le contenu de vos mails.

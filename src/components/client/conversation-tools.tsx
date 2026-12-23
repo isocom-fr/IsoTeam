@@ -7,6 +7,7 @@ import { renameConversation } from "@/lib/actions";
 import { DRAFTS_EVENT, draftText } from "@/lib/drafts";
 import { normSearch, searchWords } from "@/lib/search-norm";
 import { MoreMenu, type MenuItem } from "@/components/client/menu";
+import { readJson } from "@/lib/read-json";
 
 /** Nom d'une discussion de groupe, modifiable avec le crayon comme dans Teams. */
 export function GroupTitle({ conversationId, title, custom }: { conversationId: string; title: string; custom: string | null }) {
@@ -163,8 +164,8 @@ function ScopedSearch({ endpoint, label }: { endpoint: string; label: string }) 
   useEffect(() => {
     if (!open || people.length) return;
     fetch(`${endpoint}?personnes=1`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : { people: [] }))
-      .then((d: { people: { id: string; name: string }[] }) => setPeople(d.people ?? []))
+      .then((r) => readJson<{ people: { id: string; name: string }[] }>(r, { people: [] }))
+      .then((d) => setPeople(d.people ?? []))
       .catch(() => {});
   }, [open, endpoint, people.length]);
   useEffect(() => {
@@ -172,8 +173,8 @@ function ScopedSearch({ endpoint, label }: { endpoint: string; label: string }) 
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       fetch(`${endpoint}?${params()}`, { signal: ctrl.signal, cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : { results: [], more: false }))
-        .then((d: { results: Hit[]; more: boolean }) => {
+        .then((r) => readJson<{ results: Hit[]; more: boolean }>(r, { results: [], more: false }))
+        .then((d) => {
           setHits(d.results);
           setMore(d.more);
         })

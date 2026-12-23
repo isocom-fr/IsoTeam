@@ -8,11 +8,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { pushRecentEmoji, readRecentEmojis } from "@/components/client/emoji-recent";
 import { Emoji } from "@/components/emoji";
 import { errorText } from "@/lib/user-error";
+import type { Gif, GifStatusResponse, GifsResponse } from "@/lib/api-types";
+import { errorOf, readJson } from "@/lib/read-json";
 
 // Sélecteur chargé à l'ouverture seulement : il embarque le catalogue des émojis (audit du 23/12/2026).
 const EmojiPanel = dynamic(() => import("@/components/client/emoji-panel").then((m) => m.EmojiPanel), { ssr: false, loading: () => <div className="h-[380px] w-[352px] max-w-full" aria-busy="true" /> });
 
-export type Gif = { id: string; title: string; preview: string; url: string; width: number; height: number };
+export type { Gif } from "@/lib/api-types";
 
 /** Ferme un panneau au clic à l'extérieur ou sur Échap. */
 function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLElement | null>) {
@@ -79,7 +81,7 @@ export function EmojiButton({ onPick, align = "right", iconSize = 16 }: { onPick
 let gifStatus: Promise<boolean> | null = null;
 /** Les GIF sont-ils activés sur le serveur (clé KLIPY configurée) ? Une seule requête par page. */
 function gifsEnabled() {
-  gifStatus ??= fetch("/api/gifs?status=1").then((r) => (r.ok ? r.json() : { enabled: false })).then((j) => !!j.enabled).catch(() => false);
+  gifStatus ??= fetch("/api/gifs?status=1").then((r) => readJson<GifStatusResponse>(r, { enabled: false })).then((j) => j.enabled).catch(() => false);
   return gifStatus;
 }
 
@@ -110,9 +112,13 @@ function useGifs(q: string, active: boolean) {
     setState("loading");
     try {
       const res = await fetch(`/api/gifs?${new URLSearchParams({ q: query, page: String(page) })}`);
-      const j = await res.json();
+      if (!res.ok) {
+        const msg = await errorOf(res, "Le service de GIF ne répond pas.");
+        if (n !== seq.current) return;
+        throw new Error(msg);
+      }
+      const j = await readJson<GifsResponse>(res, { gifs: [], next: null });
       if (n !== seq.current) return;
-      if (!res.ok) throw new Error(j.error ?? "Le service de GIF ne répond pas.");
       setGifs((g) => (page > 1 ? [...g, ...j.gifs] : j.gifs));
       setNext(j.next);
       setState("idle");

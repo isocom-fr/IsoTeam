@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { channelVisibleWhere } from "@/lib/channel-access-rules";
 import { plainText } from "@/lib/emojis";
 import { searchWords } from "@/lib/search-norm";
+import type { SuggestResponse } from "@/lib/api-types";
 
 /**
  * « Messages récents » de la recherche en direct (lot D4) : GET ?q=, 5 messages au plus (canaux de mes équipes
@@ -14,7 +15,7 @@ export async function GET(req: Request) {
   if (!user) return NextResponse.json({ error: "Connectez-vous d’abord." }, { status: 401 });
   const q = (new URL(req.url).searchParams.get("q") ?? "").trim().slice(0, 100);
   const words = searchWords(q);
-  if (q.length < 2 || !words.length) return NextResponse.json({ results: [] });
+  if (q.length < 2 || !words.length) return NextResponse.json({ results: [] } satisfies SuggestResponse);
   const and = words.map((w) => ({ searchText: { contains: w } }));
   const limited = await db.conversationMember.findMany({ where: { userId: user.id, historyFrom: { not: null } }, select: { conversationId: true, historyFrom: true } });
   const [posts, chats] = await Promise.all([
@@ -42,5 +43,5 @@ export async function GET(req: Request) {
   ]
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 5);
-  return NextResponse.json({ results }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ results } satisfies SuggestResponse, { headers: { "Cache-Control": "no-store" } });
 }

@@ -2,7 +2,7 @@ import { bodyTooLarge, maxUploadMb } from "@/lib/upload-limit";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { auth } from "@/auth";
+import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
 import { getStorage, logStorageError } from "@/lib/storage";
 import { requireCard } from "@/lib/tasks";
@@ -11,11 +11,8 @@ import { slugify } from "@/lib/utils";
 
 /** Envoi de pièces jointes sur une carte. Champs : cardId, files[] (1 à 10). La première image devient la couverture. */
 export async function POST(req: Request) {
-  const session = await auth();
-  const userId = session?.user?.id;
-  if (!userId) return NextResponse.json({ error: "Connectez-vous d’abord." }, { status: 401 });
-  const user = await db.user.findUnique({ where: { id: userId } });
-  if (!user?.active) return NextResponse.json({ error: "Compte désactivé." }, { status: 403 });
+  const user = await apiUser();
+  if (!user) return NextResponse.json({ error: "Connectez-vous d’abord." }, { status: 401 });
 
   const tooLarge = bodyTooLarge(req, maxUploadMb(), 10);
   if (tooLarge) return tooLarge;

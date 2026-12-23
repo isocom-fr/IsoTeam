@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
-import { auth } from "@/auth";
+import { currentAccount } from "@/lib/session";
 import { db } from "@/lib/db";
 import { appUrl } from "@/lib/mail/template";
 import { activeAccess, getMcpSettings, mcpUrl } from "@/lib/mcp/core";
@@ -29,7 +29,7 @@ async function Consent({ searchParams }: { searchParams: PageProps<"/oauth/autor
   const client = await clientMetadata(p.client_id);
   if (!client || !clientAllowsRedirect(client, p.redirect_uri)) return <Problem>Application non reconnue : seule l’identité publiée de Claude est acceptée.</Problem>;
 
-  const id = (await auth())?.user?.id;
+  const id = (await currentAccount())?.id;
   if (!id) {
     const self = `/oauth/autoriser?${new URLSearchParams(AUTHORIZE_FIELDS.filter((k) => p[k]).map((k) => [k, p[k]]))}`;
     redirect(`/login?next=${encodeURIComponent(self)}`);

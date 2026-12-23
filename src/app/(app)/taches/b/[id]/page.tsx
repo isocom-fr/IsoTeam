@@ -136,7 +136,8 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
   const panneau = str(sp.panneau) === "archives" || str(sp.panneau) === "corbeille" ? str(sp.panneau) : null;
   const filter = makeFilter(sp, user.id, now);
 
-  const [boards, lists, labels, favorite, people, fieldDefs, shelved] = await Promise.all([
+  // Gestionnaires et carte ouverte lus avec le reste (audit React du 23/12/2026) : un aller-retour de moins à l'ouverture d'une carte.
+  const [boards, lists, labels, favorite, people, fieldDefs, shelved, managers, c] = await Promise.all([
     db.taskBoard.findMany({
       where: { projectId: project.id, ...visibleBoardsWhere(user.id, manager) },
       orderBy: { position: "asc" },
@@ -169,6 +170,24 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
       orderBy: { updatedAt: "desc" },
       select: { id: true, name: true, archivedAt: true, trashedAt: true, updatedAt: true, list: { select: { name: true } } },
     }),
+    db.user.findMany({ where: { id: { in: project.managers.map((m) => m.userId) } }, select: { id: true, name: true, avatarColor: true } }),
+    cardId
+      ? db.taskCard.findFirst({
+        where: { id: cardId, boardId: board.id },
+        include: {
+          list: true,
+          creator: { select: { name: true } },
+          labels: { include: { label: true } },
+          members: { include: { user: { select: { id: true, name: true, avatarColor: true } } } },
+          checklists: { orderBy: { position: "asc" }, include: { items: { orderBy: { position: "asc" }, include: { assignee: { select: { id: true, name: true, avatarColor: true } } } } } },
+          attachments: { orderBy: { createdAt: "desc" }, include: { creator: { select: { name: true } } } },
+          comments: { orderBy: { createdAt: "desc" }, include: { user: { select: { id: true, name: true, avatarColor: true } } } },
+          actions: { orderBy: { createdAt: "desc" }, take: 200, include: { user: { select: { id: true, name: true, avatarColor: true } } } },
+          subscribers: { where: { userId: user.id } },
+          fieldValues: true,
+        },
+      })
+      : null,
   ]);
   const archived = shelved.filter((c) => c.archivedAt && !c.trashedAt);
   const trashed = shelved.filter((c) => c.trashedAt);
@@ -210,27 +229,6 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
   }));
 
   // Personnes affectables à une carte : membres du tableau et gestionnaires du projet.
-  // Gestionnaires et carte ouverte : deux lectures indépendantes, lancées en même temps.
-  const [managers, c] = await Promise.all([
-    db.user.findMany({ where: { id: { in: project.managers.map((m) => m.userId) } }, select: { id: true, name: true, avatarColor: true } }),
-    cardId
-      ? db.taskCard.findFirst({
-        where: { id: cardId, boardId: board.id },
-        include: {
-          list: true,
-          creator: { select: { name: true } },
-          labels: { include: { label: true } },
-          members: { include: { user: { select: { id: true, name: true, avatarColor: true } } } },
-          checklists: { orderBy: { position: "asc" }, include: { items: { orderBy: { position: "asc" }, include: { assignee: { select: { id: true, name: true, avatarColor: true } } } } } },
-          attachments: { orderBy: { createdAt: "desc" }, include: { creator: { select: { name: true } } } },
-          comments: { orderBy: { createdAt: "desc" }, include: { user: { select: { id: true, name: true, avatarColor: true } } } },
-          actions: { orderBy: { createdAt: "desc" }, take: 200, include: { user: { select: { id: true, name: true, avatarColor: true } } } },
-          subscribers: { where: { userId: user.id } },
-          fieldValues: true,
-        },
-      })
-      : null,
-  ]);
   const assignable = new Map<string, ReturnType<typeof person>>();
   for (const m of board.members) assignable.set(m.userId, person(m.user));
   for (const m of managers) assignable.set(m.id, person(m));

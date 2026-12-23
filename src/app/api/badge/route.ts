@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/auth";
+import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
 import { badgeCount } from "@/lib/badge";
 import { getDevicePolicies, wantsDevice } from "@/lib/device-policy";
@@ -18,10 +18,8 @@ const BADGE_TTL_MS = 5 * 60_000;
  * → { total, tab, icon, paused, sound, flash, last } ; tab / icon = false si l'administrateur a coupé le canal ou si la personne l'a désactivé.
  */
 export async function GET() {
-  const session = await auth();
-  const id = session?.user?.id;
-  const user = id ? await db.user.findUnique({ where: { id } }) : null;
-  if (!user || !user.active) return NextResponse.json({ error: "Non connecté." }, { status: 401 });
+  const user = await apiUser();
+  if (!user) return NextResponse.json({ error: "Non connecté." }, { status: 401 });
   const policies = await getDevicePolicies();
   const tab = wantsDevice(user, "tab", policies);
   const icon = wantsDevice(user, "icon", policies);

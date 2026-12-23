@@ -4,9 +4,9 @@ import bcrypt from "bcryptjs";
 import { AuthError } from "next-auth";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { auth, signIn, signOut } from "@/auth";
+import { signIn, signOut } from "@/auth";
 import { db } from "@/lib/db";
-import { requireMember, requireUser } from "@/lib/session";
+import { apiUser, requireMember, requireUser } from "@/lib/session";
 import { assertConversationWritable, requireChatMessageAccess, requireConversationMember } from "@/lib/chat";
 import { notifyChannelMessage, notifyChatMessage, notifyTeamAdded } from "@/lib/notify";
 import { getStorage, logStorageError } from "@/lib/storage";
@@ -51,8 +51,7 @@ function safeNext(next: FormDataEntryValue | null) {
  * au lieu de « Hors ligne », sans jamais reculer une activité plus récente.
  */
 export async function heartbeat(idle = false) {
-  const session = await auth();
-  const id = session?.user?.id;
+  const id = (await apiUser())?.id;
   if (!id) return;
   if (!idle) {
     await db.user.updateMany({ where: { id, active: true }, data: { lastSeenAt: new Date() } });

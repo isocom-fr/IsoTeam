@@ -22,6 +22,7 @@ import { loadDraft, saveDraft } from "@/lib/drafts";
 import dynamic from "next/dynamic";
 import { messageHtml, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor-bits";
 import { errorText } from "@/lib/user-error";
+import { errorOf } from "@/lib/read-json";
 
 // Éditeur TipTap chargé seulement quand une zone de saisie s'ouvre (audit du 23/12/2026) : la carte
 // « Nouvelle publication » et « Répondre » sont fermées à l'ouverture d'un canal.
@@ -179,7 +180,7 @@ export function Composer({
           files.forEach((f) => fd.append("files", f));
           await extras(fd);
           const res = await fetch("/api/upload", { method: "POST", body: fd });
-          if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "L’envoi a échoué.");
+          if (!res.ok) throw new Error(await errorOf(res, "L’envoi a échoué."));
           router.refresh();
         } else {
           const fd = new FormData();

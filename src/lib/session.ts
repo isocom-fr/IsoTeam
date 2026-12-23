@@ -7,27 +7,33 @@ import { db } from "@/lib/db";
 import { channelVisibleWhere } from "@/lib/channel-access-rules";
 import { UserError } from "@/lib/user-error";
 
-/** Une seule lecture de la session et de l'utilisateur par requête, quel que soit le nombre d'appels. */
-export const requireUser = cache(async () => {
-  // Auth.js génère des valeurs aléatoires (crypto.getRandomValues) : io() les garde hors du prérendu statique.
-  await io();
+/**
+ * Compte de la session, lu une seule fois par requête : actif, et session encore valable (numéro de version égal à
+ * celui du compte : un changement de mot de passe ou « Déconnecter partout » l'incrémente). Sinon null.
+ * Les jetons de session restent valides après une désactivation : d'où la relecture du compte à chaque requête.
+ * Seul point d'entrée pour savoir qui est connecté : ne pas lire auth() directement ailleurs.
+ */
+export const currentAccount = cache(async () => {
   const session = await auth();
   const id = session?.user?.id;
-  if (!id) redirect("/login");
+  if (!id) return null;
   const user = await db.user.findUnique({ where: { id } });
-  if (!user || !user.active) redirect("/login");
+  if (!user || !user.active || user.sessionVersion !== (session.sv ?? 0)) return null;
   return user;
 });
 
-/**
- * Routes d'API : utilisateur connecté ET actif, sinon null (répondre 401).
- * Les jetons de session restent valides après une désactivation : il faut revérifier le compte à chaque appel.
- */
+/** Pages et actions : le compte connecté, sinon retour à la connexion. */
+export const requireUser = cache(async () => {
+  // Auth.js génère des valeurs aléatoires (crypto.getRandomValues) : io() les garde hors du prérendu statique.
+  await io();
+  const user = await currentAccount();
+  if (!user) redirect("/login");
+  return user;
+});
+
+/** Routes d'API : le compte connecté, sinon null (répondre 401). */
 export async function apiUser() {
-  const id = (await auth())?.user?.id;
-  if (!id) return null;
-  const user = await db.user.findUnique({ where: { id } });
-  return user?.active ? user : null;
+  return currentAccount();
 }
 
 /** Réservé aux administrateurs : 404 pour les autres (on ne révèle pas l'existence de la page). */

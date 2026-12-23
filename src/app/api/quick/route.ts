@@ -3,6 +3,7 @@ import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
 import { channelVisibleWhere } from "@/lib/channel-access-rules";
 import { conversationTitle } from "@/lib/chat";
+import type { QuickRecent, QuickResponse } from "@/lib/api-types";
 
 /** Données de la recherche rapide (Ctrl+K) : canaux de mes équipes, mes conversations, les personnes. */
 export async function GET() {
@@ -24,7 +25,7 @@ export async function GET() {
     db.user.findMany({ where: { active: true, id: { not: me.id } }, select: { id: true, name: true, title: true, avatarColor: true }, orderBy: { name: "asc" }, take: 500 }),
   ]);
   // Personnes récentes (lot D4) : interlocuteurs des dernières conversations à deux.
-  const recent: { id: string; name: string; color: string }[] = [];
+  const recent: QuickRecent[] = [];
   for (const c of convs) {
     if (c.isGroup) continue;
     const o = c.members.find((m) => m.userId !== me.id)?.user;
@@ -35,11 +36,11 @@ export async function GET() {
     {
       recent,
       items: [
-        ...convs.map((c) => ({ kind: "conversation", label: conversationTitle(c, me.id), hint: "Conversation", href: `/conversations/${c.id}` })),
-        ...channels.map((c) => ({ kind: "canal", label: c.name, hint: c.team.name, href: `/t/${c.team.slug}/${c.slug}` })),
-        ...people.map((p) => ({ kind: "personne", label: p.name, hint: p.title ?? "Envoyer un message", href: `/conversations/new?avec=${p.id}` })),
+        ...convs.map((c) => ({ kind: "conversation" as const, label: conversationTitle(c, me.id), hint: "Conversation", href: `/conversations/${c.id}` })),
+        ...channels.map((c) => ({ kind: "canal" as const, label: c.name, hint: c.team.name, href: `/t/${c.team.slug}/${c.slug}` })),
+        ...people.map((p) => ({ kind: "personne" as const, label: p.name, hint: p.title ?? "Envoyer un message", href: `/conversations/new?avec=${p.id}` })),
       ],
-    },
+    } satisfies QuickResponse,
     { headers: { "Cache-Control": "no-store" } },
   );
 }

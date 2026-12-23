@@ -22,6 +22,7 @@ import {
 import { Avatar } from "@/components/ui";
 import { Popover, useAction, type Person } from "@/components/client/tasks/bits";
 import { MoreMenu } from "@/components/client/message-actions";
+import { errorOf } from "@/lib/read-json";
 
 export type ChecklistData = {
   id: string;
@@ -277,8 +278,7 @@ export function useUpload(cardId: string) {
     files.slice(0, 10).forEach((f) => fd.append("files", f));
     try {
       const r = await fetch("/api/taches/pieces-jointes", { method: "POST", body: fd });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) setError(j.error ?? "L’envoi a échoué.");
+      if (!r.ok) setError(await errorOf(r, "L’envoi a échoué."));
       else router.refresh();
     } catch {
       setError("L’envoi a échoué. Vérifiez la connexion.");

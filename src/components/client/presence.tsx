@@ -422,8 +422,8 @@ export function ProfileCardTrigger({ id, children, inline = false }: { id: strin
   const fetchPerson = () => {
     setError(false);
     fetch(`/api/people/${id}`, { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
-      .then((p: Person) => {
+      .then((res) => (res.ok ? (res.json() as Promise<Person>) : Promise.reject(new Error())))
+      .then((p) => {
         people.set(id, p);
         setPerson(p);
       })

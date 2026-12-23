@@ -93,16 +93,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       } else if (user?.id) {
         token.uid = user.id;
         token.sv = (await db.user.findUnique({ where: { id: user.id }, select: { sessionVersion: true } }))?.sessionVersion ?? 0;
-      } else if (token.uid) {
-        // Session existante (audit du 23/12/2026) : refusée si le mot de passe a changé depuis ou après
-        // « Déconnecter partout ». Les sessions ouvertes avant cette version (sans numéro) valent 0.
-        const u = await db.user.findUnique({ where: { id: token.uid as string }, select: { sessionVersion: true } });
-        if (!u || u.sessionVersion !== ((token.sv as number | undefined) ?? 0)) return null;
       }
+      // Session existante : le numéro de version est comparé au compte par currentAccount (src/lib/session.ts),
+      // dans la même lecture que le compte lui-même (audit React du 23/12/2026 : une requête en base de moins).
       return token;
     },
     session({ session, token }) {
       if (token.uid && session.user) session.user.id = token.uid as string;
+      // Sessions ouvertes avant les numéros de version : 0.
+      session.sv = (token.sv as number | undefined) ?? 0;
       return session;
     },
   },
