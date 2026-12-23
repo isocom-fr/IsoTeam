@@ -43,7 +43,7 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
   const user = await requireUser();
   // Période affichée : 30 jours, élargie de 30 en 30 par « Plus anciens » (?jours=).
   const jours = Math.min(360, Math.max(30, Number(typeof sp.jours === "string" ? sp.jours : 30) || 30));
-  const all = await loadActivity(user, { days: jours });
+  const all = await loadActivity(user, jours);
   const items = all.filter((i) => keep(i, filtre));
   // À l'ouverture d'un fil, ses notifications non lues passent en lu.
   const openedKeys = fil ? all.filter((i) => i.threadId === fil && !i.read).map((i) => i.key) : [];

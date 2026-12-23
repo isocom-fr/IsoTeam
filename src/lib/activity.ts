@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { db } from "@/lib/db";
 import { channelVisibleWhere, messageVisibleWhere } from "@/lib/channel-access";
 import { plainText } from "@/lib/emojis";
@@ -43,9 +44,19 @@ const SINCE_DAYS = 30;
  * Réponses, mentions (nominatives et collectives), réactions, tâches et rappels des `days` derniers jours
  * (30 par défaut ; « Plus anciens » dans Activité élargit la période), avec leur état lu / non lu.
  */
-export async function loadActivity(user: { id: string; name: string; activityReadAt: Date }, opts: { days?: number } = {}): Promise<ActivityItem[]> {
+const cachedActivity = cache(loadActivityUncached);
+/** Notifications de la personne (voir loadActivityUncached), une seule fois par requête pour une même période. */
+export function loadActivity(user: { id: string; name: string; activityReadAt: Date }, days: number = SINCE_DAYS) {
+  return cachedActivity(user, Math.min(366, Math.max(SINCE_DAYS, days)));
+}
+
+/**
+ * Mémorisé par requête (audit du 23/12/2026) : la barre latérale, l'Accueil et Activité le demandaient chacun
+ * (une dizaine de requêtes SQL à chaque fois). `days` est un nombre pour que deux appels identiques se reconnaissent.
+ */
+async function loadActivityUncached(user: { id: string; name: string; activityReadAt: Date }, daysWanted: number = SINCE_DAYS): Promise<ActivityItem[]> {
   const userId = user.id;
-  const days = Math.min(366, Math.max(SINCE_DAYS, opts.days ?? SINCE_DAYS));
+  const days = Math.min(366, Math.max(SINCE_DAYS, daysWanted));
   // Plafonds de chaque source proportionnels à la période.
   const scale = Math.ceil(days / SINCE_DAYS);
   const since = new Date(Date.now() - days * 86400000);
@@ -74,7 +85,7 @@ export async function loadActivity(user: { id: string; name: string; activityRea
         authorId: { not: userId },
         parent: { OR: [{ authorId: userId }, { replies: { some: { authorId: userId } } }, { threadFollows: { some: { userId } } }], threadMutes: { none: { userId } } },
       },
-      include: loc,
+      include: { ...loc, parent: { select: { authorId: true } } },
       orderBy: { createdAt: "desc" },
       take: 60 * scale,
     }),
@@ -142,9 +153,8 @@ export async function loadActivity(user: { id: string; name: string; activityRea
   ]);
   // Réponses d'un fil que je n'ai pas lancé : seulement celles arrivées après ma première réponse ou après
   // « Suivre la conversation » (pas les réponses antérieures des autres participants, lot F).
-  const replyParents = [...new Set(replies.filter((r) => r.parentId).map((r) => r.parentId!))];
-  const roots = replyParents.length ? await db.message.findMany({ where: { id: { in: replyParents } }, select: { id: true, authorId: true } }) : [];
-  const startedByOthers = roots.filter((r) => r.authorId !== userId).map((r) => r.id);
+  // Auteur de la publication lu avec la réponse (plus de requête à part, audit du 23/12/2026).
+  const startedByOthers = [...new Set(replies.filter((r) => r.parentId && r.parent?.authorId !== userId).map((r) => r.parentId!))];
   const [firstMine, explicit] = startedByOthers.length
     ? await Promise.all([
         db.message.groupBy({ by: ["parentId"], where: { parentId: { in: startedByOthers }, authorId: userId }, _min: { createdAt: true } }),
