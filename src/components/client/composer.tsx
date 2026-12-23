@@ -61,6 +61,8 @@ export function Composer({
   const fileInput = useRef<HTMLInputElement>(null);
   const editor = useRef<RichEditorHandle>(null);
   const subjectInput = useRef<HTMLInputElement>(null);
+  // Citation (Alt+R) arrivée avant le chargement de l'éditeur (chargé à la demande) : insérée dès qu'il est prêt.
+  const pendingQuote = useRef<string | null>(null);
   const [gif, setGif] = useState<Gif | null>(null);
   const [scheduleAt, setScheduleAt] = useState<Date | null>(null);
 
@@ -86,7 +88,9 @@ export function Composer({
     if (!parentId) return;
     const on = (ev: Event) => {
       const d = (ev as CustomEvent<{ html: string; threadId?: string }>).detail;
-      if (d.threadId === parentId) editor.current?.insertQuote(d.html);
+      if (d.threadId !== parentId) return;
+      if (editor.current) editor.current.insertQuote(d.html);
+      else pendingQuote.current = d.html;
     };
     // « Répondre » depuis une notification : la réponse du fil prend le curseur.
     const focus = () => editor.current?.focus();
@@ -226,6 +230,10 @@ export function Composer({
       toolbarExtra={post ? <AnnouncementToggle on={isAnn} onToggle={() => setKind(isAnn ? "post" : "announcement")} /> : undefined}
       minHeight={post ? 100 : format ? 72 : 40}
       draftKey={draftKey}
+      onReady={() => {
+        if (pendingQuote.current && editor.current) editor.current.insertQuote(pendingQuote.current);
+        pendingQuote.current = null;
+      }}
       onArrowUpEmpty={parentId ? () => editLastOwn(`[data-thread-id="${parentId}"][data-own]`) : undefined}
     />
   );

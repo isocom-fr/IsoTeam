@@ -57,6 +57,7 @@ export function RichEditor({
   minHeight = 40,
   draftKey,
   onArrowUpEmpty,
+  onReady,
 }: {
   id: string;
   initialHtml?: string;
@@ -75,6 +76,8 @@ export function RichEditor({
   draftKey?: string;
   /** Flèche ↑ dans une zone vide (liste de mentions fermée) : modifier son dernier message */
   onArrowUpEmpty?: () => void;
+  /** Éditeur prêt (handleRef rempli) : l'éditeur est chargé à la demande, une citation peut arriver avant lui. */
+  onReady?: () => void;
 }) {
   const [suggest, setSuggest] = useState<Suggest | null>(null);
   const suggestRef = useRef<Suggest | null>(null);
@@ -87,6 +90,10 @@ export function RichEditor({
   const submitRef = useRef(onSubmit);
   const emptyRef = useRef(onEmptyChange);
   const arrowUpRef = useRef(onArrowUpEmpty);
+  const readyRef = useRef(onReady);
+  useEffect(() => {
+    readyRef.current = onReady;
+  });
   const draftRef = useRef(draftKey);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -294,6 +301,7 @@ export function RichEditor({
         emptyRef.current?.(editor.isEmpty);
       },
     };
+    readyRef.current?.();
     return () => { handleRef.current = null; };
   }, [editor, handleRef]);
 
