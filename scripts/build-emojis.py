@@ -58,6 +58,17 @@ lines = [
 ]
 open(os.path.join(root, "src/lib/emoji-data.ts"), "w").write("\n".join(lines) + "\n")
 
+# Liste légère des images (audit du 23/12/2026) : affichage des émojis sans le catalogue des mots-clés.
+order = list(dict.fromkeys(item[2] for k, _ in CATS for item in out[k]))
+open(os.path.join(root, "src/lib/emoji-files.ts"), "w").write(
+    "/**\n"
+    " * Noms des images Fluent (public/emoji/<nom>.webp), un par émoji du sélecteur : points de code en hexadécimal\n"
+    " * séparés par « - ». Liste légère (sans les mots-clés de recherche) pour afficher les émojis partout sans charger\n"
+    " * le catalogue complet (audit du 23/12/2026). Générée depuis emoji-data.ts : à régénérer avec lui (scripts/build-emojis.py).\n"
+    " */\n"
+    f'export const EMOJI_FILES = "{" ".join(order)}";\n'
+)
+
 dest = os.path.join(root, "public/emoji")
 os.makedirs(dest, exist_ok=True)
 for name in files:
