@@ -5,6 +5,7 @@ import { redirect, notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { channelVisibleWhere } from "@/lib/channel-access-rules";
+import { UserError } from "@/lib/user-error";
 
 /** Une seule lecture de la session et de l'utilisateur par requête, quel que soit le nombre d'appels. */
 export const requireUser = cache(async () => {
@@ -57,7 +58,7 @@ export async function getTeamForUser(slug: string, userId: string) {
 
 export async function requireMember(teamId: string, userId: string) {
   const m = await db.membership.findUnique({ where: { userId_teamId: { userId, teamId } } });
-  if (!m) throw new Error("Vous n’êtes pas membre de cette équipe.");
+  if (!m) throw new UserError("Vous n’êtes pas membre de cette équipe.");
   return m;
 }
 

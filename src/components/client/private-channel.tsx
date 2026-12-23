@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Lock } from "lucide-react";
 import { removeChannelMember, setChannelMemberRole, leaveChannel } from "@/lib/actions";
+import { errorText } from "@/lib/user-error";
 
 type Person = { id: string; name: string; title: string | null };
 
@@ -10,7 +11,10 @@ type Person = { id: string; name: string; title: string | null };
 export function ChannelVisibilityFields({ canPrivate, people, meId }: { canPrivate: boolean; people: Person[]; meId: string }) {
   const [priv, setPriv] = useState(false);
   const [q, setQ] = useState("");
-  const others = people.filter((p) => p.id !== meId && p.name.toLowerCase().includes(q.toLowerCase()));
+  // Toutes les personnes restent dans le formulaire ; le filtre masque seulement (audit du 23/12/2026).
+  const others = people.filter((p) => p.id !== meId);
+  const matchQ = (name: string) => name.toLowerCase().includes(q.toLowerCase());
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
   return (
     <fieldset className="space-y-2">
       <legend className="label">Confidentialité</legend>
@@ -31,14 +35,22 @@ export function ChannelVisibilityFields({ canPrivate, people, meId }: { canPriva
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filtrer les membres de l’équipe" className="input h-8 text-sm" aria-label="Filtrer les membres de l’équipe" />
           <ul className="max-h-52 space-y-1 overflow-y-auto">
             {others.map((p) => (
-              <li key={p.id}>
+              <li key={p.id} hidden={!matchQ(p.name)}>
                 <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" name="members" value={p.id} /> {p.name}
+                  <input
+                    type="checkbox"
+                    name="members"
+                    value={p.id}
+                    checked={picked.has(p.id)}
+                    onChange={(e) => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(p.id); else n.delete(p.id); return n; })}
+                  />{" "}
+                  {p.name}
                   {p.title && <span className="truncate text-xs text-muted">· {p.title}</span>}
                 </label>
               </li>
             ))}
           </ul>
+          {picked.size > 0 && <p className="text-xs text-muted">{picked.size} membre{picked.size > 1 ? "s" : ""} choisi{picked.size > 1 ? "s" : ""}, en plus de vous</p>}
         </div>
       )}
     </fieldset>
@@ -54,7 +66,7 @@ export function ChannelMemberRow({ channelId, person, role, canManage, isMe }: {
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Action impossible.");
+      setError(errorText(e, "Action impossible."));
     }
   });
   return (

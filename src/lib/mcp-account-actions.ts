@@ -8,6 +8,7 @@ import { requireUser } from "@/lib/session";
 import { channelVisibleWhere } from "@/lib/channel-access-rules";
 import { activeAccess, getMcpSettings, mcpUrl, revokeGrant } from "@/lib/mcp/core";
 import { DAY_MS, MAX_ACTIVE_TOKENS, PERSONAL_PREFIX, TOKEN_DAYS, asVisibility, channelExcluded, claudeCodeCommand, hashToken, newSecret } from "@/lib/mcp/rules";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Lot E1 : Mon compte › Agents IA. La personne ne peut que restreindre (choix des conversations) et gérer ses jetons ;
@@ -18,7 +19,7 @@ async function requireMcpUser() {
   const user = await requireUser();
   const settings = await getMcpSettings();
   const access = settings.enabled ? await activeAccess(user.id) : null;
-  if (!access) throw new Error("Les agents IA ne vous sont pas ouverts.");
+  if (!access) throw new UserError("Les agents IA ne vous sont pas ouverts.");
   return { user, settings, access };
 }
 

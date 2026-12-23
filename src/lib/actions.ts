@@ -7,7 +7,7 @@ import { z } from "zod";
 import { auth, signIn, signOut } from "@/auth";
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
-import { assertConversationWritable, requireConversationMember } from "@/lib/chat";
+import { assertConversationWritable, requireChatMessageAccess, requireConversationMember } from "@/lib/chat";
 import { notifyChannelMessage, notifyChatMessage, notifyTeamAdded } from "@/lib/notify";
 import { getStorage } from "@/lib/storage";
 import { canWrite, policyError } from "@/lib/channel-policy";
@@ -25,6 +25,9 @@ import { safeInternalPath, slugify, TEAM_COLORS } from "@/lib/utils";
 import { isKnownEmoji } from "@/lib/emoji";
 import { SUBJECT_REQUIRED } from "@/lib/announce";
 import { refreshUi } from "@/lib/refresh-ui";
+import { UserError } from "@/lib/user-error";
+import { channelVisibleWhere } from "@/lib/channel-access-rules";
+import { forgetChannelsFor } from "@/lib/team-cleanup";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -70,6 +73,8 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
       redirectTo: safeNext(formData.get("next")),
     });
   } catch (err) {
+    if (err instanceof AuthError && (err as { code?: string }).code === "trop-essais")
+      return { error: "Trop d’essais de connexion. Réessayez dans 15 minutes, ou connectez-vous avec Google." };
     if (err instanceof AuthError) return { error: "Adresse e-mail ou mot de passe incorrect." };
     throw err;
   }
@@ -144,7 +149,7 @@ export async function createTeam(_: FormState, formData: FormData): Promise<Form
 async function requireOwner(teamId: string) {
   const user = await requireUser();
   const m = await requireMember(teamId, user.id);
-  if (m.role !== "OWNER") throw new Error("Seuls les propriétaires de l’équipe peuvent faire cela.");
+  if (m.role !== "OWNER") throw new UserError("Seuls les propriétaires de l’équipe peuvent faire cela.");
   return user;
 }
 
@@ -170,7 +175,7 @@ export async function deleteTeam(teamId: string) {
 export async function joinTeam(teamId: string) {
   const user = await requireUser();
   const team = await db.team.findUniqueOrThrow({ where: { id: teamId } });
-  if (team.visibility !== "PUBLIC") throw new Error("Cette équipe est privée.");
+  if (team.visibility !== "PUBLIC") throw new UserError("Cette équipe est privée.");
   await db.membership.upsert({
     where: { userId_teamId: { userId: user.id, teamId } },
     create: { userId: user.id, teamId },
@@ -186,11 +191,12 @@ export async function leaveTeam(teamId: string) {
   const m = await requireMember(teamId, user.id);
   if (m.role === "OWNER") {
     const owners = await db.membership.count({ where: { teamId, role: "OWNER" } });
-    if (owners <= 1) throw new Error("Nommez un autre propriétaire avant de quitter l’équipe.");
+    if (owners <= 1) throw new UserError("Nommez un autre propriétaire avant de quitter l’équipe.");
   }
   await db.membership.delete({ where: { id: m.id } });
   // Quitter l'équipe retire aussi de ses canaux privés (lot C6).
   await db.channelMember.deleteMany({ where: { userId: user.id, channel: { teamId } } });
+  await forgetChannelsFor(user.id, { teamId });
   await logTeamEvents([{ teamId, actorId: user.id, targetId: user.id, kind: "left" }]);
   refreshAll();
   redirect("/teams");
@@ -216,7 +222,7 @@ export async function setMemberRole(membershipId: string, role: "OWNER" | "MEMBE
   const actor = await requireOwner(m.teamId);
   if (role === "MEMBER" && m.role === "OWNER") {
     const owners = await db.membership.count({ where: { teamId: m.teamId, role: "OWNER" } });
-    if (owners <= 1) throw new Error("Une équipe doit garder au moins un propriétaire.");
+    if (owners <= 1) throw new UserError("Une équipe doit garder au moins un propriétaire.");
   }
   await db.membership.update({ where: { id: membershipId }, data: { role } });
   if (role !== m.role) await logTeamEvents([{ teamId: m.teamId, actorId: actor.id, targetId: m.userId, kind: role === "OWNER" ? "owner" : "member" }]);
@@ -226,9 +232,10 @@ export async function setMemberRole(membershipId: string, role: "OWNER" | "MEMBE
 export async function removeMember(membershipId: string) {
   const m = await db.membership.findUniqueOrThrow({ where: { id: membershipId } });
   const user = await requireOwner(m.teamId);
-  if (m.userId === user.id) throw new Error("Utilisez « Quitter l’équipe » pour vous retirer.");
+  if (m.userId === user.id) throw new UserError("Utilisez « Quitter l’équipe » pour vous retirer.");
   await db.membership.delete({ where: { id: membershipId } });
   await db.channelMember.deleteMany({ where: { userId: m.userId, channel: { teamId: m.teamId } } }); // canaux privés (lot C6)
+  await forgetChannelsFor(m.userId, { teamId: m.teamId });
   await logTeamEvents([{ teamId: m.teamId, actorId: user.id, targetId: m.userId, kind: "removed" }]);
   refreshAll();
 }
@@ -285,7 +292,7 @@ export async function updateChannel(channelId: string, _: FormState, formData: F
 
 export async function deleteChannel(channelId: string) {
   const channel = await db.channel.findUniqueOrThrow({ where: { id: channelId }, include: { team: true } });
-  if (channel.isDefault) throw new Error("Le canal Général ne peut pas être supprimé.");
+  if (channel.isDefault) throw new UserError("Le canal Général ne peut pas être supprimé.");
   const owner = await requireOwner(channel.teamId);
   await assertChannelAccess(channelId, owner.id);
   const files = await db.file.findMany({ where: { channelId }, select: { storageKey: true } });
@@ -348,7 +355,7 @@ export async function mergeChannel(sourceId: string, _: FormState, formData: For
 export async function setChannelFollow(channelId: string, follow: boolean) {
   const user = await requireUser();
   const channel = await db.channel.findUnique({ where: { id: channelId } });
-  if (!channel) throw new Error("Ce canal n’existe plus.");
+  if (!channel) throw new UserError("Ce canal n’existe plus.");
   await requireMember(channel.teamId, user.id);
   await assertChannelAccess(channelId, user.id);
   if (follow) {
@@ -405,7 +412,7 @@ export async function postMessage(channelId: string, _: FormState, formData: For
 export async function editMessage(messageId: string, html: string, subject?: string, applyToCopies = false): Promise<FormState> {
   const user = await requireUser();
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId }, include: { poll: { select: { id: true } } } });
-  if (msg.authorId !== user.id || msg.deletedAt) throw new Error("Vous ne pouvez modifier que vos propres messages.");
+  if (msg.authorId !== user.id || msg.deletedAt) throw new UserError("Vous ne pouvez modifier que vos propres messages.");
   if (msg.poll) return { error: "Un sondage ne se modifie pas : supprimez-le et créez-en un nouveau." };
   await assertChannelAccess(msg.channelId, user.id);
   const content = prepareContent({ html });
@@ -416,7 +423,7 @@ export async function editMessage(messageId: string, html: string, subject?: str
   const data = { ...content, editedAt: new Date(), ...(subject !== undefined && !msg.parentId ? { subject: subject.trim().slice(0, 200) || null } : {}) };
   // Publication dans plusieurs canaux : appliquer aussi aux copies (mêmes auteur et crossPostId).
   const ids = applyToCopies && msg.crossPostId
-    ? (await db.message.findMany({ where: { crossPostId: msg.crossPostId, authorId: user.id, deletedAt: null }, select: { id: true } })).map((m) => m.id)
+    ? (await db.message.findMany({ where: { crossPostId: msg.crossPostId, authorId: user.id, deletedAt: null, channel: { ...channelVisibleWhere(user.id), team: { memberships: { some: { userId: user.id } } } } }, select: { id: true } })).map((m) => m.id)
     : [messageId];
   for (const id of ids) {
     const updated = await db.message.update({ where: { id }, data });
@@ -432,7 +439,7 @@ export async function deleteMessage(messageId: string, applyToCopies = false) {
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId }, include: { channel: true } });
   const m = await requireMember(msg.channel.teamId, user.id);
   await assertChannelAccess(msg.channelId, user.id);
-  if (msg.authorId !== user.id && m.role !== "OWNER") throw new Error("Vous ne pouvez pas supprimer ce message.");
+  if (msg.authorId !== user.id && m.role !== "OWNER") throw new UserError("Vous ne pouvez pas supprimer ce message.");
   if (!msg.deletedAt) await db.message.update({ where: { id: messageId }, data: { deletedAt: new Date(), deletedById: user.id, pinnedAt: null, pinnedById: null } });
   // Copies d'une publication dans plusieurs canaux : seulement celles de l'auteur.
   if (applyToCopies && msg.crossPostId && msg.authorId === user.id)
@@ -447,7 +454,7 @@ export async function undoDeleteMessage(messageId: string) {
     where: { id: messageId, deletedById: user.id, deletedAt: { gt: undoDeadline() } },
     data: { deletedAt: null, deletedById: null },
   });
-  if (res.count === 0) throw new Error("Le délai d’annulation est dépassé.");
+  if (res.count === 0) throw new UserError("Le délai d’annulation est dépassé.");
   // Copies supprimées en même temps (publication dans plusieurs canaux).
   const msg = await db.message.findUnique({ where: { id: messageId }, select: { crossPostId: true } });
   if (msg?.crossPostId)
@@ -461,16 +468,16 @@ export async function pinMessage(messageId: string, pin: boolean) {
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId }, include: { channel: true } });
   await requireMember(msg.channel.teamId, user.id);
   await assertChannelAccess(msg.channelId, user.id);
-  if (msg.parentId || msg.deletedAt) throw new Error("Seules les publications peuvent être épinglées.");
+  if (msg.parentId || msg.deletedAt) throw new UserError("Seules les publications peuvent être épinglées.");
   if (pin && !msg.pinnedAt && (await db.message.count({ where: { channelId: msg.channelId, pinnedAt: { not: null }, deletedAt: null } })) >= MAX_PINS)
-    throw new Error(`${MAX_PINS} éléments épinglés au maximum. Désépinglez-en un d’abord.`);
+    throw new UserError(`${MAX_PINS} éléments épinglés au maximum. Désépinglez-en un d’abord.`);
   await db.message.update({ where: { id: messageId }, data: pin ? { pinnedAt: new Date(), pinnedById: user.id } : { pinnedAt: null, pinnedById: null } });
   refreshAll();
 }
 
 export async function toggleReaction(messageId: string, emoji: string) {
   const user = await requireUser();
-  if (!isKnownEmoji(emoji)) throw new Error("Réaction inconnue.");
+  if (!isKnownEmoji(emoji)) throw new UserError("Réaction inconnue.");
   const msg = await db.message.findUniqueOrThrow({ where: { id: messageId, deletedAt: null }, include: { channel: true } });
   await requireMember(msg.channel.teamId, user.id);
   await assertChannelAccess(msg.channelId, user.id);
@@ -493,7 +500,7 @@ export async function deleteFile(fileId: string) {
   const file = await db.file.findUniqueOrThrow({ where: { id: fileId } });
   const m = await requireMember(file.teamId, user.id);
   await assertChannelAccess(file.channelId, user.id);
-  if (file.uploaderId !== user.id && m.role !== "OWNER") throw new Error("Seul l’auteur du dépôt ou un propriétaire peut supprimer ce fichier.");
+  if (file.uploaderId !== user.id && m.role !== "OWNER") throw new UserError("Seul l’auteur du dépôt ou un propriétaire peut supprimer ce fichier.");
   await db.file.delete({ where: { id: fileId } });
   await getStorage().delete(file.storageKey).catch(() => {});
   refreshAll();
@@ -577,7 +584,7 @@ export async function sendChatMessage(conversationId: string, html: string, impo
 export async function editChatMessage(messageId: string, html: string): Promise<FormState> {
   const user = await requireUser();
   const msg = await db.chatMessage.findUniqueOrThrow({ where: { id: messageId }, include: { poll: { select: { id: true } } } });
-  if (msg.authorId !== user.id || msg.deletedAt) throw new Error("Vous ne pouvez modifier que vos propres messages.");
+  if (msg.authorId !== user.id || msg.deletedAt) throw new UserError("Vous ne pouvez modifier que vos propres messages.");
   if (msg.poll) return { error: "Un sondage ne se modifie pas : supprimez-le et créez-en un nouveau." };
   const content = prepareContent({ html });
   if ("error" in content) return content;
@@ -590,7 +597,7 @@ export async function editChatMessage(messageId: string, html: string): Promise<
 export async function deleteChatMessage(messageId: string) {
   const user = await requireUser();
   const msg = await db.chatMessage.findUniqueOrThrow({ where: { id: messageId } });
-  if (msg.authorId !== user.id) throw new Error("Vous ne pouvez supprimer que vos propres messages.");
+  if (msg.authorId !== user.id) throw new UserError("Vous ne pouvez supprimer que vos propres messages.");
   if (!msg.deletedAt) await db.chatMessage.update({ where: { id: messageId }, data: { deletedAt: new Date(), deletedById: user.id, pinnedAt: null, pinnedById: null } });
   await purgeDeleted();
   refreshAll();
@@ -602,7 +609,7 @@ export async function undoDeleteChatMessage(messageId: string) {
     where: { id: messageId, deletedById: user.id, deletedAt: { gt: undoDeadline() } },
     data: { deletedAt: null, deletedById: null },
   });
-  if (res.count === 0) throw new Error("Le délai d’annulation est dépassé.");
+  if (res.count === 0) throw new UserError("Le délai d’annulation est dépassé.");
   refreshAll();
 }
 
@@ -610,19 +617,19 @@ export async function undoDeleteChatMessage(messageId: string) {
 export async function pinChatMessage(messageId: string, pin: boolean) {
   const user = await requireUser();
   const msg = await db.chatMessage.findUniqueOrThrow({ where: { id: messageId } });
-  await requireConversationMember(msg.conversationId, user.id);
-  if (msg.deletedAt) throw new Error("Ce message a été supprimé.");
+  await requireChatMessageAccess(msg, user.id);
+  if (msg.deletedAt) throw new UserError("Ce message a été supprimé.");
   if (pin && !msg.pinnedAt && (await db.chatMessage.count({ where: { conversationId: msg.conversationId, pinnedAt: { not: null }, deletedAt: null } })) >= MAX_PINS)
-    throw new Error(`${MAX_PINS} éléments épinglés au maximum. Désépinglez-en un d’abord.`);
+    throw new UserError(`${MAX_PINS} éléments épinglés au maximum. Désépinglez-en un d’abord.`);
   await db.chatMessage.update({ where: { id: messageId }, data: pin ? { pinnedAt: new Date(), pinnedById: user.id } : { pinnedAt: null, pinnedById: null } });
   refreshAll();
 }
 
 export async function toggleChatReaction(messageId: string, emoji: string) {
   const user = await requireUser();
-  if (!isKnownEmoji(emoji)) throw new Error("Réaction inconnue.");
+  if (!isKnownEmoji(emoji)) throw new UserError("Réaction inconnue.");
   const msg = await db.chatMessage.findUniqueOrThrow({ where: { id: messageId, deletedAt: null } });
-  await requireConversationMember(msg.conversationId, user.id);
+  await requireChatMessageAccess(msg, user.id);
   const key = { messageId_userId_emoji: { messageId, userId: user.id, emoji } };
   const existing = await db.chatReaction.findUnique({ where: key });
   if (existing) await db.chatReaction.delete({ where: { id: existing.id } });
@@ -662,7 +669,7 @@ export async function markConversationUnread(conversationId: string, messageId?:
   const user = await requireUser();
   const m = await requireConversationMember(conversationId, user.id);
   const from = messageId
-    ? await db.chatMessage.findFirst({ where: { id: messageId, conversationId, deletedAt: null } })
+    ? await db.chatMessage.findFirst({ where: { id: messageId, conversationId, deletedAt: null, ...(m.historyFrom ? { createdAt: { gte: m.historyFrom } } : {}) } })
     : await db.chatMessage.findFirst({ where: { conversationId, deletedAt: null, authorId: { not: user.id } }, orderBy: { createdAt: "desc" } });
   await db.conversationMember.update({
     where: { id: m.id },
@@ -686,14 +693,14 @@ export async function toggleSaved(kind: "message" | "chat", id: string) {
   if (kind === "message") {
     const msg = await db.message.findUniqueOrThrow({ where: { id, deletedAt: null }, include: { channel: { include: { team: true } } } });
     const member = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: msg.channel.teamId } } });
-    if (!member && msg.channel.team.visibility === "PRIVATE") throw new Error("Message introuvable.");
+    if (!member && msg.channel.team.visibility === "PRIVATE") throw new UserError("Message introuvable.");
     await assertChannelAccess(msg.channelId, user.id); // canal privé (lot C6)
     const existing = await db.savedItem.findUnique({ where: { userId_messageId: { userId: user.id, messageId: id } } });
     if (existing) await db.savedItem.delete({ where: { id: existing.id } });
     else await db.savedItem.create({ data: { userId: user.id, messageId: id } });
   } else {
     const msg = await db.chatMessage.findUniqueOrThrow({ where: { id, deletedAt: null } });
-    await requireConversationMember(msg.conversationId, user.id);
+    await requireChatMessageAccess(msg, user.id);
     const existing = await db.savedItem.findUnique({ where: { userId_chatMessageId: { userId: user.id, chatMessageId: id } } });
     if (existing) await db.savedItem.delete({ where: { id: existing.id } });
     else await db.savedItem.create({ data: { userId: user.id, chatMessageId: id } });
@@ -805,7 +812,7 @@ export async function leaveConversation(conversationId: string) {
   const user = await requireUser();
   const m = await requireConversationMember(conversationId, user.id);
   const conv = await db.conversation.findUniqueOrThrow({ where: { id: conversationId } });
-  if (!conv.isGroup) throw new Error("On ne peut pas quitter une conversation à deux.");
+  if (!conv.isGroup) throw new UserError("On ne peut pas quitter une conversation à deux.");
   await db.conversationMember.delete({ where: { id: m.id } });
   if ((await db.conversationMember.count({ where: { conversationId } })) === 0) await db.conversation.delete({ where: { id: conversationId } });
   else await systemMessage(conversationId, user.id, `${user.name} a quitté la conversation`);
@@ -819,10 +826,10 @@ export async function leaveConversation(conversationId: string) {
 async function requirePrivateChannelManager(channelId: string) {
   const user = await requireUser();
   const channel = await db.channel.findUniqueOrThrow({ where: { id: channelId }, include: { channelMembers: { where: { userId: user.id } } } });
-  if (channel.visibility !== "private") throw new Error("Ce canal n’est pas privé.");
+  if (channel.visibility !== "private") throw new UserError("Ce canal n’est pas privé.");
   const m = await requireMember(channel.teamId, user.id);
   const cm = channel.channelMembers[0];
-  if (!cm || (cm.role !== "owner" && m.role !== "OWNER")) throw new Error("Seuls les propriétaires du canal peuvent gérer ses membres.");
+  if (!cm || (cm.role !== "owner" && m.role !== "OWNER")) throw new UserError("Seuls les propriétaires du canal peuvent gérer ses membres.");
   return { user, channel };
 }
 
@@ -841,8 +848,9 @@ export async function removeChannelMember(channelId: string, userId: string) {
   const owners = await db.channelMember.count({ where: { channelId, role: "owner" } });
   const target = await db.channelMember.findUnique({ where: { channelId_userId: { channelId, userId } } });
   if (!target) return;
-  if (target.role === "owner" && owners <= 1) throw new Error("Nommez un autre propriétaire du canal avant.");
+  if (target.role === "owner" && owners <= 1) throw new UserError("Nommez un autre propriétaire du canal avant.");
   await db.channelMember.delete({ where: { channelId_userId: { channelId, userId } } });
+  await forgetChannelsFor(userId, { channelId });
   void user;
   refreshAll();
 }
@@ -851,7 +859,7 @@ export async function setChannelMemberRole(channelId: string, userId: string, ro
   await requirePrivateChannelManager(channelId);
   if (role === "member" && (await db.channelMember.count({ where: { channelId, role: "owner" } })) <= 1) {
     const t = await db.channelMember.findUnique({ where: { channelId_userId: { channelId, userId } } });
-    if (t?.role === "owner") throw new Error("Le canal doit garder au moins un propriétaire.");
+    if (t?.role === "owner") throw new UserError("Le canal doit garder au moins un propriétaire.");
   }
   await db.channelMember.update({ where: { channelId_userId: { channelId, userId } }, data: { role } });
   refreshAll();
@@ -862,8 +870,9 @@ export async function leaveChannel(channelId: string) {
   const user = await requireUser();
   const cm = await db.channelMember.findUnique({ where: { channelId_userId: { channelId, userId: user.id } }, include: { channel: { include: { team: true } } } });
   if (!cm) return;
-  if (cm.role === "owner" && (await db.channelMember.count({ where: { channelId, role: "owner" } })) <= 1) throw new Error("Nommez un autre propriétaire du canal avant de le quitter.");
+  if (cm.role === "owner" && (await db.channelMember.count({ where: { channelId, role: "owner" } })) <= 1) throw new UserError("Nommez un autre propriétaire du canal avant de le quitter.");
   await db.channelMember.delete({ where: { channelId_userId: { channelId, userId: user.id } } });
+  await forgetChannelsFor(user.id, { channelId });
   refreshAll();
   redirect(`/t/${cm.channel.team.slug}/general`);
 }

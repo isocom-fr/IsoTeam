@@ -2,12 +2,13 @@
 
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
-import { assertConversationWritable, conversationTitle, requireConversationMember } from "@/lib/chat";
+import { assertConversationWritable, conversationTitle, requireChatMessageAccess, requireConversationMember } from "@/lib/chat";
 import { notifyChannelMessage, notifyChatMessage } from "@/lib/notify";
 import { prepareContent } from "@/lib/rich";
 import { assertCanWrite } from "@/lib/channel-policy";
 import { assertChannelAccess, channelVisibleWhere } from "@/lib/channel-access";
 import { refreshUi } from "@/lib/refresh-ui";
+import { UserError } from "@/lib/user-error";
 
 export type ForwardTarget = { type: "channel" | "conversation" | "user"; id: string; label: string; hint?: string };
 export type ForwardSource = { kind: "message" | "chat"; id: string };
@@ -45,14 +46,14 @@ async function source(userId: string, s: ForwardSource) {
       where: { id: s.id, deletedAt: null },
       include: { author: { select: { name: true } }, channel: { select: { name: true, isDefault: true, teamId: true, team: { select: { name: true } } } } },
     });
-    if (!m) throw new Error("Ce message n’existe plus.");
+    if (!m) throw new UserError("Ce message n’existe plus.");
     await requireMember(m.channel.teamId, userId);
     await assertChannelAccess(m.channelId, userId); // canal privé (lot C6) : ni lu ni transféré par un non-membre
     return { author: m.author.name, where: `${m.channel.team.name} › ${m.channel.isDefault ? "Général" : m.channel.name}`, subject: m.subject, html: m.html, body: m.body, at: m.createdAt };
   }
   const m = await db.chatMessage.findFirst({ where: { id: s.id, deletedAt: null }, include: { author: { select: { name: true } } } });
-  if (!m) throw new Error("Ce message n’existe plus.");
-  await requireConversationMember(m.conversationId, userId);
+  if (!m) throw new UserError("Ce message n’existe plus.");
+  await requireChatMessageAccess(m, userId);
   return { author: m.author.name, where: "Conversation", subject: null, html: m.html, body: m.body, at: m.createdAt };
 }
 
@@ -65,7 +66,7 @@ const whenFr = (d: Date) => d.toLocaleString("fr-FR", { day: "2-digit", month: "
 export async function forwardMessage(srcs: ForwardSource | ForwardSource[], target: { type: ForwardTarget["type"]; id: string }, comment: string) {
   const user = await requireUser();
   const list = (Array.isArray(srcs) ? srcs : [srcs]).slice(0, 5);
-  if (list.length === 0) throw new Error("Aucun message sélectionné.");
+  if (list.length === 0) throw new UserError("Aucun message sélectionné.");
   const many = list.length > 1;
   const all = await Promise.all(list.map((x) => source(user.id, x)));
   const s = all[0];
@@ -78,7 +79,7 @@ export async function forwardMessage(srcs: ForwardSource | ForwardSource[], targ
   const content = prepareContent({
     html: `${intro}${many ? `<p><strong>Transféré · ${list.length} messages</strong> (${esc(s.where)})</p>` : ""}${all.map(block).join("")}`,
   });
-  if ("error" in content) throw new Error(content.error);
+  if ("error" in content) throw new UserError(content.error);
   const now = new Date();
 
   if (target.type === "channel") {
@@ -94,7 +95,7 @@ export async function forwardMessage(srcs: ForwardSource | ForwardSource[], targ
     let conversationId = target.id;
     if (target.type === "user") {
       const other = await db.user.findFirst({ where: { id: target.id, active: true } });
-      if (!other) throw new Error("Cette personne n’a plus accès à IsoTeams.");
+      if (!other) throw new UserError("Cette personne n’a plus accès à IsoTeams.");
       const key = [user.id, other.id].sort().join(":");
       const conv = await db.conversation.upsert({
         where: { directKey: key },
@@ -120,7 +121,7 @@ export async function forwardMessage(srcs: ForwardSource | ForwardSource[], targ
 export async function markChannelMessageUnread(messageId: string) {
   const user = await requireUser();
   const m = await db.message.findFirst({ where: { id: messageId }, select: { id: true, parentId: true, channelId: true, createdAt: true, authorId: true, channel: { select: { teamId: true } } } });
-  if (!m) throw new Error("Ce message n’existe plus.");
+  if (!m) throw new UserError("Ce message n’existe plus.");
   await requireMember(m.channel.teamId, user.id);
   await assertChannelAccess(m.channelId, user.id);
   const lastReadAt = new Date(m.createdAt.getTime() - 1);

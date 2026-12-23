@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/session";
 import { audit } from "@/lib/audit";
 import { checkIcsUrl, fetchIcs, ICS_COLORS, MAX_SUBSCRIPTIONS, normalizeIcsUrl } from "@/lib/ics-subscriptions";
 import type { FormState } from "@/lib/actions";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Ajoute un calendrier ICS (lot C5). Personnel par défaut ; « pour tout le monde » réservé aux administrateurs.
@@ -46,7 +47,7 @@ export async function removeCalendarSubscription(id: string) {
   const user = await requireUser();
   const sub = await db.calendarSubscription.findUnique({ where: { id } });
   if (!sub) return;
-  if (sub.userId ? sub.userId !== user.id : user.role !== "ADMIN") throw new Error("Vous ne pouvez pas retirer ce calendrier.");
+  if (sub.userId ? sub.userId !== user.id : user.role !== "ADMIN") throw new UserError("Vous ne pouvez pas retirer ce calendrier.");
   await db.calendarSubscription.delete({ where: { id } });
   if (!sub.userId) await audit({ actorId: user.id, action: "agenda.delete", targetType: "calendar", targetId: id, targetName: sub.name, before: { url: sub.url } });
   revalidatePath("/agenda");

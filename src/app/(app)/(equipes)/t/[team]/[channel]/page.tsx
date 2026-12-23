@@ -81,7 +81,12 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
     // Panneau Détails : membres de l'équipe, 5 derniers fichiers.
     details
       ? Promise.all([
-          db.membership.findMany({ where: { teamId: team.id, user: { active: true } }, include: { user: true }, orderBy: [{ role: "asc" }, { user: { name: "asc" } }] }),
+          // Canal privé (audit du 23/12/2026) : seulement ses membres, pas toute l'équipe.
+          db.membership.findMany({
+            where: { teamId: team.id, user: { active: true, ...(channel.visibility === "private" ? { channelMemberships: { some: { channelId: channel.id } } } : {}) } },
+            include: { user: true },
+            orderBy: [{ role: "asc" }, { user: { name: "asc" } }],
+          }),
           db.file.findMany({ where: { channelId: channel.id }, orderBy: { createdAt: "desc" }, take: 5 }),
         ])
       : Promise.resolve([[], []] as const),

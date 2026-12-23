@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Canal modéré (lot C3) : « Qui peut publier » et « Qui peut répondre » (tout le monde ou propriétaires de l'équipe).
@@ -18,8 +19,8 @@ export const policyError = (isReply: boolean) =>
 /** Lève une erreur si la personne ne peut pas écrire dans le canal (publication ou réponse). */
 export async function assertCanWrite(channelId: string, userId: string, isReply: boolean) {
   const channel = await db.channel.findUnique({ where: { id: channelId }, select: { teamId: true, postPolicy: true, replyPolicy: true } });
-  if (!channel) throw new Error("Ce canal n’existe plus.");
+  if (!channel) throw new UserError("Ce canal n’existe plus.");
   const m = await db.membership.findUnique({ where: { userId_teamId: { userId, teamId: channel.teamId } }, select: { role: true } });
-  if (!m) throw new Error("Rejoignez l’équipe pour écrire dans ce canal.");
-  if (!canWrite(channel, m.role, isReply)) throw new Error(policyError(isReply));
+  if (!m) throw new UserError("Rejoignez l’équipe pour écrire dans ce canal.");
+  if (!canWrite(channel, m.role, isReply)) throw new UserError(policyError(isReply));
 }

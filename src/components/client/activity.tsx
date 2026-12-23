@@ -9,6 +9,7 @@ import { setConversationMuted } from "@/lib/lotb-actions";
 import { CHANNEL_NOTIF_LEVELS } from "@/lib/channel-notif";
 import { ContextArea, MoreMenu, type MenuItem } from "@/components/client/menu";
 import { useDomFilter } from "@/components/client/list-filter";
+import { safely } from "@/components/client/toast";
 
 /**
  * En-tête de la liste Activité (lot D2) : « … » avec Tout marquer comme lu et Paramètres de notification,
@@ -104,7 +105,7 @@ export function ActivityItemMenu({
 }) {
   const [, startT] = useTransition();
   const router = useRouter();
-  const start = (fn: () => Promise<unknown>) => startT(async () => { await fn(); });
+  const start = (fn: () => Promise<unknown>) => startT(async () => { await safely(fn); });
   const manage: MenuItem[] = channelId
     ? CHANNEL_NOTIF_LEVELS.map((l) => ({ label: l.label, onSelect: () => start(() => setChannelNotifLevel(channelId, l.id)) }))
     : conversationId

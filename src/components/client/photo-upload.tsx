@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { errorText } from "@/lib/user-error";
 
 const SIZE = 256; // côté de l'image enregistrée, en pixels (suffisant pour les plus grands avatars affichés)
 
@@ -40,7 +41,7 @@ export function PhotoUpload({ kind, id, preview, label }: { kind: "u" | "t" | "c
       }
       window.location.reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "L’envoi n’a pas abouti. Réessayez.");
+      setError(errorText(e, "L’envoi n’a pas abouti. Réessayez."));
       setBusy(false);
     }
   };

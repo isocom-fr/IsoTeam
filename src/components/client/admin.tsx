@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { adminAddTeamMembers } from "@/lib/admin-actions";
 import { PeoplePicker, type Person } from "@/components/client/chat";
+import { errorText } from "@/lib/user-error";
 
 /** Champ mot de passe provisoire avec génération aléatoire et affichage en clair. */
 export function PasswordField({ name = "password", id = "password", required = true }: { name?: string; id?: string; required?: boolean }) {
@@ -57,7 +58,7 @@ export function RoleSelect({ action, value, label }: { action: (role: "OWNER" | 
         const v = e.target.value as "OWNER" | "MEMBER" | "NONE";
         if (v === "NONE" && !confirm("Retirer l’accès à cette équipe ?")) { e.target.value = value; return; }
         setPending(true);
-        try { await action(v); } catch (err) { alert(err instanceof Error ? err.message : "Erreur"); e.target.value = value; }
+        try { await action(v); } catch (err) { alert(errorText(err, "Erreur")); e.target.value = value; }
         setPending(false);
       }}
     >
@@ -89,7 +90,7 @@ export function DeleteUserForm({ name, action }: { name: string; action: (confir
           await action(typed);
         } catch (err) {
           if (err && typeof err === "object" && "digest" in err && String((err as { digest: string }).digest).startsWith("NEXT_REDIRECT")) throw err;
-          setError(err instanceof Error ? err.message : "Suppression impossible.");
+          setError(errorText(err, "Suppression impossible."));
           setPending(false);
         }
       }}

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/client/forms";
 import { addCalendarSubscription } from "@/lib/ics-actions";
 import { createMeetingAction, respondInvitation } from "@/lib/calendar-actions";
+import { errorText } from "@/lib/user-error";
 
 /** Recharge l'agenda toutes les 5 minutes (et au retour sur l'onglet) ; affiche l'heure de la dernière synchronisation. */
 export function AgendaRefresh({ syncedAt }: { syncedAt: string }) {
@@ -156,7 +157,7 @@ export function EventDetails({ e, writeOk, className, children }: { e: EventInfo
         setMine(r);
         setState("Réponse envoyée à l’organisateur.");
       } catch (err) {
-        setState(err instanceof Error ? err.message : "Réponse impossible.");
+        setState(errorText(err, "Réponse impossible."));
       }
     });
   return (
@@ -213,7 +214,9 @@ export function NewMeetingButton({ people, initialOpen = false, preselected = []
   const [open, setOpen] = useState(initialOpen);
   const [q, setQ] = useState("");
   const [state, action, pending] = useActionState(createMeetingAction, undefined);
-  const shown = people.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()));
+  // Personnes cochées gardées hors du filtre : une personne masquée par la recherche reste invitée (audit du 23/12/2026).
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(preselected));
+  const matchQ = (name: string) => name.toLowerCase().includes(q.toLowerCase());
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className="btn btn-primary">+ Nouvelle réunion</button>
@@ -239,10 +242,20 @@ export function NewMeetingButton({ people, initialOpen = false, preselected = []
               <legend className="text-xs font-semibold">Participants</legend>
               <input value={q} onChange={(ev) => setQ(ev.target.value)} placeholder="Filtrer" aria-label="Filtrer les participants" className="input h-8 text-xs" />
               <div className="max-h-40 space-y-0.5 overflow-y-auto">
-                {shown.map((p) => (
-                  <label key={p.id} className="flex items-center gap-2"><input type="checkbox" name="people" value={p.id} defaultChecked={preselected.includes(p.id)} /> {p.name}</label>
+                {people.map((p) => (
+                  <label key={p.id} hidden={!matchQ(p.name)} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      name="people"
+                      value={p.id}
+                      checked={picked.has(p.id)}
+                      onChange={(ev) => setPicked((s) => { const n = new Set(s); if (ev.target.checked) n.add(p.id); else n.delete(p.id); return n; })}
+                    />{" "}
+                    {p.name}
+                  </label>
                 ))}
               </div>
+              {picked.size > 0 && <p className="text-xs text-muted">{picked.size} participant{picked.size > 1 ? "s" : ""} choisi{picked.size > 1 ? "s" : ""}</p>}
             </fieldset>
             <textarea name="description" maxLength={2000} placeholder="Description (facultatif)" aria-label="Description" className="input min-h-16 text-xs" />
             <p className="text-xs text-muted">La réunion est créée dans votre agenda Google avec un lien Google Meet ; les participants reçoivent l’invitation.</p>

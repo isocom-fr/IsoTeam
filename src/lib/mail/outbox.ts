@@ -91,6 +91,20 @@ export async function processOutbox(limit = BATCH) {
     orderBy: { createdAt: "asc" },
     take: limit,
   });
+  // Compte désactivé, supprimé ou adresse changée depuis la mise en file (audit du 23/12/2026) : l'e-mail n'est
+  // plus envoyé (un e-mail différé peut attendre des jours) ; il est marqué abandonné.
+  const owners = new Map(
+    (await db.user.findMany({ where: { id: { in: [...new Set(due.map((m) => m.userId))] } }, select: { id: true, email: true, active: true, deletedAt: true } })).map((u) => [u.id, u]),
+  );
+  const stale = due.filter((m) => {
+    const u = owners.get(m.userId);
+    return !u || !u.active || u.deletedAt || u.email.toLowerCase() !== m.to.toLowerCase();
+  });
+  if (stale.length) {
+    await db.emailOutbox.updateMany({ where: { id: { in: stale.map((m) => m.id) }, sentAt: null }, data: { attempts: MAX_ATTEMPTS, lastError: "Compte désactivé, supprimé ou adresse changée : e-mail abandonné." } });
+    const gone = new Set(stale.map((m) => m.id));
+    due.splice(0, due.length, ...due.filter((m) => !gone.has(m.id)));
+  }
   let sent = 0;
   // Récapitulatif : plusieurs e-mails différés pour la même personne partent en un seul.
   const deferredByUser = new Map<string, typeof due>();

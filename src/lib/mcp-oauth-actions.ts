@@ -7,6 +7,7 @@ import { appUrl } from "@/lib/mail/template";
 import { activeAccess, getMcpSettings, mcpUrl } from "@/lib/mcp/core";
 import { clientAllowsRedirect, clientMetadata, createCode } from "@/lib/mcp/oauth";
 import { checkAuthorize, readAuthorizeParams, redirectWith } from "@/lib/mcp/oauth-rules";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Lot E4 : décision de l'écran de consentement. Tout est revérifié côté serveur (paramètres, client, adresse
@@ -19,9 +20,9 @@ export async function oauthDecide(fd: FormData) {
     return typeof v === "string" ? v : null;
   });
   const settings = await getMcpSettings();
-  if (!settings.enabled || checkAuthorize(p, mcpUrl())) throw new Error("Demande d’autorisation invalide.");
+  if (!settings.enabled || checkAuthorize(p, mcpUrl())) throw new UserError("Demande d’autorisation invalide.");
   const client = await clientMetadata(p.client_id);
-  if (!client || !clientAllowsRedirect(client, p.redirect_uri)) throw new Error("Application non reconnue.");
+  if (!client || !clientAllowsRedirect(client, p.redirect_uri)) throw new UserError("Application non reconnue.");
   const back = (params: Record<string, string>) => redirect(redirectWith(p.redirect_uri, { ...params, state: p.state, iss: appUrl() }));
   const access = await activeAccess(user.id);
   if (!access) back({ error: "access_denied", error_description: "Agents IA non autorisés pour ce compte" });

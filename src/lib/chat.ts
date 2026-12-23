@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { findGroupMentions } from "@/lib/notify";
+import { UserError } from "@/lib/user-error";
 
 type MemberLite = { id: string; name: string; avatarColor: string; title?: string | null };
 
@@ -182,11 +183,21 @@ export const INACTIVE_PEER = "Ce compte est désactivé : vous ne pouvez plus lu
  */
 export async function assertConversationWritable(conversationId: string) {
   const c = await db.conversation.findUnique({ where: { id: conversationId }, select: { isGroup: true, members: { select: { user: { select: { active: true } } } } } });
-  if (c && !c.isGroup && c.members.length === 2 && c.members.some((m) => !m.user.active)) throw new Error(INACTIVE_PEER);
+  if (c && !c.isGroup && c.members.length === 2 && c.members.some((m) => !m.user.active)) throw new UserError(INACTIVE_PEER);
 }
 
 export async function requireConversationMember(conversationId: string, userId: string) {
   const m = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId, userId } } });
-  if (!m) throw new Error("Vous ne participez pas à cette conversation.");
+  if (!m) throw new UserError("Vous ne participez pas à cette conversation.");
+  return m;
+}
+
+/**
+ * Message de conversation visible par la personne : membre, et message postérieur à son « historique partagé »
+ * (ajoutée sans l'historique, audit du 23/12/2026). Sinon, le message est traité comme absent.
+ */
+export async function requireChatMessageAccess(msg: { conversationId: string; createdAt: Date }, userId: string) {
+  const m = await requireConversationMember(msg.conversationId, userId);
+  if (m.historyFrom && msg.createdAt < m.historyFrom) throw new UserError("Ce message n’existe plus.");
   return m;
 }

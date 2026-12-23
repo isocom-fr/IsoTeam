@@ -9,6 +9,7 @@ import { laterTodayAvailable, reminderHint, remindTime, type ReminderWhen } from
 import { SOUND_KEY, soundEnabled } from "@/components/client/tab-badge";
 import { playSound, SOUNDS } from "@/components/client/sounds";
 import { Switch } from "@/components/client/switch";
+import { errorText } from "@/lib/user-error";
 
 /** Sourdine d'une conversation ou d'un canal (cloche barrée). */
 export function MuteToggle({ kind, id, muted }: { kind: "conversation" | "channel"; id: string; muted: boolean }) {
@@ -102,7 +103,7 @@ export function ReminderPicker({ kind, id, align = "right", onClose, custom = fa
         const r = await createReminder(kind, id, when);
         setDone(doneLabel(r.remindAt));
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Rappel impossible.");
+        setError(errorText(e, "Rappel impossible."));
       }
     });
   return (

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Bot } from "lucide-react";
 import { discardProposal, sendProposal } from "@/lib/mcp-proposal-actions";
+import { errorText } from "@/lib/user-error";
 
 export type ProposalItem = { id: string; tokenName: string; kind: string; content: string; context: string | null; href?: string | null };
 
@@ -21,7 +22,7 @@ function Card({ p }: { p: ProposalItem }) {
         await fn();
         router.refresh();
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Une erreur est survenue.");
+        setError(errorText(e, "Une erreur est survenue."));
       }
     });
   return (

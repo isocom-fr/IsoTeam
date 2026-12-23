@@ -31,6 +31,7 @@ import { PrefsSync } from "@/components/client/prefs";
 import { FocusFromNotification, QuoteLinks, ReplyShortcuts } from "@/components/client/message-shortcuts";
 import { SelectionBar } from "@/components/client/selection";
 import { CommandPalette, DraftJanitor, Onboarding } from "@/components/client/lotb-shell";
+import { Toasts } from "@/components/client/toast";
 import { chosenPresence, effectivePresence } from "@/lib/presence";
 
 /** Raccourcis remplacés par un module intégré (Agenda, Tâches) : masqués pour éviter les doublons. */
@@ -206,6 +207,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <FirstRun />
       </Suspense>
       <CommandPalette />
+      <Toasts />
       {/* Écran large : trois colonnes égales autour de la recherche, qui reste au centre (lot F).
           À gauche le logo et les flèches Précédent / Suivant, à droite le prochain événement, « … » et l'avatar. */}
       <header className="flex h-12 shrink-0 items-center gap-3 bg-navy px-3 text-white lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,36rem)_minmax(0,1fr)]">

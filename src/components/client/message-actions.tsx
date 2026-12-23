@@ -35,6 +35,7 @@ import { MoreMenu, useDismiss, type MenuItem } from "@/components/client/menu";
 export { MoreMenu, type MenuItem };
 import dynamic from "next/dynamic";
 import { messageHtml, FormatToggle, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor-bits";
+import { errorText } from "@/lib/user-error";
 
 // Sélecteur chargé à l'ouverture seulement : il embarque le catalogue des émojis (audit du 23/12/2026).
 const EmojiPanel = dynamic(() => import("@/components/client/emoji-panel").then((m) => m.EmojiPanel), { ssr: false, loading: () => <div className="h-[380px] w-[352px] max-w-full" aria-busy="true" /> });
@@ -312,7 +313,7 @@ export function DeletedNotice({ id, kind, deletedAt, label }: { id: string; kind
             try {
               await (kind === "message" ? undoDeleteMessage(id) : undoDeleteChatMessage(id));
             } catch (e) {
-              setError(e instanceof Error ? e.message : "Annulation impossible.");
+              setError(errorText(e, "Annulation impossible."));
             }
           })}
         >
@@ -347,7 +348,7 @@ function EditBox({ id, source, mentions, onSave, onCancel, children, post = fals
         if (res && res.error) setError(res.error);
         else onCancel();
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Enregistrement impossible.");
+        setError(errorText(e, "Enregistrement impossible."));
       }
     });
   if (post)
@@ -442,7 +443,7 @@ export function EditableMessage({
   const isRoot = subject !== undefined;
   const run = (fn: () => Promise<unknown>) => start(async () => {
     setError(null);
-    try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : "Action impossible."); }
+    try { await fn(); } catch (e) { setError(errorText(e, "Action impossible.")); }
   });
   const [note, setNote] = useState<React.ReactNode>(null);
   const [customReminder, setCustomReminder] = useState(false);
@@ -568,7 +569,7 @@ export function ChatBubble({
   useDismiss(readers, () => setReaders(false), readersRef);
   const run = (fn: () => Promise<unknown>) => start(async () => {
     setError(null);
-    try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : "Action impossible."); }
+    try { await fn(); } catch (e) { setError(errorText(e, "Action impossible.")); }
   });
   if (editing && source)
     return (

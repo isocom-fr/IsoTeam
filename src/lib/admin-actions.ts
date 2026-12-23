@@ -19,6 +19,8 @@ import { getLogo, LOGO_MAX_BYTES, LOGO_TYPES } from "@/lib/branding";
 import { normalizeExt } from "@/lib/phone-ext";
 import { revokeAllMcp } from "@/lib/mcp/core";
 import type { FormState } from "@/lib/actions";
+import { UserError } from "@/lib/user-error";
+import { forgetChannelsFor } from "@/lib/team-cleanup";
 
 const AVATAR_COLORS = ["#1E304F", "#F2535F", "#E7711B", "#2A4470", "#B9403B", "#3E7C6B", "#7A4E9C", "#2B6CB0"];
 
@@ -112,10 +114,10 @@ export async function adminUpdateUser(userId: string, _: FormState, formData: Fo
 
 export async function adminSetActive(userId: string, active: boolean) {
   const admin = await requireAdmin();
-  if (userId === admin.id) throw new Error("Vous ne pouvez pas désactiver votre propre compte.");
+  if (userId === admin.id) throw new UserError("Vous ne pouvez pas désactiver votre propre compte.");
   const target = await db.user.findUniqueOrThrow({ where: { id: userId } });
-  if (active && target.deletedAt) throw new Error("Un compte supprimé ne peut pas être réactivé.");
-  if (!active && target.role === "ADMIN" && (await activeAdminCount(userId)) === 0) throw new Error("Il doit rester au moins un administrateur actif.");
+  if (active && target.deletedAt) throw new UserError("Un compte supprimé ne peut pas être réactivé.");
+  if (!active && target.role === "ADMIN" && (await activeAdminCount(userId)) === 0) throw new UserError("Il doit rester au moins un administrateur actif.");
   await db.user.update({ where: { id: userId }, data: { active } });
   // Désactivation : tous les jetons d'agent IA sont révoqués (lot E, principe 4).
   if (!active) await revokeAllMcp(userId);
@@ -131,11 +133,11 @@ export async function adminSetActive(userId: string, active: boolean) {
  */
 export async function adminDeleteUser(userId: string, confirmName: string) {
   const admin = await requireAdmin();
-  if (userId === admin.id) throw new Error("Vous ne pouvez pas supprimer votre propre compte.");
+  if (userId === admin.id) throw new UserError("Vous ne pouvez pas supprimer votre propre compte.");
   const target = await db.user.findUniqueOrThrow({ where: { id: userId } });
-  if (target.deletedAt) throw new Error("Ce compte est déjà supprimé.");
-  if (confirmName.trim() !== target.name.trim()) throw new Error("Le nom saisi ne correspond pas : compte non supprimé.");
-  if (target.role === "ADMIN" && (await activeAdminCount(userId)) === 0) throw new Error("Il doit rester au moins un administrateur actif.");
+  if (target.deletedAt) throw new UserError("Ce compte est déjà supprimé.");
+  if (confirmName.trim() !== target.name.trim()) throw new UserError("Le nom saisi ne correspond pas : compte non supprimé.");
+  if (target.role === "ADMIN" && (await activeAdminCount(userId)) === 0) throw new UserError("Il doit rester au moins un administrateur actif.");
   const passwordHash = await bcrypt.hash(randomBytes(32).toString("hex"), 10);
   await db.$transaction([
     db.user.update({
@@ -214,6 +216,7 @@ export async function adminSetUserAccess(userId: string, _: FormState, formData:
     }
   }
   await db.$transaction(ops);
+  for (const e of events) if (e.kind === "removed") await forgetChannelsFor(userId, { teamId: e.teamId });
   await logTeamEvents(events);
   if (events.length) {
     const who = await db.user.findUnique({ where: { id: userId }, select: { name: true } });
@@ -250,11 +253,12 @@ export async function adminSetTeamRole(membershipId: string, role: "OWNER" | "ME
   const m = await db.membership.findUniqueOrThrow({ where: { id: membershipId } });
   if (m.role === "OWNER" && role !== "OWNER") {
     const owners = await db.membership.count({ where: { teamId: m.teamId, role: "OWNER" } });
-    if (owners <= 1) throw new Error("Une équipe doit garder au moins un propriétaire.");
+    if (owners <= 1) throw new UserError("Une équipe doit garder au moins un propriétaire.");
   }
   if (role === "NONE") {
     await db.membership.delete({ where: { id: membershipId } });
     await db.channelMember.deleteMany({ where: { userId: m.userId, channel: { teamId: m.teamId } } }); // canaux privés (lot C6)
+    await forgetChannelsFor(m.userId, { teamId: m.teamId });
   }
   else await db.membership.update({ where: { id: membershipId }, data: { role } });
   if (role !== m.role) {

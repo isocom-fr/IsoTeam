@@ -11,6 +11,8 @@ import { mailDriver } from "@/lib/mail/transport";
 import { parisMidnight } from "@/lib/status";
 import { unreadByConversation } from "@/lib/chat";
 import { loadActivity } from "@/lib/activity";
+import { canAccessChannel } from "@/lib/channel-access";
+import { indexLinks } from "@/lib/post-extras";
 
 /**
  * Travaux programmés, appelés chaque minute par Cloud Scheduler (POST /api/cron/tick).
@@ -22,16 +24,33 @@ export async function runReminders(now = new Date()) {
   const due = await db.reminder.findMany({
     where: { sentAt: null, remindAt: { lte: now } },
     include: {
-      message: { select: { id: true, parentId: true, body: true, subject: true, deletedAt: true, author: { select: { name: true } }, channel: { select: { slug: true, team: { select: { slug: true } } } } } },
+      message: { select: { id: true, parentId: true, body: true, subject: true, deletedAt: true, channelId: true, author: { select: { name: true } }, channel: { select: { slug: true, teamId: true, team: { select: { slug: true } } } } } },
       chatMessage: { select: { id: true, conversationId: true, body: true, deletedAt: true, author: { select: { name: true } } } },
     },
     orderBy: { remindAt: "asc" },
     take: 100,
   });
   if (due.length === 0) return 0;
-  const claimed = await db.reminder.updateMany({ where: { id: { in: due.map((r) => r.id) }, sentAt: null }, data: { sentAt: now } });
-  if (claimed.count === 0) return 0;
-  const notes = due.flatMap((r) => {
+  // Réservation ligne par ligne (audit du 23/12/2026) : seuls les rappels réservés par cet appel sont envoyés,
+  // même si une autre instance traite la même minute.
+  const mine: typeof due = [];
+  for (const r of due) {
+    const c = await db.reminder.updateMany({ where: { id: r.id, sentAt: null }, data: { sentAt: now } });
+    if (c.count === 1) mine.push(r);
+  }
+  if (mine.length === 0) return 0;
+  // Le texte d'un message n'est envoyé qu'à une personne qui y a encore accès (équipe, canal privé, conversation).
+  const allowed = new Set<string>();
+  for (const r of mine) {
+    if (r.message) {
+      const member = await db.membership.findUnique({ where: { userId_teamId: { userId: r.userId, teamId: r.message.channel.teamId } }, select: { id: true } });
+      if (member && (await canAccessChannel(r.message.channelId, r.userId))) allowed.add(r.id);
+    } else if (r.chatMessage) {
+      const member = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: r.chatMessage.conversationId, userId: r.userId } }, select: { id: true } });
+      if (member) allowed.add(r.id);
+    }
+  }
+  const notes = mine.filter((r) => allowed.has(r.id)).flatMap((r) => {
     if (r.message && !r.message.deletedAt) {
       const m = r.message;
       return [{
@@ -152,8 +171,10 @@ export async function runScheduled(now = new Date(), onlyId?: string) {
       const channel = await db.channel.findUnique({ where: { id: s.channelId }, select: { teamId: true, postPolicy: true, replyPolicy: true } });
       const member = channel && (await db.membership.findUnique({ where: { userId_teamId: { userId: s.authorId, teamId: channel.teamId } } }));
       if (!member) { await fail("Vous ne faites plus partie de l’équipe."); continue; }
+      if (!(await canAccessChannel(s.channelId, s.authorId))) { await fail("Vous n’avez plus accès à ce canal privé."); continue; }
       if (!canWrite(channel, member.role, false)) { await fail(policyError(false)); continue; }
       const m = await db.message.create({ data: { channelId: s.channelId, authorId: s.authorId, ...content, subject: s.subject, important: s.important } });
+      await indexLinks(m);
       notifyChannelMessage(m.id);
       sent++;
     }

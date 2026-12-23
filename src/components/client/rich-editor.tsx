@@ -297,7 +297,8 @@ export function RichEditor({
       getHTML: () => (editor.isEmpty ? "" : editor.getHTML()),
       isEmpty: () => editor.isEmpty,
       setContent: (html) => {
-        editor.chain().setContent(html).focus("end").run();
+        // emitUpdate : le contenu remis (message planifié, envoi échoué) est aussi gardé en brouillon.
+        editor.chain().setContent(html, { emitUpdate: true }).focus("end").run();
         emptyRef.current?.(editor.isEmpty);
       },
     };

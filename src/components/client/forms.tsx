@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import type { FormState } from "@/lib/actions";
+import { errorText } from "@/lib/user-error";
 
 type Action = (state: FormState, formData: FormData) => Promise<FormState>;
 
@@ -71,7 +72,7 @@ export function ConfirmAction({
           await action();
         } catch (e) {
           if (e && typeof e === "object" && "digest" in e && String((e as { digest: string }).digest).startsWith("NEXT_REDIRECT")) throw e;
-          alert(e instanceof Error ? e.message : "Une erreur est survenue.");
+          alert(errorText(e, "Une erreur est survenue."));
         }
       }}
       onSubmit={(e) => {

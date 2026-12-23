@@ -31,6 +31,8 @@ import { ArrowDown, ArrowUp, Bell, BellOff, CalendarPlus, CheckCheck, ChevronsUp
 import { ContextArea, type MenuItem } from "@/components/client/menu";
 import { createSection, deleteSection, moveConversationToSection, moveSection, renameSection } from "@/lib/list-actions";
 import { ListSearch, useDomFilter } from "@/components/client/list-filter";
+import { safely } from "@/components/client/toast";
+import { errorText } from "@/lib/user-error";
 
 /** Sur mobile : liste OU conversation ouverte. Sur ordinateur : les deux côte à côte. */
 export function ConversationShell({ panel, children }: { panel: React.ReactNode; children: React.ReactNode }) {
@@ -118,7 +120,7 @@ export function ConversationListTools({ hasUnread, sections, children }: { hasUn
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && e.shiftKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
-        start(() => markAllConversationsRead());
+        start(async () => void (await safely(() => markAllConversationsRead())));
       } else if (e.altKey && !e.ctrlKey && (e.code === "KeyQ" || e.key.toLowerCase() === "q")) {
         e.preventDefault();
         collapseAllGroups();
@@ -145,14 +147,14 @@ export function ConversationListTools({ hasUnread, sections, children }: { hasUn
         ))}
         <span className="ml-auto flex items-center">
           {hasUnread && (
-            <button type="button" disabled={pending} onClick={() => start(() => markAllConversationsRead())} className="mr-1 text-xs text-navy hover:underline disabled:opacity-50" title="Tout marquer comme lu">
+            <button type="button" disabled={pending} onClick={() => start(async () => void (await safely(() => markAllConversationsRead())))} className="mr-1 text-xs text-navy hover:underline disabled:opacity-50" title="Tout marquer comme lu">
               Tout lu
             </button>
           )}
           <MoreMenu
             label="Options de la liste"
             items={[
-              { label: "Tout marquer comme lu", icon: CheckCheck, kbd: "Maj+Échap", onSelect: () => start(() => markAllConversationsRead()) },
+              { label: "Tout marquer comme lu", icon: CheckCheck, kbd: "Maj+Échap", onSelect: () => start(async () => void (await safely(() => markAllConversationsRead()))) },
               { label: "Réduire toutes les sections", icon: ChevronsUp, kbd: "Alt+Q", onSelect: collapseAllGroups },
               { label: "Nouvelle section", icon: FolderPlus, sep: true, onSelect: () => setCreating(true) },
               { label: "Brouillons", icon: FilePen, onSelect: () => router.push("/brouillons") },
@@ -199,7 +201,7 @@ export function ConversationListTools({ hasUnread, sections, children }: { hasUn
           const id = e.dataTransfer.getData(DRAG_TYPE);
           if (!z || !id) return;
           e.preventDefault();
-          start(() => moveConversationToSection(id, z.dataset.dropSection || null));
+          start(async () => void (await safely(() => moveConversationToSection(id, z.dataset.dropSection || null))));
         }}
       >
         {children}
@@ -320,7 +322,7 @@ export function SectionHeader({ id, name, count, first, last }: { id: string; na
       {count > 0 && <span className="shrink-0 rounded-full bg-coral px-1.5 text-[10.5px] font-bold normal-case text-white">{count}</span>}
       {confirm ? (
         <span className="flex items-center gap-1 normal-case tracking-normal">
-          <button type="button" className="rounded px-1.5 text-[11px] text-red-700 hover:bg-red-50" onClick={() => start(() => deleteSection(id))}>Supprimer</button>
+          <button type="button" className="rounded px-1.5 text-[11px] text-red-700 hover:bg-red-50" onClick={() => start(async () => void (await safely(() => deleteSection(id))))}>Supprimer</button>
           <button type="button" className="rounded px-1.5 text-[11px] hover:bg-paper" onClick={() => setConfirm(false)}>Annuler</button>
         </span>
       ) : (
@@ -329,8 +331,8 @@ export function SectionHeader({ id, name, count, first, last }: { id: string; na
             label={`Options de la section ${name}`}
             items={[
               { label: "Renommer", icon: Pencil, onSelect: () => setEditing(true) },
-              { label: "Monter", icon: ArrowUp, hidden: first, onSelect: () => start(() => moveSection(id, "up")) },
-              { label: "Descendre", icon: ArrowDown, hidden: last, onSelect: () => start(() => moveSection(id, "down")) },
+              { label: "Monter", icon: ArrowUp, hidden: first, onSelect: () => start(async () => void (await safely(() => moveSection(id, "up")))) },
+              { label: "Descendre", icon: ArrowDown, hidden: last, onSelect: () => start(async () => void (await safely(() => moveSection(id, "down")))) },
               { label: "Supprimer la section", icon: Trash2, danger: true, sep: true, onSelect: () => setConfirm(true) },
             ]}
           />
@@ -412,7 +414,7 @@ export function ConversationRowMenu({
   children?: React.ReactNode;
 }) {
   const [, startT] = useTransition();
-  const start = (fn: () => Promise<unknown>) => startT(async () => { await fn(); });
+  const start = (fn: () => Promise<unknown>) => startT(async () => { await safely(fn); });
   const sections = useContext(SectionsContext);
   const items = conversationRowItems({ conversationId, unread, pinned, muted, sectionId, isGroup, sections, start });
   return (
@@ -444,7 +446,7 @@ export function ConversationHeaderMenu({
   meId: string;
 }) {
   const [, startT] = useTransition();
-  const start = (fn: () => Promise<unknown>) => startT(async () => { await fn(); });
+  const start = (fn: () => Promise<unknown>) => startT(async () => { await safely(fn); });
   const router = useRouter();
   const o: ConvMenuOpts = { conversationId, unread: false, muted, sectionId, isGroup, sections, start };
   const items: MenuItem[] = [
@@ -550,20 +552,31 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
       });
       return;
     }
-    const before = { gif, important };
-    // Message planifié modifié puis envoyé tout de suite : l'ancienne planification est annulée.
-    if (sched.editingId) {
-      const old = sched.editingId;
-      sched.done();
-      void cancelScheduled(old);
-    }
+    const before = { gif, important, typed: editor.current?.getHTML() ?? "" };
+    // Envoi immédiat à l'écran (la zone se vide tout de suite) ; en cas d'échec, le texte tapé revient
+    // dans la zone et dans le brouillon (audit du 23/12/2026 : il était perdu).
+    const restore = (message: string) => {
+      setError(message);
+      if (before.typed) {
+        editor.current?.setContent(before.typed);
+        setEmpty(false);
+      }
+      setGif(before.gif);
+      setImportant(before.important);
+    };
+    const replaced = sched.editingId;
     reset();
     start(async () => {
-      const res = await sendChatMessage(conversationId, html, before.important);
-      if (res?.error) {
-        setError(res.error);
-        setGif(before.gif);
-        setImportant(before.important);
+      try {
+        const res = await sendChatMessage(conversationId, html, before.important);
+        if (res?.error) return restore(res.error);
+        // Message planifié modifié puis envoyé tout de suite : l'ancienne planification est annulée après l'envoi.
+        if (replaced) {
+          sched.done();
+          void cancelScheduled(replaced);
+        }
+      } catch (e) {
+        restore(errorText(e, "Le message n’est pas parti. Vérifiez la connexion et réessayez."));
       }
     });
   }

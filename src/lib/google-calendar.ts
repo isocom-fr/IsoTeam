@@ -3,6 +3,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { parisMidnight } from "@/lib/status";
+import { UserError } from "@/lib/user-error";
 
 /** Agenda Google en lecture seule (actif si GOOGLE_CALENDAR=true et SSO Google configuré). */
 export const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
@@ -123,7 +124,7 @@ export async function accessToken(userId: string): Promise<string | null> {
       await db.googleToken.delete({ where: { userId } });
       return null;
     }
-    throw new Error("Google ne répond pas pour le moment.");
+    throw new UserError("Google ne répond pas pour le moment.");
   }
   await db.googleToken.update({
     where: { userId },
@@ -144,9 +145,9 @@ async function gget<S extends z.ZodType>(userId: string, token: string, path: st
     await db.googleToken.update({ where: { userId }, data: { accessToken: null, expiresAt: null } }).catch(() => {});
     throw new CalendarAuthError("Accès à l'agenda refusé par Google.");
   }
-  if (!res.ok) throw new Error("Google ne répond pas pour le moment.");
+  if (!res.ok) throw new UserError("Google ne répond pas pour le moment.");
   const parsed = schema.safeParse(await res.json().catch(() => null));
-  if (!parsed.success) throw new Error("Réponse inattendue de Google.");
+  if (!parsed.success) throw new UserError("Réponse inattendue de Google.");
   return parsed.data;
 }
 
@@ -300,7 +301,7 @@ async function gsend(userId: string, method: "POST" | "PATCH", path: string, par
     cache: "no-store",
   });
   if (res.status === 401 || res.status === 403) throw new CalendarAuthError("Google refuse cette action : autorisez IsoTeams à modifier votre agenda.");
-  if (!res.ok) throw new Error("Google n’a pas accepté la demande. Réessayez.");
+  if (!res.ok) throw new UserError("Google n’a pas accepté la demande. Réessayez.");
   return res.json().catch(() => ({}));
 }
 
@@ -315,7 +316,7 @@ export async function respondToEvent(userId: string, calendarId: string, eventId
   const path = `/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`;
   const ev = await gget(userId, token, path, { fields: "attendees" }, GEvent);
   const attendees = ev.attendees ?? [];
-  if (!attendees.some((a) => a.self)) throw new Error("Vous n’êtes pas invité à cet événement.");
+  if (!attendees.some((a) => a.self)) throw new UserError("Vous n’êtes pas invité à cet événement.");
   const next = attendees.map((a) => (a.self ? { ...a, responseStatus: response, ...(comment ? { comment: comment.slice(0, 300) } : {}) } : a));
   await gsend(userId, "PATCH", path, { sendUpdates: "all" }, { attendees: next });
 }

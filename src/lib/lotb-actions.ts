@@ -4,7 +4,7 @@ import { remindTime, type ReminderWhen } from "@/lib/reminder-times";
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { assertConversationWritable } from "@/lib/chat";
+import { assertConversationWritable, requireChatMessageAccess } from "@/lib/chat";
 import { requireMember, requireUser } from "@/lib/session";
 import { runScheduled } from "@/lib/cron";
 import { assertCanWrite } from "@/lib/channel-policy";
@@ -15,6 +15,7 @@ import { parisDay, parisMidnight } from "@/lib/status";
 import { prepareContent } from "@/lib/rich";
 import { SUBJECT_REQUIRED } from "@/lib/announce";
 import { refreshUi } from "@/lib/refresh-ui";
+import { UserError } from "@/lib/user-error";
 
 /** Présence choisie dans le menu du compte (null = automatique). */
 export async function setPresence(value: string | null, duration: PresenceDuration = "never") {
@@ -47,7 +48,7 @@ export async function setTyping(conversationId: string) {
 export async function setConversationMuted(conversationId: string, muted: boolean) {
   const user = await requireUser();
   const r = await db.conversationMember.updateMany({ where: { conversationId, userId: user.id }, data: { mutedAt: muted ? new Date() : null } });
-  if (r.count === 0) throw new Error("Conversation introuvable.");
+  if (r.count === 0) throw new UserError("Conversation introuvable.");
   revalidatePath("/conversations", "layout");
 }
 
@@ -55,7 +56,7 @@ export async function setConversationMuted(conversationId: string, muted: boolea
 export async function setChannelMuted(channelId: string, muted: boolean) {
   const user = await requireUser();
   const channel = await db.channel.findUnique({ where: { id: channelId }, select: { teamId: true } });
-  if (!channel) throw new Error("Ce canal n’existe plus.");
+  if (!channel) throw new UserError("Ce canal n’existe plus.");
   await requireMember(channel.teamId, user.id);
   await assertChannelAccess(channelId, user.id);
   await db.channelState.upsert({
@@ -70,7 +71,7 @@ export async function setChannelMuted(channelId: string, muted: boolean) {
 export async function setThreadFollow(messageId: string, follow: boolean) {
   const user = await requireUser();
   const msg = await db.message.findUnique({ where: { id: messageId }, select: { id: true, parentId: true, channelId: true, channel: { select: { teamId: true } } } });
-  if (!msg) throw new Error("Ce message n’existe plus.");
+  if (!msg) throw new UserError("Ce message n’existe plus.");
   await requireMember(msg.channel.teamId, user.id);
   await assertChannelAccess(msg.channelId, user.id);
   const rootId = msg.parentId ?? msg.id;
@@ -93,18 +94,19 @@ export async function createReminder(kind: "message" | "chat", id: string, when:
   const user = await requireUser();
   if (kind === "message") {
     const m = await db.message.findUnique({ where: { id }, select: { channelId: true, channel: { select: { teamId: true } } } });
-    if (!m) throw new Error("Ce message n’existe plus.");
+    if (!m) throw new UserError("Ce message n’existe plus.");
     await requireMember(m.channel.teamId, user.id);
     await assertChannelAccess(m.channelId, user.id);
   } else {
-    const m = await db.chatMessage.findFirst({ where: { id, conversation: { members: { some: { userId: user.id } } } }, select: { id: true } });
-    if (!m) throw new Error("Ce message n’existe plus.");
+    const m = await db.chatMessage.findFirst({ where: { id, deletedAt: null }, select: { conversationId: true, createdAt: true } });
+    if (!m) throw new UserError("Ce message n’existe plus.");
+    await requireChatMessageAccess(m, user.id);
   }
   const pending = await db.reminder.count({ where: { userId: user.id, sentAt: null } });
-  if (pending >= 200) throw new Error("Trop de rappels en attente.");
+  if (pending >= 200) throw new UserError("Trop de rappels en attente.");
   // Heure personnalisée : dans le futur, au plus un an.
   const remindAt = typeof when === "object" ? new Date(when.at) : remindTime(when);
-  if (Number.isNaN(remindAt.getTime()) || remindAt.getTime() < Date.now() - 60_000 || remindAt.getTime() > Date.now() + 366 * 86400_000) throw new Error("Choisissez une date à venir.");
+  if (Number.isNaN(remindAt.getTime()) || remindAt.getTime() < Date.now() - 60_000 || remindAt.getTime() > Date.now() + 366 * 86400_000) throw new UserError("Choisissez une date à venir.");
   await db.reminder.create({ data: { userId: user.id, remindAt, ...(kind === "message" ? { messageId: id } : { chatMessageId: id }) } });
   return { remindAt: remindAt.toISOString() };
 }
@@ -193,7 +195,7 @@ export async function cancelScheduled(id: string) {
 export async function setConversationPinned(conversationId: string, pinned: boolean) {
   const user = await requireUser();
   const r = await db.conversationMember.updateMany({ where: { conversationId, userId: user.id }, data: { pinnedAt: pinned ? new Date() : null } });
-  if (r.count === 0) throw new Error("Conversation introuvable.");
+  if (r.count === 0) throw new UserError("Conversation introuvable.");
   revalidatePath("/conversations", "layout");
 }
 
@@ -201,7 +203,7 @@ export async function setConversationPinned(conversationId: string, pinned: bool
 export async function hideConversation(conversationId: string) {
   const user = await requireUser();
   const r = await db.conversationMember.updateMany({ where: { conversationId, userId: user.id }, data: { hiddenAt: new Date(), pinnedAt: null } });
-  if (r.count === 0) throw new Error("Conversation introuvable.");
+  if (r.count === 0) throw new UserError("Conversation introuvable.");
   revalidatePath("/conversations", "layout");
 }
 

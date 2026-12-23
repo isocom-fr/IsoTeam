@@ -21,6 +21,7 @@ import { cancelScheduled, scheduleMessage } from "@/lib/lotb-actions";
 import { loadDraft, saveDraft } from "@/lib/drafts";
 import dynamic from "next/dynamic";
 import { messageHtml, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor-bits";
+import { errorText } from "@/lib/user-error";
 
 // Éditeur TipTap chargé seulement quand une zone de saisie s'ouvre (audit du 23/12/2026) : la carte
 // « Nouvelle publication » et « Répondre » sont fermées à l'ouverture d'un canal.
@@ -206,7 +207,7 @@ export function Composer({
         setCrossOpen(false);
         onDone?.();
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Envoi impossible.");
+        setError(errorText(e, "Envoi impossible."));
       }
     });
   }

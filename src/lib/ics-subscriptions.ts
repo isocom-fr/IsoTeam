@@ -3,10 +3,12 @@ import { lookup } from "node:dns/promises";
 import { request } from "node:https";
 import type { LookupFunction } from "node:net";
 import { isIP } from "node:net";
+import { privateAddress } from "@/lib/net-guard";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { expandIcs, parseIcs, type IcsEvent } from "@/lib/ics";
 import type { CalendarEvent } from "@/lib/google-calendar";
+import { UserError } from "@/lib/user-error";
 
 /** Abonnements ICS de l'agenda (lot C5) : lecture seule, relus au plus toutes les 6 h, https uniquement. */
 
@@ -18,17 +20,6 @@ export const MAX_SUBSCRIPTIONS = 10;
 export const HOLIDAYS_FR = { name: "Jours fériés France", url: "https://etalab.github.io/jours-feries-france-data/ics/jours_feries_metropole.ics", color: "#b9403b" };
 
 export const ICS_COLORS = ["#3e7c6b", "#2b6cb0", "#7a4e9c", "#e7711b", "#b9403b", "#1e304f", "#8a6d1f", "#4a5568"];
-
-/** Adresse privée, locale ou réservée : refusée (le serveur ne doit pas servir à atteindre le réseau interne). */
-function privateAddress(ip: string) {
-  if (isIP(ip) === 4) {
-    const [a, b] = ip.split(".").map(Number);
-    return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224;
-  }
-  const v = ip.toLowerCase();
-  if (v.startsWith("::ffff:")) return privateAddress(v.slice(7));
-  return v === "::" || v === "::1" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe8") || v.startsWith("fe9") || v.startsWith("fea") || v.startsWith("feb") || v.startsWith("ff");
-}
 
 /** Vérifie une adresse d'abonnement : https, sans identifiants, hôte public. Renvoie un message d'erreur ou null. */
 export async function checkIcsUrl(raw: string): Promise<string | null> {
@@ -56,9 +47,9 @@ async function publicAddresses(hostname: string): Promise<{ address: string; fam
   try {
     addrs = isIP(host) ? [{ address: host, family: isIP(host) }] : await lookup(host, { all: true });
   } catch {
-    throw new Error("Serveur introuvable.");
+    throw new UserError("Serveur introuvable.");
   }
-  if (addrs.length === 0 || addrs.some((a) => privateAddress(a.address))) throw new Error("Cette adresse n’est pas accessible depuis IsoTeams.");
+  if (addrs.length === 0 || addrs.some((a) => privateAddress(a.address))) throw new UserError("Cette adresse n’est pas accessible depuis IsoTeams.");
   return addrs;
 }
 
@@ -120,19 +111,19 @@ async function download(url: string): Promise<string> {
   let current = url;
   for (let hop = 0; hop < 4; hop++) {
     const bad = await checkIcsUrl(current);
-    if (bad) throw new Error(bad);
+    if (bad) throw new UserError(bad);
     const res = await get(current);
     if (res.status >= 300 && res.status < 400) {
-      if (!res.location) throw new Error("Redirection sans adresse.");
+      if (!res.location) throw new UserError("Redirection sans adresse.");
       current = new URL(res.location, current).toString();
       continue;
     }
-    if (!res.body) throw new Error(`Le serveur du calendrier a répondu ${res.status}.`);
+    if (!res.body) throw new UserError(`Le serveur du calendrier a répondu ${res.status}.`);
     const text = new TextDecoder("utf-8").decode(res.body);
-    if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error("Ce n’est pas un fichier de calendrier (ICS).");
+    if (!/BEGIN:VCALENDAR/i.test(text)) throw new UserError("Ce n’est pas un fichier de calendrier (ICS).");
     return text;
   }
-  throw new Error("Trop de redirections.");
+  throw new UserError("Trop de redirections.");
 }
 
 /** Télécharge et lit un calendrier (utilisé à l'ajout pour vérifier l'adresse). */

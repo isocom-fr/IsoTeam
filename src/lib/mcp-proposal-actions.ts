@@ -8,6 +8,7 @@ import { postMessage, sendChatMessage, toggleChatReaction, toggleReaction } from
 import { toggleCardMember } from "@/lib/task-actions";
 import { addComment } from "@/lib/task-card-actions";
 import { freshPending } from "@/lib/mcp/proposals";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Lot E3 : décisions de la personne sur une proposition. L'envoi passe par les mêmes fonctions que l'interface
@@ -17,11 +18,11 @@ import { freshPending } from "@/lib/mcp/proposals";
 async function claim(id: string, status: "sent" | "edited" | "discarded") {
   const user = await requireUser();
   const p = await db.mcpProposal.findFirst({ where: { id, userId: user.id } });
-  if (!p || p.status !== "pending") throw new Error("Cette proposition n’est plus disponible.");
-  if (!(await freshPending([p])).length) throw new Error("Cette proposition est périmée.");
+  if (!p || p.status !== "pending") throw new UserError("Cette proposition n’est plus disponible.");
+  if (!(await freshPending([p])).length) throw new UserError("Cette proposition est périmée.");
   // Une seule décision, même en cas de double clic.
   const r = await db.mcpProposal.updateMany({ where: { id, status: "pending" }, data: { status, decidedAt: new Date() } });
-  if (r.count !== 1) throw new Error("Cette proposition n’est plus disponible.");
+  if (r.count !== 1) throw new UserError("Cette proposition n’est plus disponible.");
   return { user, p };
 }
 
@@ -45,12 +46,12 @@ export async function sendProposal(id: string, text?: string) {
   try {
     if (p.kind === "message") {
       const body = (edited ? text : p.content ?? "").trim().slice(0, 8000);
-      if (!body) throw new Error("Le message est vide.");
+      if (!body) throw new UserError("Le message est vide.");
       if (edited) await db.mcpProposal.update({ where: { id }, data: { content: body } });
       const html = textToHtml(body);
       if (p.conversationId) {
         const res = await sendChatMessage(p.conversationId, html);
-        if (res?.error) throw new Error(res.error);
+        if (res?.error) throw new UserError(res.error);
       } else if (p.channelId) {
         const fd = new FormData();
         fd.set("html", html);
@@ -58,8 +59,8 @@ export async function sendProposal(id: string, text?: string) {
         // Nouvelle publication : objet obligatoire ; la première ligne de la proposition sert d'objet.
         else fd.set("subject", body.split("\n")[0].trim().slice(0, 120));
         const res = await postMessage(p.channelId, undefined, fd);
-        if (res?.error) throw new Error(res.error);
-      } else throw new Error("Destination inconnue.");
+        if (res?.error) throw new UserError(res.error);
+      } else throw new UserError("Destination inconnue.");
     } else if (p.kind === "reaction" && p.messageId && p.content) {
       // Une réaction déjà posée n'est pas retirée (l'action d'IsoTeams bascule).
       if (p.conversationId) {
@@ -75,10 +76,10 @@ export async function sendProposal(id: string, text?: string) {
       for (const uid of ids) if (typeof uid === "string") await toggleCardMember(p.cardId, uid, true);
     } else if (p.kind === "comment" && p.cardId) {
       const body = (edited ? text : p.content ?? "").trim().slice(0, 10000);
-      if (!body) throw new Error("Le commentaire est vide.");
+      if (!body) throw new UserError("Le commentaire est vide.");
       if (edited) await db.mcpProposal.update({ where: { id }, data: { content: body } });
       await addComment(p.cardId, body);
-    } else throw new Error("Proposition inconnue.");
+    } else throw new UserError("Proposition inconnue.");
   } catch (e) {
     await undo(id);
     throw e;

@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { canSeeChannel, channelVisibleWhere, isPrivate } from "@/lib/channel-access-rules";
+import { UserError } from "@/lib/user-error";
 
 export { canSeeChannel, channelVisibleWhere, isPrivate } from "@/lib/channel-access-rules";
 
@@ -15,7 +16,7 @@ export async function canAccessChannel(channelId: string, userId: string) {
 
 /** Refuse l'action si le canal est privé et la personne n'en est pas membre (même message que pour un canal inexistant). */
 export async function assertChannelAccess(channelId: string, userId: string) {
-  if (!(await canAccessChannel(channelId, userId))) throw new Error("Ce canal n’existe plus.");
+  if (!(await canAccessChannel(channelId, userId))) throw new UserError("Ce canal n’existe plus.");
 }
 
 /** Membres d'un canal privé (identifiants), pour filtrer notifications et mentions collectives. */

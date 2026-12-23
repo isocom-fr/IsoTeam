@@ -20,6 +20,7 @@ import { bgImageKey, GRADIENTS, LABEL_COLORS } from "@/lib/task-colors";
 import { getStorage } from "@/lib/storage";
 import type { FormState } from "@/lib/actions";
 import { notifyCard, recordAction, subscribe } from "@/lib/task-events";
+import { UserError } from "@/lib/user-error";
 
 const refresh = () => revalidatePath("/taches", "layout");
 const clean = (v: unknown, max = 200) => String(v ?? "").trim().slice(0, max);
@@ -72,7 +73,7 @@ export async function updateProject(projectId: string, _: FormState, fd: FormDat
 export async function deleteProject(projectId: string) {
   const user = await requireUser();
   const { project } = await requireProjectManager(projectId, user);
-  if (project.ownerId) throw new Error("Le projet personnel ne peut pas être supprimé.");
+  if (project.ownerId) throw new UserError("Le projet personnel ne peut pas être supprimé.");
   const keys = await attachmentKeys({ card: { board: { projectId: project.id } } });
   await db.taskProject.delete({ where: { id: project.id } });
   await removeStoredFiles(keys);
@@ -102,7 +103,7 @@ export async function addProjectManager(projectId: string, _: FormState, fd: For
 export async function removeProjectManager(projectId: string, userId: string) {
   const user = await requireUser();
   const { project } = await requireProjectManager(projectId, user);
-  if (project.managers.length <= 1) throw new Error("Le projet doit garder au moins un gestionnaire.");
+  if (project.managers.length <= 1) throw new UserError("Le projet doit garder au moins un gestionnaire.");
   await db.taskProjectManager.deleteMany({ where: { projectId, userId } });
   refresh();
 }
@@ -131,9 +132,9 @@ export async function createBoard(projectId: string, _: FormState, fd: FormData)
 export async function renameBoard(boardId: string, name: string) {
   const user = await requireUser();
   const { manager } = await getBoardAccess(boardId, user).catch(() => ({ manager: false }));
-  if (!manager) throw new Error("Seuls les gestionnaires du projet peuvent renommer un tableau.");
+  if (!manager) throw new UserError("Seuls les gestionnaires du projet peuvent renommer un tableau.");
   const n = clean(name, 120);
-  if (!n) throw new Error("Donnez un nom au tableau.");
+  if (!n) throw new UserError("Donnez un nom au tableau.");
   await db.taskBoard.update({ where: { id: boardId }, data: { name: n } });
   refresh();
 }
@@ -141,9 +142,9 @@ export async function renameBoard(boardId: string, name: string) {
 export async function deleteBoard(boardId: string) {
   const user = await requireUser();
   const access = await getBoardAccess(boardId, user).catch(() => null);
-  if (!access?.manager) throw new Error("Seuls les gestionnaires du projet peuvent supprimer un tableau.");
+  if (!access?.manager) throw new UserError("Seuls les gestionnaires du projet peuvent supprimer un tableau.");
   const count = await db.taskBoard.count({ where: { projectId: access.project.id } });
-  if (access.project.ownerId && count <= 1) throw new Error("Le projet personnel doit garder au moins un tableau.");
+  if (access.project.ownerId && count <= 1) throw new UserError("Le projet personnel doit garder au moins un tableau.");
   const keys = await attachmentKeys({ card: { boardId } });
   await db.taskBoard.delete({ where: { id: boardId } });
   await removeStoredFiles(keys);
@@ -154,8 +155,8 @@ export async function deleteBoard(boardId: string) {
 export async function setBoardMember(boardId: string, userId: string, role: "EDITOR" | "VIEWER" | null) {
   const user = await requireUser();
   const access = await getBoardAccess(boardId, user).catch(() => null);
-  if (!access?.manager) throw new Error("Seuls les gestionnaires du projet gèrent les membres.");
-  if (access.project.ownerId) throw new Error("Le projet personnel ne se partage pas : créez un projet pour travailler à plusieurs.");
+  if (!access?.manager) throw new UserError("Seuls les gestionnaires du projet gèrent les membres.");
+  if (access.project.ownerId) throw new UserError("Le projet personnel ne se partage pas : créez un projet pour travailler à plusieurs.");
   if (role === null) {
     await db.$transaction([
       db.taskBoardMember.deleteMany({ where: { boardId, userId } }),
@@ -164,7 +165,7 @@ export async function setBoardMember(boardId: string, userId: string, role: "EDI
     ]);
   } else {
     const target = await db.user.findFirst({ where: { id: userId, active: true } });
-    if (!target) throw new Error("Cette personne n’existe pas ou est désactivée.");
+    if (!target) throw new UserError("Cette personne n’existe pas ou est désactivée.");
     await db.taskBoardMember.upsert({ where: { boardId_userId: { boardId, userId } }, create: { boardId, userId, role }, update: { role } });
   }
   refresh();
@@ -176,7 +177,7 @@ export async function createList(boardId: string, name: string) {
   const user = await requireUser();
   await requireBoardEdit(boardId, user);
   const n = clean(name, 120);
-  if (!n) throw new Error("Donnez un nom à la liste.");
+  if (!n) throw new UserError("Donnez un nom à la liste.");
   const last = await db.taskList.findFirst({ where: { boardId }, orderBy: { position: "desc" } });
   await db.taskList.create({ data: { boardId, name: n, position: (last?.position ?? 0) + POSITION_GAP } });
   refresh();
@@ -185,7 +186,7 @@ export async function createList(boardId: string, name: string) {
 async function listForEdit(listId: string) {
   const user = await requireUser();
   const list = await db.taskList.findUnique({ where: { id: listId } });
-  if (!list) throw new Error("Cette liste n’existe plus.");
+  if (!list) throw new UserError("Cette liste n’existe plus.");
   await requireBoardEdit(list.boardId, user);
   return { user, list };
 }
@@ -195,7 +196,7 @@ export async function updateList(listId: string, data: { name?: string; color?: 
   const patch: { name?: string; color?: string | null } = {};
   if (data.name !== undefined) {
     const n = clean(data.name, 120);
-    if (!n) throw new Error("Donnez un nom à la liste.");
+    if (!n) throw new UserError("Donnez un nom à la liste.");
     patch.name = n;
   }
   if (data.color !== undefined) patch.color = data.color && LABEL_COLORS[data.color] ? data.color : null;
@@ -229,7 +230,7 @@ export async function moveList(listId: string, index: number) {
 export async function createCard(listId: string, name: string) {
   const { user, list } = await listForEdit(listId);
   const n = clean(name, 500);
-  if (!n) throw new Error("Donnez un titre à la carte.");
+  if (!n) throw new UserError("Donnez un titre à la carte.");
   const first = await db.taskCard.findFirst({ where: { listId, ...ACTIVE_CARD }, orderBy: { position: "asc" } });
   const position = first ? first.position / 2 : POSITION_GAP;
   if (first && position < 1e-6) {
@@ -248,7 +249,7 @@ export async function createCard(listId: string, name: string) {
 async function cardForEdit(cardId: string) {
   const user = await requireUser();
   const card = await db.taskCard.findUnique({ where: { id: cardId } });
-  if (!card) throw new Error("Cette carte n’existe plus.");
+  if (!card) throw new UserError("Cette carte n’existe plus.");
   const access = await requireBoardEdit(card.boardId, user);
   return { user, card, access };
 }
@@ -258,7 +259,7 @@ export async function updateCard(cardId: string, data: { name?: string; descript
   const patch: { name?: string; description?: string | null; dueDate?: Date | null; dueCompleted?: boolean; dueRemindedAt?: Date | null } = {};
   if (data.name !== undefined) {
     const n = clean(data.name, 500);
-    if (!n) throw new Error("Donnez un titre à la carte.");
+    if (!n) throw new UserError("Donnez un titre à la carte.");
     patch.name = n;
   }
   if (data.description !== undefined) patch.description = String(data.description).slice(0, 20000).trim() || null;
@@ -268,7 +269,7 @@ export async function updateCard(cardId: string, data: { name?: string; descript
       patch.dueCompleted = false;
     } else {
       const d = new Date(data.dueDate);
-      if (Number.isNaN(d.getTime())) throw new Error("Date d’échéance invalide.");
+      if (Number.isNaN(d.getTime())) throw new UserError("Date d’échéance invalide.");
       patch.dueDate = d;
     }
   }
@@ -288,10 +289,10 @@ export async function updateCard(cardId: string, data: { name?: string; descript
 export async function moveCard(cardId: string, toListId: string, index: number) {
   const { user, card, access } = await cardForEdit(cardId);
   const list = await db.taskList.findUnique({ where: { id: toListId }, include: { board: true } });
-  if (!list) throw new Error("Cette liste n’existe plus.");
+  if (!list) throw new UserError("Cette liste n’existe plus.");
   const crossBoard = list.boardId !== card.boardId;
   if (crossBoard) {
-    if (list.board.projectId !== access.project.id) throw new Error("Une carte ne peut changer que de tableau du même projet.");
+    if (list.board.projectId !== access.project.id) throw new UserError("Une carte ne peut changer que de tableau du même projet.");
     await requireBoardEdit(list.boardId, user);
   }
   const others = await db.taskCard.findMany({ where: { listId: toListId, id: { not: card.id }, ...ACTIVE_CARD }, orderBy: { position: "asc" } });
@@ -378,7 +379,7 @@ export async function restoreCard(cardId: string) {
 /** Suppression définitive (depuis la corbeille). */
 export async function purgeCard(cardId: string) {
   const { card } = await cardForEdit(cardId);
-  if (!card.trashedAt) throw new Error("Mettez d’abord la carte à la corbeille.");
+  if (!card.trashedAt) throw new UserError("Mettez d’abord la carte à la corbeille.");
   const keys = await attachmentKeys({ cardId: card.id });
   await db.taskCard.delete({ where: { id: card.id } });
   await removeStoredFiles(keys);
@@ -425,7 +426,7 @@ export async function setStopwatch(cardId: string, action: "start" | "stop" | "r
 export async function editStopwatch(cardId: string, value: string) {
   const { card } = await cardForEdit(cardId);
   const m = /^\s*(\d{1,4})(?::([0-5]?\d))?(?::([0-5]?\d))?\s*$/.exec(value);
-  if (!m) throw new Error("Durée invalide : écrivez par exemple 1:30 (1 h 30).");
+  if (!m) throw new UserError("Durée invalide : écrivez par exemple 1:30 (1 h 30).");
   const seconds = m[2] === undefined ? Number(m[1]) * 60 : Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0);
   await db.taskCard.update({ where: { id: card.id }, data: { stopwatchTotal: seconds, stopwatchStartedAt: card.stopwatchStartedAt ? new Date() : null } });
   refresh();
@@ -437,7 +438,7 @@ export async function createCustomField(boardId: string, name: string) {
   const user = await requireUser();
   await requireBoardEdit(boardId, user);
   const n = clean(name, 80);
-  if (!n) throw new Error("Donnez un nom au champ.");
+  if (!n) throw new UserError("Donnez un nom au champ.");
   const last = await db.taskCustomField.findFirst({ where: { boardId }, orderBy: { position: "desc" } });
   await db.taskCustomField.create({ data: { boardId, name: n, position: (last?.position ?? 0) + POSITION_GAP } });
   refresh();
@@ -446,7 +447,7 @@ export async function createCustomField(boardId: string, name: string) {
 async function fieldForEdit(fieldId: string) {
   const user = await requireUser();
   const f = await db.taskCustomField.findUnique({ where: { id: fieldId } });
-  if (!f) throw new Error("Ce champ n’existe plus.");
+  if (!f) throw new UserError("Ce champ n’existe plus.");
   await requireBoardEdit(f.boardId, user);
   return f;
 }
@@ -456,7 +457,7 @@ export async function updateCustomField(fieldId: string, data: { name?: string; 
   const patch: { name?: string; showOnCard?: boolean } = {};
   if (data.name !== undefined) {
     const n = clean(data.name, 80);
-    if (!n) throw new Error("Donnez un nom au champ.");
+    if (!n) throw new UserError("Donnez un nom au champ.");
     patch.name = n;
   }
   if (data.showOnCard !== undefined) patch.showOnCard = Boolean(data.showOnCard);
@@ -473,7 +474,7 @@ export async function deleteCustomField(fieldId: string) {
 export async function setCustomFieldValue(cardId: string, fieldId: string, content: string) {
   const { card } = await cardForEdit(cardId);
   const f = await db.taskCustomField.findUnique({ where: { id: fieldId } });
-  if (!f || f.boardId !== card.boardId) throw new Error("Ce champ n’existe plus.");
+  if (!f || f.boardId !== card.boardId) throw new UserError("Ce champ n’existe plus.");
   const v = String(content ?? "").trim().slice(0, 2000);
   if (v) await db.taskCustomFieldValue.upsert({ where: { cardId_fieldId: { cardId: card.id, fieldId } }, create: { cardId: card.id, fieldId, content: v }, update: { content: v } });
   else await db.taskCustomFieldValue.deleteMany({ where: { cardId: card.id, fieldId } });
@@ -484,7 +485,7 @@ export async function toggleCardMember(cardId: string, userId: string, on: boole
   const { card, access, user } = await cardForEdit(cardId);
   if (on) {
     const allowed = access.board.members.some((m) => m.userId === userId) || access.project.managers.some((m) => m.userId === userId) || access.project.ownerId === userId;
-    if (!allowed) throw new Error("Cette personne n’a pas accès au tableau.");
+    if (!allowed) throw new UserError("Cette personne n’a pas accès au tableau.");
     const existing = await db.taskCardMember.findUnique({ where: { cardId_userId: { cardId: card.id, userId } } });
     if (!existing) {
       await db.taskCardMember.create({ data: { cardId: card.id, userId } });
@@ -505,7 +506,7 @@ export async function toggleCardMember(cardId: string, userId: string, on: boole
 export async function toggleCardLabel(cardId: string, labelId: string, on: boolean) {
   const { card } = await cardForEdit(cardId);
   const label = await db.taskLabel.findUnique({ where: { id: labelId } });
-  if (!label || label.boardId !== card.boardId) throw new Error("Cette étiquette n’existe plus.");
+  if (!label || label.boardId !== card.boardId) throw new UserError("Cette étiquette n’existe plus.");
   if (on) await db.taskCardLabel.upsert({ where: { cardId_labelId: { cardId: card.id, labelId } }, create: { cardId: card.id, labelId }, update: {} });
   else await db.taskCardLabel.deleteMany({ where: { cardId: card.id, labelId } });
   refresh();
@@ -516,7 +517,7 @@ export async function toggleCardLabel(cardId: string, labelId: string, on: boole
 export async function createLabel(boardId: string, name: string, color: string) {
   const user = await requireUser();
   await requireBoardEdit(boardId, user);
-  if (!LABEL_COLORS[color]) throw new Error("Couleur inconnue.");
+  if (!LABEL_COLORS[color]) throw new UserError("Couleur inconnue.");
   const last = await db.taskLabel.findFirst({ where: { boardId }, orderBy: { position: "desc" } });
   const label = await db.taskLabel.create({ data: { boardId, name: clean(name, 60) || null, color, position: (last?.position ?? 0) + POSITION_GAP } });
   refresh();
@@ -526,9 +527,9 @@ export async function createLabel(boardId: string, name: string, color: string) 
 export async function updateLabel(labelId: string, name: string, color: string) {
   const user = await requireUser();
   const label = await db.taskLabel.findUnique({ where: { id: labelId } });
-  if (!label) throw new Error("Cette étiquette n’existe plus.");
+  if (!label) throw new UserError("Cette étiquette n’existe plus.");
   await requireBoardEdit(label.boardId, user);
-  if (!LABEL_COLORS[color]) throw new Error("Couleur inconnue.");
+  if (!LABEL_COLORS[color]) throw new UserError("Couleur inconnue.");
   await db.taskLabel.update({ where: { id: labelId }, data: { name: clean(name, 60) || null, color } });
   refresh();
 }

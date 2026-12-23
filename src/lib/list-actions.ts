@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { refreshUi } from "@/lib/refresh-ui";
+import { UserError } from "@/lib/user-error";
+import { channelVisibleWhere } from "@/lib/channel-access-rules";
 
 const MAX_SECTIONS = 20;
 const cleanName = (name: string) => name.replace(/\s+/g, " ").trim().slice(0, 40);
@@ -56,10 +58,10 @@ export async function moveConversationToSection(conversationId: string, sectionI
   const user = await requireUser();
   if (sectionId) {
     const ok = await db.conversationSection.count({ where: { id: sectionId, userId: user.id } });
-    if (!ok) throw new Error("Section introuvable.");
+    if (!ok) throw new UserError("Section introuvable.");
   }
   const r = await db.conversationMember.updateMany({ where: { conversationId, userId: user.id }, data: { sectionId } });
-  if (r.count === 0) throw new Error("Conversation introuvable.");
+  if (r.count === 0) throw new UserError("Conversation introuvable.");
   refresh();
 }
 
@@ -75,7 +77,7 @@ export async function setListPref(field: "listMutedSection" | "listPreview" | "c
 export async function setTeamHidden(teamId: string, hidden: boolean) {
   const user = await requireUser();
   const r = await db.membership.updateMany({ where: { teamId, userId: user.id }, data: { hidden } });
-  if (r.count === 0) throw new Error("Équipe introuvable.");
+  if (r.count === 0) throw new UserError("Équipe introuvable.");
   refreshUi();
 }
 
@@ -90,11 +92,11 @@ export async function draftTargets(targets: string[]) {
       select: { id: true, title: true, isGroup: true, members: { select: { user: { select: { id: true, name: true } } } } },
     }),
     db.channel.findMany({
-      where: { id: { in: ids("ch:") }, team: { memberships: { some: { userId: user.id } } } },
+      where: { id: { in: ids("ch:") }, team: { memberships: { some: { userId: user.id } } }, ...channelVisibleWhere(user.id) },
       select: { id: true, name: true, slug: true, isDefault: true, team: { select: { name: true, slug: true } } },
     }),
     db.message.findMany({
-      where: { id: { in: ids("r:") }, deletedAt: null, channel: { team: { memberships: { some: { userId: user.id } } } } },
+      where: { id: { in: ids("r:") }, deletedAt: null, channel: { team: { memberships: { some: { userId: user.id } } }, ...channelVisibleWhere(user.id) } },
       select: { id: true, subject: true, body: true, author: { select: { name: true } }, channel: { select: { name: true, slug: true, isDefault: true, team: { select: { name: true, slug: true } } } } },
     }),
   ]);

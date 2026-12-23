@@ -2,13 +2,14 @@
 
 import { useTransition } from "react";
 import { mcpAdminRevokeToken, mcpGrant, mcpRevoke, mcpSetEnabled, mcpSetRights } from "@/lib/mcp-admin-actions";
+import { errorText } from "@/lib/user-error";
 
 function run(start: (cb: () => Promise<void>) => void, fn: () => Promise<void>) {
   start(async () => {
     try {
       await fn();
     } catch (e) {
-      alert(e instanceof Error ? e.message : "Une erreur est survenue.");
+      alert(errorText(e, "Une erreur est survenue."));
     }
   });
 }

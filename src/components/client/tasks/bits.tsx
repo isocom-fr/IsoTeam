@@ -6,6 +6,7 @@ import { addProjectManager, createBoard, deleteBoard, removeProjectManager, rena
 import { ActionForm, SubmitButton } from "@/components/client/forms";
 import { Avatar } from "@/components/ui";
 import { FlPersonAdd } from "@/components/fluent-icons";
+import { errorText } from "@/lib/user-error";
 
 export type Person = { id: string; name: string; color: string };
 
@@ -86,7 +87,7 @@ export function useAction() {
         await fn();
       } catch (e) {
         if (e && typeof e === "object" && "digest" in e && String((e as { digest: string }).digest).startsWith("NEXT_REDIRECT")) throw e;
-        setError(e instanceof Error ? e.message : "Une erreur est survenue.");
+        setError(errorText(e, "Une erreur est survenue."));
       }
     });
   return { pending, error, run, setError };

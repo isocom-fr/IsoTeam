@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { parisDay } from "@/lib/status";
 import { validateAbsence } from "@/lib/absence-rules";
+import { UserError } from "@/lib/user-error";
 
 type State = { error?: string; ok?: string } | undefined;
 
@@ -50,7 +51,7 @@ export async function deleteAbsence(id: string) {
   const user = await requireUser();
   const a = await db.absence.findUnique({ where: { id }, select: { userId: true } });
   if (!a) return;
-  if (a.userId !== user.id && user.role !== "ADMIN") throw new Error("Vous ne pouvez supprimer que vos propres absences.");
+  if (a.userId !== user.id && user.role !== "ADMIN") throw new UserError("Vous ne pouvez supprimer que vos propres absences.");
   await db.absence.delete({ where: { id } });
   revalidatePath("/", "layout");
 }

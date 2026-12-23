@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { sendTestPush } from "@/lib/admin-actions";
+import { errorText } from "@/lib/user-error";
 
 type State = "unsupported" | "ios-browser" | "denied" | "off" | "on" | "loading";
 
@@ -53,7 +54,7 @@ function usePush(vapidKey: string) {
       await save(sub);
       setState("on");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Activation impossible.");
+      setError(errorText(e, "Activation impossible."));
     }
   }, [vapidKey]);
 

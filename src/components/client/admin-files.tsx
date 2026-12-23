@@ -7,6 +7,7 @@ import { adminDeleteFiles } from "@/lib/admin-actions";
 import { FileIcon } from "@/components/ui";
 import { LocalTime } from "@/components/client/misc";
 import { formatBytes } from "@/lib/utils";
+import { errorText } from "@/lib/user-error";
 
 type Row = { id: string; name: string; mimeType: string; size: number; sizeLabel: string; at: string; by: string; where: string; whereHref: string };
 type Header = { key: string; label: string; active: boolean; dir: "asc" | "desc"; href: string };
@@ -53,7 +54,7 @@ export function AdminFileTable({ files: rows, headers, summary }: { files: Row[]
         setMessage(`${r.deleted} fichier${r.deleted > 1 ? "s" : ""} supprimé${r.deleted > 1 ? "s" : ""}, ${formatBytes(r.freed)} libérés.`);
         router.refresh();
       } catch (e) {
-        setMessage(e instanceof Error ? e.message : "Suppression impossible.");
+        setMessage(errorText(e, "Suppression impossible."));
       }
     });
   };

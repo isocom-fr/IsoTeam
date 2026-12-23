@@ -8,11 +8,12 @@ import { forgetAgendaFeed } from "@/lib/agenda-feed";
 import { calendarEnabled, calendarWriteEnabled, createMeeting, disconnectCalendar, gmailEnabled, offlineParams, respondToEvent } from "@/lib/google-calendar";
 import { db } from "@/lib/db";
 import { zonedToUtc } from "@/lib/ics";
+import { UserError } from "@/lib/user-error";
 
 /** Relance la connexion Google en demandant le consentement à l'agenda (nécessaire pour obtenir l'accès hors ligne). */
 export async function connectGoogleCalendar(formData?: FormData) {
   const user = await requireUser();
-  if (!calendarEnabled()) throw new Error("L'agenda Google n'est pas activé.");
+  if (!calendarEnabled()) throw new UserError("L'agenda Google n'est pas activé.");
   // Retour sur l'accueil quand la connexion est lancée depuis son bloc « Mes événements du jour ».
   const back = formData?.get("retour") === "/accueil" ? "/accueil" : "/agenda";
   forgetAgendaFeed(user.id);
@@ -30,14 +31,14 @@ export async function connectGoogleCalendar(formData?: FormData) {
 /** Même consentement, demandé depuis Mon compte pour afficher le compteur de mails non lus. */
 export async function connectGmail() {
   const user = await requireUser();
-  if (!gmailEnabled()) throw new Error("Le compteur de mails n'est pas activé.");
+  if (!gmailEnabled()) throw new UserError("Le compteur de mails n'est pas activé.");
   await signIn("google", { redirectTo: "/compte#mail" }, { prompt: "consent", login_hint: user.email, ...offlineParams() });
 }
 
 /** Accueil : autorise l'aperçu des mails non lus (expéditeur et objet, droit gmail.metadata). */
 export async function connectMailPreview() {
   const user = await requireUser();
-  if (!gmailEnabled()) throw new Error("Le compteur de mails n'est pas activé.");
+  if (!gmailEnabled()) throw new UserError("Le compteur de mails n'est pas activé.");
   forgetMailUnread(user.id);
   await signIn("google", { redirectTo: "/accueil" }, { prompt: "consent", login_hint: user.email, ...offlineParams(false, true) });
 }
@@ -60,8 +61,8 @@ export async function disconnectGoogleCalendar() {
 /** Répondre à une invitation depuis l'agenda (lot C6). */
 export async function respondInvitation(calendarId: string, eventId: string, response: "accepted" | "declined" | "tentative", comment?: string) {
   const user = await requireUser();
-  if (!calendarWriteEnabled()) throw new Error("La réponse aux invitations n’est pas activée.");
-  if (!["accepted", "declined", "tentative"].includes(response)) throw new Error("Réponse inconnue.");
+  if (!calendarWriteEnabled()) throw new UserError("La réponse aux invitations n’est pas activée.");
+  if (!["accepted", "declined", "tentative"].includes(response)) throw new UserError("Réponse inconnue.");
   await respondToEvent(user.id, calendarId, eventId, response, comment?.trim() || undefined);
   forgetAgendaFeed(user.id);
   revalidatePath("/agenda");

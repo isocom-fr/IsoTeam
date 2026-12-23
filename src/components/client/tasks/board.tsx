@@ -9,6 +9,7 @@ import { StopwatchBadge } from "@/components/client/tasks/stopwatch";
 import { labelColor, labelText, LABEL_COLORS } from "@/lib/task-colors";
 import { Avatar } from "@/components/ui";
 import { Popover, useAction, type Person } from "@/components/client/tasks/bits";
+import { errorText } from "@/lib/user-error";
 
 export type DueInfo = { label: string; state: "done" | "late" | "soon" | "later" };
 export type CardData = {
@@ -326,7 +327,7 @@ export function Board({
     setError(null);
     fn().catch((e) => {
       setLists(initial);
-      setError(e instanceof Error ? e.message : "Déplacement impossible.");
+      setError(errorText(e, "Déplacement impossible."));
       router.refresh();
     });
   };

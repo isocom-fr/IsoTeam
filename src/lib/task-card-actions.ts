@@ -8,6 +8,7 @@ import { POSITION_GAP, ensurePersonalProject, positionAt, requireCard } from "@/
 import { notifyComment, recordAction, subscribe } from "@/lib/task-events";
 import { getStorage } from "@/lib/storage";
 import { plainText } from "@/lib/emojis";
+import { UserError } from "@/lib/user-error";
 
 const refresh = () => revalidatePath("/taches", "layout");
 const clean = (v: unknown, max = 200) => String(v ?? "").trim().slice(0, max);
@@ -27,14 +28,14 @@ export async function setCardSubscription(cardId: string, on: boolean) {
 async function checklistForEdit(checklistId: string) {
   const user = await requireUser();
   const cl = await db.taskChecklist.findUnique({ where: { id: checklistId } });
-  if (!cl) throw new Error("Cette checklist n’existe plus.");
+  if (!cl) throw new UserError("Cette checklist n’existe plus.");
   const access = await requireCard(cl.cardId, user, true);
   return { user, cl, ...access };
 }
 
 async function itemForEdit(itemId: string) {
   const item = await db.taskChecklistItem.findUnique({ where: { id: itemId } });
-  if (!item) throw new Error("Cet élément n’existe plus.");
+  if (!item) throw new UserError("Cet élément n’existe plus.");
   return { item, ...(await checklistForEdit(item.checklistId)) };
 }
 
@@ -53,7 +54,7 @@ export async function updateChecklist(checklistId: string, data: { name?: string
   const patch: { name?: string; hideCompleted?: boolean } = {};
   if (data.name !== undefined) {
     const n = clean(data.name, 200);
-    if (!n) throw new Error("Donnez un nom à la checklist.");
+    if (!n) throw new UserError("Donnez un nom à la checklist.");
     patch.name = n;
   }
   if (data.hideCompleted !== undefined) patch.hideCompleted = Boolean(data.hideCompleted);
@@ -70,7 +71,7 @@ export async function deleteChecklist(checklistId: string) {
 export async function addChecklistItem(checklistId: string, name: string) {
   const { cl } = await checklistForEdit(checklistId);
   const n = clean(name, 1000);
-  if (!n) throw new Error("Écrivez l’élément à ajouter.");
+  if (!n) throw new UserError("Écrivez l’élément à ajouter.");
   const last = await db.taskChecklistItem.findFirst({ where: { checklistId: cl.id }, orderBy: { position: "desc" } });
   await db.taskChecklistItem.create({ data: { checklistId: cl.id, name: n, position: (last?.position ?? 0) + POSITION_GAP } });
   refresh();
@@ -81,14 +82,14 @@ export async function updateChecklistItem(itemId: string, data: { name?: string;
   const patch: { name?: string; done?: boolean; assigneeId?: string | null } = {};
   if (data.name !== undefined) {
     const n = clean(data.name, 1000);
-    if (!n) throw new Error("L’élément ne peut pas être vide.");
+    if (!n) throw new UserError("L’élément ne peut pas être vide.");
     patch.name = n;
   }
   if (data.done !== undefined) patch.done = Boolean(data.done);
   if (data.assigneeId !== undefined) {
     if (data.assigneeId) {
       const ok = project.ownerId === data.assigneeId || project.managers.some((m) => m.userId === data.assigneeId) || board.members.some((m) => m.userId === data.assigneeId);
-      if (!ok) throw new Error("Cette personne n’a pas accès au tableau.");
+      if (!ok) throw new UserError("Cette personne n’a pas accès au tableau.");
     }
     patch.assigneeId = data.assigneeId || null;
   }
@@ -107,7 +108,7 @@ export async function deleteChecklistItem(itemId: string) {
 export async function moveChecklistItem(itemId: string, toChecklistId: string, index: number) {
   const { item, card } = await itemForEdit(itemId);
   const target = await db.taskChecklist.findUnique({ where: { id: toChecklistId } });
-  if (!target || target.cardId !== card.id) throw new Error("Checklist introuvable.");
+  if (!target || target.cardId !== card.id) throw new UserError("Checklist introuvable.");
   const others = await db.taskChecklistItem.findMany({ where: { checklistId: target.id, id: { not: item.id } }, orderBy: { position: "asc" } });
   let pos = positionAt(others, index);
   if (pos === null) {
@@ -125,7 +126,7 @@ export async function addComment(cardId: string, text: string) {
   const user = await requireUser();
   const { card } = await requireCard(cardId, user, false);
   const t = String(text ?? "").trim().slice(0, 10000);
-  if (!t) throw new Error("Écrivez un commentaire.");
+  if (!t) throw new UserError("Écrivez un commentaire.");
   const comment = await db.taskComment.create({ data: { cardId: card.id, userId: user.id, text: t } });
   await subscribe(card.id, user.id);
   await notifyComment(card.id, card.boardId, user.id, comment.id, t);
@@ -136,23 +137,23 @@ export async function addComment(cardId: string, text: string) {
 async function commentForChange(commentId: string) {
   const user = await requireUser();
   const c = await db.taskComment.findUnique({ where: { id: commentId } });
-  if (!c) throw new Error("Ce commentaire n’existe plus.");
+  if (!c) throw new UserError("Ce commentaire n’existe plus.");
   const access = await requireCard(c.cardId, user, false);
   return { user, c, ...access };
 }
 
 export async function editComment(commentId: string, text: string) {
   const { user, c } = await commentForChange(commentId);
-  if (c.userId !== user.id) throw new Error("Vous ne pouvez modifier que vos commentaires.");
+  if (c.userId !== user.id) throw new UserError("Vous ne pouvez modifier que vos commentaires.");
   const t = String(text ?? "").trim().slice(0, 10000);
-  if (!t) throw new Error("Le commentaire ne peut pas être vide.");
+  if (!t) throw new UserError("Le commentaire ne peut pas être vide.");
   await db.taskComment.update({ where: { id: c.id }, data: { text: t, editedAt: new Date() } });
   refresh();
 }
 
 export async function deleteComment(commentId: string) {
   const { user, c, manager } = await commentForChange(commentId);
-  if (c.userId !== user.id && !manager) throw new Error("Seuls l’auteur et les gestionnaires du projet peuvent supprimer ce commentaire.");
+  if (c.userId !== user.id && !manager) throw new UserError("Seuls l’auteur et les gestionnaires du projet peuvent supprimer ce commentaire.");
   await db.taskComment.delete({ where: { id: c.id } });
   refresh();
 }
@@ -163,7 +164,7 @@ export async function addLinkAttachment(cardId: string, url: string, name: strin
   const user = await requireUser();
   const { card } = await requireCard(cardId, user, true);
   const u = clean(url, 2000);
-  if (!/^https?:\/\/\S+$/i.test(u)) throw new Error("Adresse invalide : elle doit commencer par https://.");
+  if (!/^https?:\/\/\S+$/i.test(u)) throw new UserError("Adresse invalide : elle doit commencer par https://.");
   const n = clean(name, 200) || u.replace(/^https?:\/\//i, "").slice(0, 200);
   await db.taskAttachment.create({ data: { cardId: card.id, creatorId: user.id, name: n, url: u } });
   await recordAction(card.id, user.id, "addAttachment", { name: n });
@@ -173,7 +174,7 @@ export async function addLinkAttachment(cardId: string, url: string, name: strin
 async function attachmentForEdit(attachmentId: string) {
   const user = await requireUser();
   const a = await db.taskAttachment.findUnique({ where: { id: attachmentId } });
-  if (!a) throw new Error("Cette pièce jointe n’existe plus.");
+  if (!a) throw new UserError("Cette pièce jointe n’existe plus.");
   const access = await requireCard(a.cardId, user, true);
   return { user, a, ...access };
 }
@@ -181,7 +182,7 @@ async function attachmentForEdit(attachmentId: string) {
 export async function renameAttachment(attachmentId: string, name: string) {
   const { a } = await attachmentForEdit(attachmentId);
   const n = clean(name, 200);
-  if (!n) throw new Error("Donnez un nom à la pièce jointe.");
+  if (!n) throw new UserError("Donnez un nom à la pièce jointe.");
   await db.taskAttachment.update({ where: { id: a.id }, data: { name: n } });
   refresh();
 }
@@ -198,7 +199,7 @@ export async function setCardCover(cardId: string, attachmentId: string | null) 
   const { card } = await requireCard(cardId, user, true);
   if (attachmentId) {
     const a = await db.taskAttachment.findUnique({ where: { id: attachmentId } });
-    if (!a || a.cardId !== card.id || !a.mimeType?.startsWith("image/")) throw new Error("Seule une image de la carte peut servir de couverture.");
+    if (!a || a.cardId !== card.id || !a.mimeType?.startsWith("image/")) throw new UserError("Seule une image de la carte peut servir de couverture.");
   }
   await db.taskCard.update({ where: { id: card.id }, data: { coverAttachmentId: attachmentId } });
   refresh();
@@ -212,9 +213,9 @@ export async function createTaskFromMessage(kind: "message" | "chat", id: string
   let title: string, text: string, href: string, label: string;
   if (kind === "message") {
     const msg = await db.message.findFirst({ where: { id, deletedAt: null }, include: { author: true, channel: { include: { team: true } } } });
-    if (!msg) throw new Error("Ce message n’existe plus.");
+    if (!msg) throw new UserError("Ce message n’existe plus.");
     const member = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: msg.channel.teamId } } });
-    if (!member && msg.channel.team.visibility === "PRIVATE") throw new Error("Ce message n’existe plus.");
+    if (!member && msg.channel.team.visibility === "PRIVATE") throw new UserError("Ce message n’existe plus.");
     await assertChannelAccess(msg.channelId, user.id); // canal privé (lot C6)
     text = plainText(msg.body);
     title = msg.subject || text;
@@ -222,7 +223,7 @@ export async function createTaskFromMessage(kind: "message" | "chat", id: string
     label = `Message de ${msg.author.name} dans ${msg.channel.team.name} › ${msg.channel.name}`;
   } else {
     const msg = await db.chatMessage.findFirst({ where: { id, deletedAt: null, conversation: { members: { some: { userId: user.id } } } }, include: { author: true } });
-    if (!msg) throw new Error("Ce message n’existe plus.");
+    if (!msg) throw new UserError("Ce message n’existe plus.");
     text = plainText(msg.body);
     title = text;
     href = `/conversations/${msg.conversationId}`;
@@ -232,7 +233,7 @@ export async function createTaskFromMessage(kind: "message" | "chat", id: string
   const project = await ensurePersonalProject(user);
   const boardId = project.boards[0].id;
   const list = await db.taskList.findFirst({ where: { boardId }, orderBy: { position: "asc" } });
-  if (!list) throw new Error("Votre tableau « Mes tâches » n’a plus de liste : créez-en une.");
+  if (!list) throw new UserError("Votre tableau « Mes tâches » n’a plus de liste : créez-en une.");
   const first = await db.taskCard.findFirst({ where: { listId: list.id, archivedAt: null, trashedAt: null }, orderBy: { position: "asc" } });
   const card = await db.taskCard.create({
     data: {

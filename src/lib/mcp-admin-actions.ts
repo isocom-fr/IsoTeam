@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/session";
 import { getMcpSettings, revokeAllMcp, revokeGrant } from "@/lib/mcp/core";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Lot E1 : administration des agents IA (MCP). Seul un administrateur ouvre l'accès, personne par personne.
@@ -27,7 +28,7 @@ export async function mcpSetEnabled(on: boolean) {
 export async function mcpGrant(userId: string) {
   const admin = await requireAdmin();
   const target = await db.user.findUnique({ where: { id: userId } });
-  if (!target || !target.active || target.deletedAt) throw new Error("Ce compte n’est pas actif.");
+  if (!target || !target.active || target.deletedAt) throw new UserError("Ce compte n’est pas actif.");
   const now = new Date();
   // Nouvel accès : droits d'écriture coupés, choix des conversations à refaire par la personne.
   await db.mcpAccess.upsert({
@@ -52,7 +53,7 @@ export async function mcpRevoke(userId: string) {
 export async function mcpSetRights(userId: string, rights: { canPropose?: boolean; canManageTasks?: boolean }) {
   const admin = await requireAdmin();
   const access = await db.mcpAccess.findUnique({ where: { userId }, include: { user: { select: { name: true } } } });
-  if (!access || access.revokedAt) throw new Error("Autorisez d’abord cette personne.");
+  if (!access || access.revokedAt) throw new UserError("Autorisez d’abord cette personne.");
   const data: { canPropose?: boolean; canManageTasks?: boolean } = {};
   if (rights.canPropose !== undefined) data.canPropose = Boolean(rights.canPropose);
   if (rights.canManageTasks !== undefined) data.canManageTasks = Boolean(rights.canManageTasks);

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { Hash, MessageCircle, User } from "lucide-react";
 import { forwardMessage, forwardTargets, type ForwardSource, type ForwardTarget } from "@/lib/forward-actions";
+import { errorText } from "@/lib/user-error";
 
 const ICON = { channel: Hash, conversation: MessageCircle, user: User };
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -84,7 +85,7 @@ export function ForwardDialog({ source, onClose }: { source: ForwardSource | For
                       await forwardMessage(source, { type: picked!.type, id: picked!.id }, comment);
                       setDone(true);
                     } catch (e) {
-                      setError(e instanceof Error ? e.message : "Le transfert n’a pas abouti.");
+                      setError(errorText(e, "Le transfert n’a pas abouti."));
                     }
                   })
                 }

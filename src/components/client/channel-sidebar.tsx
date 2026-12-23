@@ -7,6 +7,7 @@ import { setListPref, setTeamHidden } from "@/lib/list-actions";
 import { deleteChannel, deleteTeam, leaveTeam } from "@/lib/actions";
 import { CHANNEL_NOTIF_LEVELS } from "@/lib/channel-notif";
 import { ContextArea, MoreMenu, type MenuItem } from "@/components/client/menu";
+import { safely } from "@/components/client/toast";
 import { ListSearch, useDomFilter } from "@/components/client/list-filter";
 import { ArrowDownToLine, Bell, CheckCheck, Eye, EyeOff, LayoutGrid, Link2, LogOut, Pencil, Plus, Settings2, Star, Trash2, UserPlus, Users } from "lucide-react";
 
@@ -96,7 +97,7 @@ export function channelMenuItems(c: ChannelMenuData, start: (fn: () => Promise<u
 function useStart() {
   const [, startT] = useTransition();
   const router = useRouter();
-  const start = (fn: () => Promise<unknown>) => startT(async () => { await fn(); router.refresh(); });
+  const start = (fn: () => Promise<unknown>) => startT(async () => { if (await safely(fn)) router.refresh(); });
   return { start, push: (h: string) => router.push(h) };
 }
 

@@ -2,6 +2,7 @@ import "server-only";
 import { notFound } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Tâches : droits d'accès (repris de Planka 2.x).
@@ -63,14 +64,14 @@ export async function getBoardAccess(boardId: string, user: U) {
 /** Variante pour les actions serveur : lève une erreur lisible au lieu d'un 404. */
 export async function requireBoardEdit(boardId: string, user: U) {
   const access = await getBoardAccess(boardId, user).catch(() => null);
-  if (!access) throw new Error("Ce tableau n’existe plus ou ne vous est pas accessible.");
-  if (!access.canEdit) throw new Error("Vous n’avez qu’un accès en lecture à ce tableau.");
+  if (!access) throw new UserError("Ce tableau n’existe plus ou ne vous est pas accessible.");
+  if (!access.canEdit) throw new UserError("Vous n’avez qu’un accès en lecture à ce tableau.");
   return access;
 }
 
 export async function requireProjectManager(projectId: string, user: U) {
   const access = await getProjectAccess(projectId, user).catch(() => null);
-  if (!access?.manager) throw new Error("Seuls les gestionnaires du projet peuvent faire cela.");
+  if (!access?.manager) throw new UserError("Seuls les gestionnaires du projet peuvent faire cela.");
   return access;
 }
 
@@ -132,10 +133,10 @@ export function dueState(due: Date, completed: boolean, now = new Date()) {
 /** Carte et droits associés ; `edit` exige le droit de modifier le tableau. Erreur lisible si refus. */
 export async function requireCard(cardId: string, user: U, edit: boolean) {
   const card = await db.taskCard.findUnique({ where: { id: cardId } });
-  if (!card) throw new Error("Cette carte n’existe plus.");
+  if (!card) throw new UserError("Cette carte n’existe plus.");
   const access = await getBoardAccess(card.boardId, user).catch(() => null);
-  if (!access) throw new Error("Cette carte n’existe plus ou ne vous est pas accessible.");
-  if (edit && !access.canEdit) throw new Error("Vous n’avez qu’un accès en lecture à ce tableau.");
+  if (!access) throw new UserError("Cette carte n’existe plus ou ne vous est pas accessible.");
+  if (edit && !access.canEdit) throw new UserError("Vous n’avez qu’un accès en lecture à ce tableau.");
   return { card, ...access };
 }
 

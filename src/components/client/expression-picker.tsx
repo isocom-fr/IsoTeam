@@ -7,6 +7,7 @@ import { FlEmoji } from "@/components/fluent-icons";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { pushRecentEmoji, readRecentEmojis } from "@/components/client/emoji-recent";
 import { Emoji } from "@/components/emoji";
+import { errorText } from "@/lib/user-error";
 
 // Sélecteur chargé à l'ouverture seulement : il embarque le catalogue des émojis (audit du 23/12/2026).
 const EmojiPanel = dynamic(() => import("@/components/client/emoji-panel").then((m) => m.EmojiPanel), { ssr: false, loading: () => <div className="h-[380px] w-[352px] max-w-full" aria-busy="true" /> });
@@ -117,7 +118,7 @@ function useGifs(q: string, active: boolean) {
       setState("idle");
     } catch (e) {
       if (n !== seq.current) return;
-      setError(e instanceof Error ? e.message : "Le service de GIF ne répond pas.");
+      setError(errorText(e, "Le service de GIF ne répond pas."));
       setState("error");
     }
   }

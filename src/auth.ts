@@ -6,6 +6,15 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { extraScopes, offlineParams, storeGoogleToken } from "@/lib/google-calendar";
 import { forgetMailUnread } from "@/lib/gmail";
+import { clientIp, recentFailures, recordFailure, slowdownMs } from "@/lib/login-guard";
+
+/** Trop d'essais de connexion (audit du 23/12/2026) : message distinct sur l'écran de connexion. */
+export class TooManyAttempts extends CredentialsSignin {
+  code = "trop-essais";
+}
+
+/** Hachage factice comparé quand le compte n'existe pas : même durée de réponse (audit du 23/12/2026). */
+const DUMMY_HASH = bcrypt.hashSync("isoteams-compte-inexistant", 10);
 
 const credentialsSchema = z.object({
   email: z.string().email(),
@@ -23,13 +32,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [
     Credentials({
       credentials: { email: {}, password: {} },
-      async authorize(raw) {
+      async authorize(raw, request) {
         const parsed = credentialsSchema.safeParse(raw);
         if (!parsed.success) throw new CredentialsSignin();
-        const user = await db.user.findUnique({ where: { email: parsed.data.email.toLowerCase() } });
-        if (!user || !user.active) return null;
-        const ok = await bcrypt.compare(parsed.data.password, user.passwordHash);
-        if (!ok) return null;
+        const email = parsed.data.email.toLowerCase();
+        const ip = clientIp(request);
+        const fails = await recentFailures(email, ip);
+        if (fails.blocked) throw new TooManyAttempts();
+        const user = await db.user.findUnique({ where: { email } });
+        const ok = await bcrypt.compare(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
+        if (!user || !user.active || !ok) {
+          await recordFailure(email, ip);
+          const wait = slowdownMs(Math.max(fails.byEmail, fails.byIp) + 1);
+          if (wait) await new Promise((r) => setTimeout(r, wait));
+          return null;
+        }
         return { id: user.id, name: user.name, email: user.email };
       },
     }),

@@ -3,13 +3,14 @@
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
 import { CHANNEL_NOTIF_LEVELS } from "@/lib/channel-notif";
-import { assertChannelAccess, channelVisibleWhere } from "@/lib/channel-access";
+import { assertChannelAccess, channelVisibleWhere, canAccessChannel } from "@/lib/channel-access";
 import { refreshUi } from "@/lib/refresh-ui";
+import { UserError } from "@/lib/user-error";
 
 async function channelOf(channelId: string) {
   const user = await requireUser();
   const channel = await db.channel.findUnique({ where: { id: channelId }, select: { id: true, teamId: true } });
-  if (!channel) throw new Error("Ce canal n’existe plus.");
+  if (!channel) throw new UserError("Ce canal n’existe plus.");
   await requireMember(channel.teamId, user.id);
   await assertChannelAccess(channel.id, user.id); // canal privé (lot C6)
   return { user, channel };
@@ -73,7 +74,7 @@ export async function markChannelRead(channelId: string): Promise<boolean> {
 /** Notifications du canal : toutes les publications et réponses, publications seulement, mentions seulement, désactivé. */
 export async function setChannelNotifLevel(channelId: string, level: string) {
   const { user, channel } = await channelOf(channelId);
-  if (!CHANNEL_NOTIF_LEVELS.some((l) => l.id === level)) throw new Error("Réglage inconnu.");
+  if (!CHANNEL_NOTIF_LEVELS.some((l) => l.id === level)) throw new UserError("Réglage inconnu.");
   await db.channelState.upsert({
     where: { userId_channelId: { userId: user.id, channelId: channel.id } },
     create: { userId: user.id, channelId: channel.id, notifLevel: level, lastReadAt: new Date() },
@@ -89,6 +90,8 @@ export async function setChannelPolicy(channelId: string, postPolicy: string, re
   if (!channel) return { error: "Ce canal n’existe plus." };
   const m = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: channel.teamId } }, select: { role: true } });
   if (m?.role !== "OWNER" && user.role !== "ADMIN") return { error: "Réservé aux propriétaires de l’équipe." };
+  // Canal privé : seulement ses membres (audit du 23/12/2026).
+  if (!(await canAccessChannel(channelId, user.id))) return { error: "Ce canal n’existe plus." };
   const ok = (v: string) => (v === "owners" ? "owners" : "all");
   await db.channel.update({ where: { id: channelId }, data: { postPolicy: ok(postPolicy), replyPolicy: ok(replyPolicy) } });
   refreshUi();

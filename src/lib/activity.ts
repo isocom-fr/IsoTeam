@@ -141,8 +141,13 @@ async function loadActivityUncached(user: { id: string; name: string; activityRe
       take: 80 * scale,
     }),
     // « Rappelez-le moi » : rappels arrivés à échéance.
+    // Seulement les messages encore accessibles : équipe, canal privé, conversation (audit du 23/12/2026).
     db.reminder.findMany({
-      where: { userId, sentAt: { gte: since } },
+      where: {
+        userId,
+        sentAt: { gte: since },
+        OR: [{ message: { is: { channel: { teamId: { in: teamIds }, ...channelVisibleWhere(userId) } } } }, { chatMessage: { is: { conversation: { members: { some: { userId } } } } } }],
+      },
       include: {
         message: { include: loc },
         chatMessage: { include: { author: true, ...conv } },
@@ -323,6 +328,7 @@ async function loadActivityUncached(user: { id: string; name: string; activityRe
   // « Supprimer » (lot D2) : retirée de ma liste, sans toucher aux autres personnes.
   return all
     .filter((i) => !states.get(i.key)?.dismissed)
-    .slice(0, 80)
+    // Plafond proportionnel à la période (audit du 23/12/2026) : « Plus anciens » montre vraiment plus.
+    .slice(0, 80 * scale)
     .map((i) => ({ ...i, read: states.get(i.key)?.read ?? i.at <= user.activityReadAt }));
 }

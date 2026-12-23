@@ -35,6 +35,7 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   "mcp.rights": "Droits d’écriture des agents IA modifiés",
   "mcp.exclude": "Équipes et canaux exclus des agents IA modifiés",
   "mcp.token.revoke": "Jeton d’agent IA révoqué",
+  "auth.fail": "Échec de connexion par mot de passe",
 };
 
 export const AUDIT_FAMILIES: [string, string][] = [
@@ -47,6 +48,7 @@ export const AUDIT_FAMILIES: [string, string][] = [
   ["files", "Fichiers"],
   ["agenda", "Agenda"],
   ["mcp", "Agents IA"],
+  ["auth", "Connexions"],
 ];
 
 type Entry = {
