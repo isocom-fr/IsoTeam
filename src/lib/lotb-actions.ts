@@ -14,6 +14,7 @@ import { releaseDeferredMail } from "@/lib/mail/outbox";
 import { parisDay, parisMidnight } from "@/lib/status";
 import { prepareContent } from "@/lib/rich";
 import { SUBJECT_REQUIRED } from "@/lib/announce";
+import { refreshUi } from "@/lib/refresh-ui";
 
 /** Présence choisie dans le menu du compte (null = automatique). */
 export async function setPresence(value: string | null, duration: PresenceDuration = "never") {
@@ -33,7 +34,7 @@ export async function setPresence(value: string | null, duration: PresenceDurati
   await db.user.update({ where: { id: user.id }, data: { presence, presenceExpiresAt: expires, lastSeenAt: now } });
   // Sortie de « Ne pas déranger » : les e-mails mis en attente partent en récapitulatif.
   if (wasDnd && presence !== "dnd") await releaseDeferredMail(user);
-  revalidatePath("/", "layout");
+  refreshUi();
 }
 
 /** « En train d'écrire » : appelé pendant la frappe, au plus toutes les 3 secondes. */
@@ -62,7 +63,7 @@ export async function setChannelMuted(channelId: string, muted: boolean) {
     create: { userId: user.id, channelId, muted, lastReadAt: new Date() },
     update: { muted },
   });
-  revalidatePath("/", "layout");
+  refreshUi();
 }
 
 /** « Ne plus suivre la conversation » (fil de canal) ou la suivre de nouveau. */
@@ -84,7 +85,7 @@ export async function setThreadFollow(messageId: string, follow: boolean) {
       db.threadFollow.deleteMany({ where: { userId: user.id, messageId: rootId } }),
       db.threadMute.upsert({ where: { userId_messageId: { userId: user.id, messageId: rootId } }, create: { userId: user.id, messageId: rootId }, update: {} }),
     ]);
-  revalidatePath("/", "layout");
+  refreshUi();
 }
 
 /** « Rappelez-le moi » sur un message de canal ou de conversation. */
@@ -112,14 +113,14 @@ export async function createReminder(kind: "message" | "chat", id: string, when:
 export async function finishOnboarding() {
   const user = await requireUser();
   await db.user.update({ where: { id: user.id }, data: { onboardedAt: new Date() } });
-  revalidatePath("/", "layout");
+  refreshUi();
 }
 
 /** Revoir la prise en main depuis Mon compte. */
 export async function restartOnboarding() {
   const user = await requireUser();
   await db.user.update({ where: { id: user.id }, data: { onboardedAt: null } });
-  revalidatePath("/", "layout");
+  refreshUi();
 }
 
 /** Résumé hebdomadaire par e-mail : oui / non. */
@@ -166,7 +167,7 @@ export async function scheduleMessage(
   });
   // Modification d'un message planifié : l'ancienne version est remplacée.
   if (input.replaceId) await db.scheduledMessage.deleteMany({ where: { id: input.replaceId, authorId: user.id, sentAt: null } });
-  revalidatePath("/", "layout");
+  refreshUi();
   return { id: s.id };
 }
 
@@ -177,7 +178,7 @@ export async function sendScheduledNow(id: string) {
   const r = await db.scheduledMessage.updateMany({ where: { id, authorId: user.id, sentAt: null }, data: { sendAt: now, error: null } });
   if (r.count === 0) return { error: "Ce message a déjà été envoyé ou annulé." };
   await runScheduled(now, id);
-  revalidatePath("/", "layout");
+  refreshUi();
   return {};
 }
 
@@ -185,7 +186,7 @@ export async function sendScheduledNow(id: string) {
 export async function cancelScheduled(id: string) {
   const user = await requireUser();
   await db.scheduledMessage.deleteMany({ where: { id, authorId: user.id, OR: [{ sentAt: null }, { error: { not: null } }] } });
-  revalidatePath("/", "layout");
+  refreshUi();
 }
 
 /** Épingler / désépingler une conversation en haut de ma liste. */
@@ -213,7 +214,7 @@ export async function setNotifPause(until: "1h" | "2h" | "tomorrow" | null) {
   await db.user.update({ where: { id: user.id }, data: { notifPausedUntil: end } });
   // Reprise : les e-mails mis en attente partent maintenant (ou à la fin de la période de tranquillité).
   if (!end) await releaseDeferredMail(user);
-  revalidatePath("/", "layout");
+  refreshUi();
   return end?.toISOString() ?? null;
 }
 
@@ -224,7 +225,7 @@ export async function setNotifSound(p: { sound?: string; tabFlash?: boolean }) {
   if (typeof p.sound === "string" && ["carillon", "goutte", "ping", "douceur", "tambour", "aucun"].includes(p.sound)) data.notifSound = p.sound;
   if (typeof p.tabFlash === "boolean") data.tabFlash = p.tabFlash;
   await db.user.update({ where: { id: user.id }, data });
-  revalidatePath("/", "layout");
+  refreshUi();
 }
 
 /** « Définir un lieu de travail » du menu du compte (lot D4) : Bureau ou À distance pour aujourd'hui, ou effacer. */
@@ -234,5 +235,5 @@ export async function setWorkLocation(location: "bureau" | "distance" | null) {
     where: { id: user.id },
     data: location ? { workLocation: location, workLocationDay: parisDay() } : { workLocation: null, workLocationDay: null },
   });
-  revalidatePath("/", "layout");
+  refreshUi();
 }

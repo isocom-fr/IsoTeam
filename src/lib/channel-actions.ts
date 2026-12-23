@@ -1,10 +1,10 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
 import { CHANNEL_NOTIF_LEVELS } from "@/lib/channel-notif";
 import { assertChannelAccess, channelVisibleWhere } from "@/lib/channel-access";
+import { refreshUi } from "@/lib/refresh-ui";
 
 async function channelOf(channelId: string) {
   const user = await requireUser();
@@ -26,7 +26,7 @@ export async function setChannelFavorite(channelId: string, favorite: boolean) {
     create: { userId: user.id, channelId, favoriteAt, lastReadAt: new Date() },
     update: { favoriteAt },
   });
-  revalidatePath("/", "layout");
+  refreshUi();
 }
 
 /** Masquer un canal (rangé sous « Afficher tous les canaux ») ou le réafficher. */
@@ -37,7 +37,7 @@ export async function setChannelHidden(channelId: string, hidden: boolean) {
     create: { userId: user.id, channelId, hidden, lastReadAt: new Date() },
     update: { hidden },
   });
-  revalidatePath("/", "layout");
+  refreshUi();
 }
 
 /** « Masquer tous les canaux » d'une équipe (lot D2) : chaque canal sauf Général passe sous « Afficher tous les canaux ». */
@@ -51,7 +51,7 @@ export async function hideAllChannels(teamId: string) {
       db.channelState.upsert({ where: key(user.id, c.id), create: { userId: user.id, channelId: c.id, hidden: true, lastReadAt: now }, update: { hidden: true } }),
     ),
   );
-  revalidatePath("/", "layout");
+  refreshUi();
 }
 
 /**
@@ -79,7 +79,7 @@ export async function setChannelNotifLevel(channelId: string, level: string) {
     create: { userId: user.id, channelId: channel.id, notifLevel: level, lastReadAt: new Date() },
     update: { notifLevel: level, muted: false },
   });
-  revalidatePath("/", "layout");
+  refreshUi();
 }
 
 /** Canal modéré : réservé aux propriétaires de l'équipe (et aux administrateurs). */
@@ -91,7 +91,7 @@ export async function setChannelPolicy(channelId: string, postPolicy: string, re
   if (m?.role !== "OWNER" && user.role !== "ADMIN") return { error: "Réservé aux propriétaires de l’équipe." };
   const ok = (v: string) => (v === "owners" ? "owners" : "all");
   await db.channel.update({ where: { id: channelId }, data: { postPolicy: ok(postPolicy), replyPolicy: ok(replyPolicy) } });
-  revalidatePath("/", "layout");
+  refreshUi();
   return {};
 }
 
@@ -115,5 +115,5 @@ export async function reorderTeams(teamIds: string[]) {
   const mine = await db.membership.findMany({ where: { userId: user.id, teamId: { in: ids } }, select: { id: true, teamId: true } });
   const byTeam = new Map(mine.map((m) => [m.teamId, m.id]));
   await db.$transaction(ids.filter((t) => byTeam.has(t)).map((t, i) => db.membership.update({ where: { id: byTeam.get(t)! }, data: { position: (i + 1) * 1024 } })));
-  revalidatePath("/", "layout");
+  refreshUi();
 }

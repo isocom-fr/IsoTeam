@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
 import { assertConversationWritable, conversationTitle, requireConversationMember } from "@/lib/chat";
@@ -8,6 +7,7 @@ import { notifyChannelMessage, notifyChatMessage } from "@/lib/notify";
 import { prepareContent } from "@/lib/rich";
 import { assertCanWrite } from "@/lib/channel-policy";
 import { assertChannelAccess, channelVisibleWhere } from "@/lib/channel-access";
+import { refreshUi } from "@/lib/refresh-ui";
 
 export type ForwardTarget = { type: "channel" | "conversation" | "user"; id: string; label: string; hint?: string };
 export type ForwardSource = { kind: "message" | "chat"; id: string };
@@ -113,7 +113,7 @@ export async function forwardMessage(srcs: ForwardSource | ForwardSource[], targ
     ]);
     notifyChatMessage(conversationId, user.id, content.body, false);
   }
-  revalidatePath("/", "layout");
+  refreshUi();
 }
 
 /** « Marquer comme non lu » sur une publication ou réponse de canal : le canal repasse en gras à partir de ce message. */
@@ -146,5 +146,5 @@ export async function markChannelMessageUnread(messageId: string) {
       db.activityState.createMany({ data: keys.map((key) => ({ userId: user.id, key, read: false })), skipDuplicates: true }),
     ]);
   }
-  revalidatePath("/", "layout");
+  refreshUi();
 }

@@ -3,7 +3,7 @@
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
 import { assertChannelAccess } from "@/lib/channel-access";
-import { revalidatePath } from "next/cache";
+import { refreshUi } from "@/lib/refresh-ui";
 
 /** « J'ai lu » sur une publication « À lire et confirmer ». */
 export async function acknowledgeMessage(messageId: string): Promise<{ error?: string }> {
@@ -15,6 +15,6 @@ export async function acknowledgeMessage(messageId: string): Promise<{ error?: s
   await requireMember(msg.channel.teamId, user.id);
   await assertChannelAccess(msg.channelId, user.id);
   await db.messageAck.upsert({ where: { messageId_userId: { messageId, userId: user.id } }, update: {}, create: { messageId, userId: user.id } });
-  revalidatePath("/", "layout");
+  refreshUi();
   return {};
 }

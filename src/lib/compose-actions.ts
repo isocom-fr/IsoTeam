@@ -1,9 +1,9 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { isKnownEmoji, SKIN_TONES } from "@/lib/emoji";
+import { refreshUi } from "@/lib/refresh-ui";
 
 /** Préférences de rédaction et d'actions sur un message (Mon compte, sélecteur de réactions). */
 export async function setComposePrefs(p: { enterSends?: boolean; rightClickActions?: boolean; quickReactions?: string[]; skinTone?: string | null }) {
@@ -18,6 +18,6 @@ export async function setComposePrefs(p: { enterSends?: boolean; rightClickActio
   }
   if (p.skinTone !== undefined) data.skinTone = SKIN_TONES.some((t) => t.id === (p.skinTone ?? "")) && p.skinTone ? p.skinTone : null;
   await db.user.update({ where: { id: user.id }, data });
-  revalidatePath("/", "layout");
+  refreshUi();
   return {};
 }

@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
 import { assertConversationWritable, requireConversationMember } from "@/lib/chat";
@@ -8,10 +7,11 @@ import { assertChannelAccess, canAccessChannel } from "@/lib/channel-access";
 import { canWrite, policyError } from "@/lib/channel-policy";
 import { notifyChannelMessage, notifyChatMessage } from "@/lib/notify";
 import { normalizePoll, pollBody, validateVote } from "@/lib/poll-rules";
+import { refreshUi } from "@/lib/refresh-ui";
 
 type Target = { conversationId: string } | { channelId: string };
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const refresh = () => revalidatePath("/", "layout");
+const refresh = () => refreshUi();
 
 /** Crée un sondage : un message (conversation) ou une publication (canal) qui le porte. */
 export async function createPoll(target: Target, raw: { question: string; options: string[]; multiple: boolean; anonymous: boolean }): Promise<{ error?: string }> {

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
+import { refreshUi } from "@/lib/refresh-ui";
 
 const MAX_SECTIONS = 20;
 const cleanName = (name: string) => name.replace(/\s+/g, " ").trim().slice(0, 40);
@@ -67,7 +68,7 @@ export async function setListPref(field: "listMutedSection" | "listPreview" | "c
   const user = await requireUser();
   if (!["listMutedSection", "listPreview", "channelOldestFirst"].includes(field)) return;
   await db.user.update({ where: { id: user.id }, data: { [field]: value } });
-  revalidatePath("/", "layout");
+  refreshUi();
 }
 
 /** Range une équipe dans « Équipes masquées » (ou l'en sort). Les mentions continuent de notifier. */
@@ -75,7 +76,7 @@ export async function setTeamHidden(teamId: string, hidden: boolean) {
   const user = await requireUser();
   const r = await db.membership.updateMany({ where: { teamId, userId: user.id }, data: { hidden } });
   if (r.count === 0) throw new Error("Équipe introuvable.");
-  revalidatePath("/", "layout");
+  refreshUi();
 }
 
 /** Noms des destinations des brouillons de cet appareil, en ne gardant que celles auxquelles j'ai encore accès. */
