@@ -5,6 +5,7 @@ import { ACTIVE_CARD, POSITION_GAP, positionAt, requireBoardEdit, requireCard } 
 import { notifyCard, recordAction, subscribe } from "@/lib/task-events";
 import type { McpContext } from "@/lib/mcp/core";
 import { ToolRefusal } from "@/lib/mcp/server";
+import { safeInternalPath } from "@/lib/utils";
 
 /**
  * Lot E3 bis : opérations de tâches faites par l'agent au nom de la personne, avec ses droits (éditeur du tableau)
@@ -36,7 +37,7 @@ function parseDue(v: string | null | undefined) {
 function validSource(url?: string) {
   if (!url) return null;
   const u = url.trim().slice(0, 500);
-  if (u.startsWith("/") && !u.startsWith("//")) return u;
+  if (u.startsWith("/")) return safeInternalPath(u, "") || null;
   try {
     const p = new URL(u);
     return p.protocol === "https:" || p.protocol === "http:" ? p.toString() : null;

@@ -2,7 +2,6 @@
 
 import bcrypt from "bcryptjs";
 import { AuthError } from "next-auth";
-import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { auth, signIn, signOut } from "@/auth";
@@ -22,9 +21,10 @@ import { notifyAckRequest } from "@/lib/ack-notify";
 import { prepareContent } from "@/lib/rich";
 import { purgeDeleted, undoDeadline } from "@/lib/deletion";
 import { parisDay, statusExpiry, WORK_LOCATIONS } from "@/lib/status";
-import { slugify, TEAM_COLORS } from "@/lib/utils";
+import { safeInternalPath, slugify, TEAM_COLORS } from "@/lib/utils";
 import { isKnownEmoji } from "@/lib/emoji";
 import { SUBJECT_REQUIRED } from "@/lib/announce";
+import { refreshUi } from "@/lib/refresh-ui";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -33,12 +33,12 @@ const MAX_PINS = 10;
 const AVATAR_COLORS = ["#0E5E5A", "#C2522D", "#4B4FB8", "#9A6B12", "#7A3E8C", "#2F7D3B", "#B03A5B"];
 
 function refreshAll() {
-  revalidatePath("/", "layout");
+  refreshUi();
 }
 
+/** Adresse de retour après connexion : chemin interne seulement (voir safeInternalPath). */
 function safeNext(next: FormDataEntryValue | null) {
-  const v = typeof next === "string" ? next : "";
-  return v.startsWith("/") && !v.startsWith("//") ? v : "/accueil";
+  return safeInternalPath(typeof next === "string" ? next : "", "/accueil");
 }
 
 /* ---------- Présence ---------- */

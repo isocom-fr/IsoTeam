@@ -106,3 +106,11 @@ export function listDate(date: Date, now = new Date()) {
   if (parisYear(date) === parisYear(now)) return F_DAYMONTH.format(date);
   return F_DATE.format(date);
 }
+
+/**
+ * Chemin interne sûr pour une redirection (audit du 23/12/2026) : commence par « / », mais ni « // » ni « /\ »
+ * (lus comme un autre site par le navigateur), sans retour à la ligne ni tabulation ; sinon `fallback`.
+ */
+export function safeInternalPath(v: string, fallback: string) {
+  return /^\/(?![\/\\])/.test(v) && !/[\r\n\t\\]/.test(v) ? v : fallback;
+}

@@ -45,3 +45,9 @@ test("agenda : vue mois (lot C5)", async () => {
   assert.equal(d.length, 2);
   assert.equal(d[0].allDay, true);
 });
+
+test("redirection après connexion : chemins internes seulement (audit du 23/12/2026)", async () => {
+  const { safeInternalPath } = await import("../src/lib/utils");
+  assert.equal(safeInternalPath("/t/test/general?x=1", "/accueil"), "/t/test/general?x=1");
+  for (const bad of ["//exemple.com", "/\\exemple.com", "/\\\\exemple.com", "https://exemple.com", "/a\nb", "/a\\b", ""]) assert.equal(safeInternalPath(bad, "/accueil"), "/accueil");
+});
