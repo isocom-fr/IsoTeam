@@ -133,9 +133,11 @@ export async function fetchIcs(url: string): Promise<IcsEvent[]> {
 
 type Sub = { id: string; url: string; events: Prisma.JsonValue | null; fetchedAt: Date | null };
 
+const cachedEvents = (sub: Sub) => (Array.isArray(sub.events) ? (sub.events as unknown as IcsEvent[]) : []);
+
 /** Relit un abonnement s'il date de plus de 6 h ; en cas d'erreur, garde les derniers événements lus. */
 async function refresh(sub: Sub, now: Date): Promise<IcsEvent[]> {
-  const cached = Array.isArray(sub.events) ? (sub.events as unknown as IcsEvent[]) : [];
+  const cached = cachedEvents(sub);
   if (sub.fetchedAt && now.getTime() - sub.fetchedAt.getTime() < ICS_REFRESH_MS) return cached;
   try {
     const events = await fetchIcs(sub.url);
@@ -150,11 +152,31 @@ async function refresh(sub: Sub, now: Date): Promise<IcsEvent[]> {
 
 export type SubscriptionInfo = { id: string; name: string; color: string; shared: boolean; error: string | null; mine: boolean };
 
+/**
+ * Relecture des calendriers par la tâche planifiée (audit du 23/12/2026), plus pendant l'affichage d'une page :
+ * au plus `limit` abonnements de plus de 6 h par passage, chacun réservé avant lecture (pas de double lecture
+ * quand deux instances tournent). Les pages lisent les événements déjà enregistrés.
+ */
+export async function refreshDueSubscriptions(now = new Date(), limit = 5) {
+  const stale = new Date(now.getTime() - ICS_REFRESH_MS);
+  const due = await db.calendarSubscription.findMany({ where: { OR: [{ fetchedAt: null }, { fetchedAt: { lt: stale } }] }, orderBy: { fetchedAt: "asc" }, take: limit });
+  let done = 0;
+  for (const sub of due) {
+    const claimed = await db.calendarSubscription.updateMany({ where: { id: sub.id, OR: [{ fetchedAt: null }, { fetchedAt: { lt: stale } }] }, data: { fetchedAt: now } });
+    if (claimed.count !== 1) continue;
+    await refresh({ ...sub, fetchedAt: null }, now).catch((e) => console.error("[ics:refresh]", e));
+    done++;
+  }
+  return done;
+}
+
 /** Abonnements visibles (les siens et ceux de l'administrateur) et leurs événements sur [from, to[. */
 export async function loadSubscriptions(userId: string, from: Date, to: Date) {
   const subs = await db.calendarSubscription.findMany({ where: { OR: [{ userId }, { userId: null }] }, orderBy: [{ userId: "asc" }, { createdAt: "asc" }] });
   const now = new Date();
-  const lists = await Promise.all(subs.map((s) => refresh(s, now).catch(() => [] as IcsEvent[])));
+  // Lecture pendant l'affichage seulement pour un calendrier jamais lu ; sinon les événements enregistrés
+  // (la tâche planifiée les relit toutes les 6 h).
+  const lists = await Promise.all(subs.map((s) => (s.fetchedAt ? Promise.resolve(cachedEvents(s)) : refresh(s, now).catch(() => [] as IcsEvent[]))));
   const events: CalendarEvent[] = subs.flatMap((s, i) =>
     expandIcs(lists[i], from, to).map((o) => ({
       id: `ics:${s.id}:${o.uid}`,

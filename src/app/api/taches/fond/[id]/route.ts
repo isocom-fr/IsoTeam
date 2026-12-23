@@ -1,3 +1,4 @@
+import { bodyTooLarge } from "@/lib/upload-limit";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
@@ -42,6 +43,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/taches/fond/[id
   const project = await db.taskProject.findUnique({ where: { id }, include: { managers: { select: { userId: true } } } });
   const manager = project && (project.ownerId === user.id || (!project.ownerId && project.managers.some((m) => m.userId === user.id)));
   if (!project || !manager) return NextResponse.json({ error: "Seuls les gestionnaires du projet changent son fond." }, { status: 403 });
+  const tooLarge = bodyTooLarge(req, 8, 1);
+  if (tooLarge) return tooLarge;
   const file = (await req.formData()).get("file");
   if (!(file instanceof File) || file.size === 0) return NextResponse.json({ error: "Choisissez une image." }, { status: 400 });
   const ext = (file.name.split(".").pop() ?? "").toLowerCase();

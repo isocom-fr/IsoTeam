@@ -1,3 +1,4 @@
+import { bodyTooLarge, maxUploadMb } from "@/lib/upload-limit";
 import { randomUUID } from "node:crypto";
 import { canWrite, policyError } from "@/lib/channel-policy";
 import { announcementData, createCrossPosts, indexLinks } from "@/lib/post-extras";
@@ -21,6 +22,8 @@ export async function POST(req: Request) {
   if (!user) return NextResponse.json({ error: "Connectez-vous d’abord." }, { status: 401 });
   const userId = user.id;
 
+  const tooLarge = bodyTooLarge(req, maxUploadMb(), 10);
+  if (tooLarge) return tooLarge;
   const form = await req.formData();
   const channelId = String(form.get("channelId") ?? "");
   const asMessage = form.get("asMessage") === "1";

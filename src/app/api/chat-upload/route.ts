@@ -1,3 +1,4 @@
+import { bodyTooLarge, maxUploadMb } from "@/lib/upload-limit";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
@@ -16,6 +17,8 @@ import { slugify } from "@/lib/utils";
 export async function POST(req: Request) {
   const user = await apiUser();
   if (!user) return NextResponse.json({ error: "Connectez-vous d’abord." }, { status: 401 });
+  const tooLarge = bodyTooLarge(req, maxUploadMb(), 10);
+  if (tooLarge) return tooLarge;
   const form = await req.formData();
   const conversationId = String(form.get("conversationId") ?? "");
   const member = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId, userId: user.id } } });

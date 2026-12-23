@@ -1,3 +1,4 @@
+import { bodyTooLarge } from "@/lib/upload-limit";
 import { systemMessage } from "@/lib/chat-system";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
@@ -88,6 +89,8 @@ export async function POST(req: Request, { params }: Ctx) {
   const { kind, id } = await params;
   if (kind !== "u" && kind !== "t" && kind !== "c") return NextResponse.json({ error: "Type inconnu." }, { status: 404 });
   if (!(await allowed(kind, id))) return NextResponse.json({ error: "Vous ne pouvez pas modifier cette image." }, { status: 403 });
+  const tooLarge = bodyTooLarge(req, 10, 1);
+  if (tooLarge) return tooLarge;
   const form = await req.formData().catch(() => null);
   const file = form?.get("file");
   if (!(file instanceof Blob)) return NextResponse.json({ error: "Choisissez une image." }, { status: 400 });

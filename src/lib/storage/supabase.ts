@@ -37,6 +37,14 @@ export class SupabaseStorage implements StorageProvider {
     return Buffer.from(await res.arrayBuffer());
   }
 
+  async open(key: string) {
+    const res = await fetch(this.endpoint(key), { headers: this.headers() });
+    if (res.status === 404 || res.status === 400) return null;
+    if (!res.ok || !res.body) throw new Error(`Supabase download failed: ${res.status}`);
+    const len = res.headers.get("content-length");
+    return { stream: res.body as ReadableStream<Uint8Array>, size: len ? Number(len) : null };
+  }
+
   async delete(key: string) {
     await fetch(this.endpoint(key), { method: "DELETE", headers: this.headers() });
   }

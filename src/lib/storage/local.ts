@@ -1,4 +1,5 @@
-import { promises as fs } from "node:fs";
+import { createReadStream, promises as fs } from "node:fs";
+import { Readable } from "node:stream";
 import path from "node:path";
 import type { StorageProvider } from "./types";
 
@@ -21,6 +22,16 @@ export class LocalDiskStorage implements StorageProvider {
   async get(key: string) {
     try {
       return await fs.readFile(this.resolve(key));
+    } catch {
+      return null;
+    }
+  }
+
+  async open(key: string) {
+    const file = this.resolve(key);
+    try {
+      const st = await fs.stat(file);
+      return { stream: Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>, size: st.size };
     } catch {
       return null;
     }

@@ -1,3 +1,4 @@
+import { bodyTooLarge, maxUploadMb } from "@/lib/upload-limit";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
@@ -16,6 +17,8 @@ export async function POST(req: Request) {
   const user = await db.user.findUnique({ where: { id: userId } });
   if (!user?.active) return NextResponse.json({ error: "Compte désactivé." }, { status: 403 });
 
+  const tooLarge = bodyTooLarge(req, maxUploadMb(), 10);
+  if (tooLarge) return tooLarge;
   const form = await req.formData();
   const cardId = String(form.get("cardId") ?? "");
   let access;

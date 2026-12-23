@@ -18,16 +18,17 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   } catch {
     return new Response("Not found", { status: 404 });
   }
-  const data = await getStorage().get(a.storageKey);
+  // Envoi en flux (audit du 23/12/2026).
+  const data = await getStorage().open(a.storageKey);
   if (!data) return new Response("File content missing", { status: 410 });
   const mime = a.mimeType ?? "application/octet-stream";
   const download = new URL(req.url).searchParams.get("download") === "1";
   const risky = /html|xml|svg|javascript/.test(mime);
   const disposition = download || (risky && !mime.startsWith("image/svg")) ? "attachment" : "inline";
-  return new Response(new Uint8Array(data), {
+  return new Response(data.stream, {
     headers: {
       "Content-Type": mime,
-      "Content-Length": String(data.length),
+      ...(data.size !== null ? { "Content-Length": String(data.size) } : {}),
       "Content-Disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(a.name)}`,
       "Content-Security-Policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
       "X-Content-Type-Options": "nosniff",

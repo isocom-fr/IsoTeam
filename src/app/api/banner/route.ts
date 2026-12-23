@@ -1,3 +1,4 @@
+import { bodyTooLarge } from "@/lib/upload-limit";
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { apiUser } from "@/lib/session";
@@ -10,6 +11,8 @@ import { canAccessChannel } from "@/lib/channel-access";
 export async function POST(req: Request) {
   const user = await apiUser();
   if (!user) return NextResponse.json({ error: "Connectez-vous d’abord." }, { status: 401 });
+  const tooLarge = bodyTooLarge(req, 5, 1);
+  if (tooLarge) return tooLarge;
   const form = await req.formData();
   const channelId = String(form.get("channelId") ?? "");
   const file = form.get("file");

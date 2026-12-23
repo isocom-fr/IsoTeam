@@ -1,3 +1,5 @@
+import { db } from "@/lib/db";
+import { refreshDueSubscriptions } from "@/lib/ics-subscriptions";
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { processOutbox, purgeOutbox } from "@/lib/mail/outbox";
@@ -33,10 +35,14 @@ export async function POST(req: Request) {
   await step("echeances", () => runDueReminders(now));
   await step("resume", () => runWeeklyDigest(now));
   await step("emails", () => processOutbox(100));
+  // Calendriers ICS relus ici toutes les 6 h, plus pendant l'affichage des pages (audit du 23/12/2026).
+  await step("calendriers", () => refreshDueSubscriptions(now));
   if (now.getUTCMinutes() === 0) {
     await step("purgeEmails", () => purgeOutbox());
     await step("purgeMessages", () => purgeDeleted());
     await step("confirmations", () => runAckReminders(now));
+    // Échecs de connexion : utiles 15 minutes pour la limite d'essais, gardés 30 jours dans le journal.
+    await step("purgeConnexions", () => db.auditLog.deleteMany({ where: { action: "auth.fail", createdAt: { lt: new Date(now.getTime() - 30 * 86400_000) } } }).then((r) => r.count));
     // Journal d'audit : lignes de plus de 2 ans, une fois par jour (3 h UTC).
     if (now.getUTCHours() === 3) await step("purgeJournal", () => purgeAudit(now));
     if (now.getUTCHours() === 3) await step("purgeMcp", () => purgeMcp(now));

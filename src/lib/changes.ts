@@ -27,7 +27,8 @@ export async function fingerprint(userId: string, scope: string | null): Promise
   // Portée : la conversation ou le canal ouvert (titre, image, membres).
   const extra =
     kind === "c"
-      ? db.$queryRaw<{ v: string }[]>`SELECT concat_ws('|', c."title", extract(epoch from c."photoAt"), (SELECT count(*) FROM "ConversationMember" WHERE "conversationId" = c."id")) AS v FROM "Conversation" c WHERE c."id" = ${id}`
+      ? // Frappe des autres membres (« … est en train d'écrire ») : suivie ici seulement, pas dans la partie commune.
+        db.$queryRaw<{ v: string }[]>`SELECT concat_ws('|', c."title", extract(epoch from c."photoAt"), (SELECT count(*) FROM "ConversationMember" WHERE "conversationId" = c."id"), (SELECT extract(epoch from max("typingAt")) FROM "ConversationMember" WHERE "conversationId" = c."id" AND "userId" <> ${userId})) AS v FROM "Conversation" c WHERE c."id" = ${id}`
       : kind === "ch" || kind === "fil"
         ? db.$queryRaw<{ v: string }[]>`SELECT concat_ws('|', c."name", c."description", c."postPolicy", c."replyPolicy") AS v FROM "Channel" c WHERE c."id" = ${kind === "ch" ? id : Prisma.sql`(SELECT "channelId" FROM "Message" WHERE "id" = ${id})`}`
         : Promise.resolve([{ v: "" }]);

@@ -21,20 +21,24 @@ export async function GET(req: Request, ctx: RouteContext<"/api/files/[id]">) {
     // Pièce jointe d'une conversation privée : membres de la conversation seulement.
     const chatFile = await db.chatFile.findFirst({ where: { id, conversation: { members: { some: { userId } } } } });
     if (!chatFile) return new Response("Not found", { status: 404 });
+    // Ajouté sans l'historique (audit du 23/12/2026) : pas les fichiers antérieurs à son arrivée.
+    const me = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: chatFile.conversationId, userId } }, select: { historyFrom: true } });
+    if (me?.historyFrom && chatFile.createdAt < me.historyFrom) return new Response("Not found", { status: 404 });
     file = chatFile;
   }
 
-  const data = await getStorage().get(file.storageKey);
+  // Envoi en flux (audit du 23/12/2026) : le fichier n'est plus chargé en entier dans la mémoire du serveur.
+  const data = await getStorage().open(file.storageKey);
   if (!data) return new Response("File content missing", { status: 410 });
 
   const download = new URL(req.url).searchParams.get("download") === "1";
   // Never render user-uploaded HTML/SVG inline as a document on our origin.
   const risky = /html|xml|svg|javascript/.test(file.mimeType);
   const disposition = download || (risky && !file.mimeType.startsWith("image/svg")) ? "attachment" : "inline";
-  return new Response(new Uint8Array(data), {
+  return new Response(data.stream, {
     headers: {
       "Content-Type": file.mimeType,
-      "Content-Length": String(data.length),
+      ...(data.size !== null ? { "Content-Length": String(data.size) } : {}),
       "Content-Disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
       "Content-Security-Policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
       "X-Content-Type-Options": "nosniff",

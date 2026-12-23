@@ -1,4 +1,5 @@
 import { Storage } from "@google-cloud/storage";
+import { Readable } from "node:stream";
 import type { StorageProvider } from "./types";
 
 /**
@@ -23,6 +24,17 @@ export class GcsStorage implements StorageProvider {
     try {
       const [buf] = await this.bucket.file(key).download();
       return buf;
+    } catch (e) {
+      if ((e as { code?: number }).code === 404) return null;
+      throw e;
+    }
+  }
+
+  async open(key: string) {
+    const f = this.bucket.file(key);
+    try {
+      const [meta] = await f.getMetadata();
+      return { stream: Readable.toWeb(f.createReadStream()) as ReadableStream<Uint8Array>, size: meta.size === undefined ? null : Number(meta.size) };
     } catch (e) {
       if ((e as { code?: number }).code === 404) return null;
       throw e;

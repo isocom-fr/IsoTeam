@@ -25,3 +25,20 @@ BEGIN
     CREATE INDEX IF NOT EXISTS "TaskChecklistItem_searchText_trgm" ON "TaskChecklistItem" USING GIN ("searchText" gin_trgm_ops);
   END IF;
 END $$;
+
+-- « … est en train d'écrire » (toutes les 3 s) ne change plus la version de la conversation : sinon chaque membre
+-- rechargeait sa page, où qu'il soit. La frappe est suivie seulement dans la conversation ouverte (lib/changes.ts).
+CREATE OR REPLACE FUNCTION "iso_bump_conversation"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    UPDATE "Conversation" SET "changeSeq" = nextval('iso_change_seq') WHERE "id" = NEW."conversationId";
+  ELSIF TG_OP = 'DELETE' THEN
+    UPDATE "Conversation" SET "changeSeq" = nextval('iso_change_seq') WHERE "id" = OLD."conversationId";
+  ELSE
+    IF TG_TABLE_NAME = 'ConversationMember' AND (to_jsonb(NEW) - 'typingAt') = (to_jsonb(OLD) - 'typingAt') THEN
+      RETURN NULL;
+    END IF;
+    UPDATE "Conversation" SET "changeSeq" = nextval('iso_change_seq') WHERE "id" IN (OLD."conversationId", NEW."conversationId");
+  END IF;
+  RETURN NULL;
+END $$;
