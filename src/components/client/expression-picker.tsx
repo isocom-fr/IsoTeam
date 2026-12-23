@@ -262,8 +262,6 @@ export function ExpressionButton({ onEmoji, onGif, align = "right", iconSize = 1
   );
 }
 
-/** Texte du message envoyé : le GIF est un lien KLIPY sur sa propre ligne, affiché en image dans le message. */
-export const withGif = (body: string, gif: Gif | null) => [body.trim(), gif?.url].filter(Boolean).join("\n");
 
 /** Aperçu du GIF choisi, avant envoi. */
 export function GifPreview({ gif, onRemove }: { gif: Gif; onRemove: () => void }) {
@@ -278,14 +276,3 @@ export function GifPreview({ gif, onRemove }: { gif: Gif; onRemove: () => void }
   );
 }
 
-/** Insère un texte à la position du curseur d'une zone de texte contrôlée. */
-export function insertAtCaret(el: HTMLTextAreaElement | null, value: string, text: string, set: (v: string) => void) {
-  const start = el?.selectionStart ?? value.length;
-  const end = el?.selectionEnd ?? value.length;
-  set(value.slice(0, start) + text + value.slice(end));
-  requestAnimationFrame(() => {
-    if (!el) return;
-    el.focus();
-    el.setSelectionRange(start + text.length, start + text.length);
-  });
-}

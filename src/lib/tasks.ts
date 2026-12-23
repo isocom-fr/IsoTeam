@@ -174,11 +174,6 @@ export async function removeStoredFiles(keys: string[]) {
 /** Cartes affichées sur le tableau : ni archivées ni à la corbeille. */
 export const ACTIVE_CARD = { archivedAt: null, trashedAt: null } satisfies Prisma.TaskCardWhereInput;
 
-/** Durée affichée du chronomètre (h:mm:ss). */
-export function stopwatchSeconds(total: number, startedAt: Date | null, now = new Date()) {
-  return total + (startedAt ? Math.max(0, Math.floor((now.getTime() - startedAt.getTime()) / 1000)) : 0);
-}
-
 /** Cartes où je suis membre, sur les tableaux auxquels j'ai encore accès (non archivées, hors corbeille). */
 export function myCardsWhere(userId: string) {
   return {

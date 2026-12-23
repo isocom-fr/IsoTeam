@@ -81,8 +81,6 @@ export const GRADIENTS: Record<string, string> = {
   "red-curtain": "radial-gradient(circle at 2.9% 14.3%, rgba(255, 0, 102, 1) 0%, rgba(80, 5, 35, 1) 100.7%)",
 };
 
-export const LABEL_COLOR_KEYS = Object.keys(LABEL_COLORS);
-export const GRADIENT_KEYS = Object.keys(GRADIENTS);
 
 /** Fond d'un projet : dégradé Planka (clé) ou couleur IsoTeams par défaut. */
 /** Fond en image (lot G, comme Planka) : « img:<clé de stockage> », servie par /api/taches/fond/<projet>. */

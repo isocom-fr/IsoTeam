@@ -13,7 +13,7 @@ export function mailDriver(): MailDriver {
   return d === "smtp" || d === "gmail" || d === "off" ? d : "console";
 }
 
-let smtp: nodemailer.Transporter | null = null;
+let smtp: ReturnType<typeof nodemailer.createTransport> | null = null;
 
 function smtpTransport() {
   if (!smtp) {

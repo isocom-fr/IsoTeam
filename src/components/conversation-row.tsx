@@ -72,6 +72,3 @@ export function ConversationRow({ c, preview = true }: { c: ConversationRowData;
   );
 }
 
-export const SectionTitle = ({ children, first = false }: { children: React.ReactNode; first?: boolean }) => (
-  <li aria-hidden className={`px-2 pb-1 text-[14px] font-semibold text-text/80 ${first ? "pt-2" : "pt-3"}`}>{children}</li>
-);

@@ -21,7 +21,7 @@ import { notifyAckRequest } from "@/lib/ack-notify";
 import { prepareContent } from "@/lib/rich";
 import { purgeDeleted, undoDeadline } from "@/lib/deletion";
 import { parisDay, statusExpiry, WORK_LOCATIONS } from "@/lib/status";
-import { safeInternalPath, slugify, TEAM_COLORS } from "@/lib/utils";
+import { AVATAR_COLORS, randomColor, safeInternalPath, slugify } from "@/lib/utils";
 import { isKnownEmoji } from "@/lib/emoji";
 import { SUBJECT_REQUIRED } from "@/lib/announce";
 import { refreshUi } from "@/lib/refresh-ui";
@@ -33,7 +33,6 @@ export type FormState = { error?: string; ok?: string } | undefined;
 
 const MAX_PINS = 10;
 
-const AVATAR_COLORS = ["#0E5E5A", "#C2522D", "#4B4FB8", "#9A6B12", "#7A3E8C", "#2F7D3B", "#B03A5B"];
 
 function refreshAll() {
   refreshUi();
@@ -97,7 +96,7 @@ export async function signup(_: FormState, formData: FormData): Promise<FormStat
       name,
       email,
       passwordHash: await bcrypt.hash(password, 10),
-      avatarColor: AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)],
+      avatarColor: randomColor(AVATAR_COLORS),
     },
   });
   await signIn("credentials", { email, password, redirectTo: "/accueil" });
@@ -144,7 +143,7 @@ export async function createTeam(_: FormState, formData: FormData): Promise<Form
     data: {
       ...parsed.data,
       slug,
-      color: TEAM_COLORS[Math.floor(Math.random() * TEAM_COLORS.length)],
+      color: randomColor(),
       createdById: user.id,
       memberships: { create: { userId: user.id, role: "OWNER" } },
       channels: { create: { name: "Général", slug: "general", isDefault: true, description: "Annonces et questions pour toute l’équipe." } },
@@ -357,21 +356,6 @@ export async function mergeChannel(sourceId: string, _: FormState, formData: For
   await audit({ actorId: user.id, action: "channel.merge", targetType: "channel", targetId: target.id, targetName: `${target.team.name} › ${target.name}`, before: { source: `${source.team.name} › ${source.name}` } });
   refreshAll();
   redirect(`/t/${target.team.slug}/${target.slug}?fusion=${encodeURIComponent(source.name)}`);
-}
-
-/** Suivre / ne plus suivre un canal : ses nouvelles publications arrivent dans Notifications. */
-export async function setChannelFollow(channelId: string, follow: boolean) {
-  const user = await requireUser();
-  const channel = await db.channel.findUnique({ where: { id: channelId } });
-  if (!channel) throw new UserError("Ce canal n’existe plus.");
-  await requireMember(channel.teamId, user.id);
-  await assertChannelAccess(channelId, user.id);
-  if (follow) {
-    await db.channelFollow.upsert({ where: { userId_channelId: { userId: user.id, channelId } }, create: { userId: user.id, channelId }, update: {} });
-  } else {
-    await db.channelFollow.deleteMany({ where: { userId: user.id, channelId } });
-  }
-  refreshAll();
 }
 
 /* ---------- Messages ---------- */

@@ -9,7 +9,6 @@ import {
   DEFAULT_LISTS,
   POSITION_GAP,
   attachmentKeys,
-  ensurePersonalProject,
   removeStoredFiles,
   getBoardAccess,
   positionAt,
@@ -543,9 +542,3 @@ export async function deleteLabel(labelId: string) {
   refresh();
 }
 
-/** Ouvre le projet personnel (créé à la première visite). */
-export async function openPersonalProject() {
-  const user = await requireUser();
-  const p = await ensurePersonalProject(user);
-  redirect(`/taches/b/${p.boards[0].id}`);
-}

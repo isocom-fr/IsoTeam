@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { AVATAR_COLORS, randomColor } from "@/lib/utils";
 import { logTeamEvents } from "@/lib/team-events";
 import { audit } from "@/lib/audit";
 import { fromHHMM } from "@/lib/mail/quiet";
@@ -22,7 +23,6 @@ import type { FormState } from "@/lib/actions";
 import { UserError } from "@/lib/user-error";
 import { forgetChannelsFor } from "@/lib/team-cleanup";
 
-const AVATAR_COLORS = ["#1E304F", "#F2535F", "#E7711B", "#2A4470", "#B9403B", "#3E7C6B", "#7A4E9C", "#2B6CB0"];
 
 const userSchema = z.object({
   name: z.string().trim().min(2, "Indiquez le nom.").max(60),
@@ -76,7 +76,7 @@ export async function adminCreateUser(_: FormState, formData: FormData): Promise
       role: parsed.data.role,
       title: parsed.data.title || null,
       passwordHash: await bcrypt.hash(password, 10),
-      avatarColor: AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)],
+      avatarColor: randomColor(AVATAR_COLORS),
       memberships: { create: access.map((a) => ({ teamId: a.teamId, role: a.role })) },
     },
   });

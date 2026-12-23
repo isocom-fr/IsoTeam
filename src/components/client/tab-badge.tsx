@@ -55,31 +55,6 @@ export function soundEnabled(sound = "carillon") {
   }
 }
 
-/** Petit carillon à deux notes, joué sans fichier son (Web Audio). */
-export function playChime() {
-  try {
-    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AC) return;
-    const ctx = new AC();
-    const t = ctx.currentTime;
-    [[880, 0], [1318.5, 0.12]].forEach(([f, d]) => {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = "sine";
-      o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t + d);
-      g.gain.exponentialRampToValueAtTime(0.18, t + d + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.35);
-      o.connect(g).connect(ctx.destination);
-      o.start(t + d);
-      o.stop(t + d + 0.4);
-    });
-    setTimeout(() => void ctx.close(), 800);
-  } catch {
-    /* son indisponible (navigateur sans interaction, mode économie) */
-  }
-}
-
 /** Pastille de l'icône de l'application installée (iPhone, ordinateur ; Android affiche un point de lui-même). */
 function setAppBadge(n: number) {
   const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
