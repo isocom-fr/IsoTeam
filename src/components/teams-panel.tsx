@@ -45,7 +45,7 @@ function ChannelRow({ r, showTeam = false }: { r: Row; showTeam?: boolean }) {
         data={{ channelId: r.id, name: r.name, href: r.href, teamHref: r.teamHref, favorite: r.favorite, hidden: r.hidden, unread: bold, notifLevel: r.notifLevel, isOwner: r.isOwner, isDefault: r.isDefault }}
       >
       <ChannelLink href={r.href} className="min-w-0 flex-1">
-        {showTeam && <TeamBadge id={r.teamId} name={r.teamName} color={r.teamColor} size={22} />}
+        {showTeam && <TeamBadge id={r.teamId} name={r.teamName} color={r.teamColor} size={32} />}
         <span className="min-w-0 flex-1">
           <span className={`flex items-center gap-1 truncate ${bold ? "font-bold text-text" : ""}`}>
             <span className="truncate">{r.name}</span>
@@ -124,10 +124,11 @@ export async function TeamsPanel() {
 
   const teamBlock = (t: (typeof teams)[number]) => (
     <details key={t.id} open data-group className="group/team mb-1">
-      <summary className="group/sum flex cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1.5 hover:bg-black/[0.04] [&::-webkit-details-marker]:hidden">
+      {/* Ligne d'équipe plus compacte que les favoris, comme dans Teams (lot H) : icône de 20 px, ligne de 32 px. */}
+      <summary className="group/sum flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1 hover:bg-black/[0.04] [&::-webkit-details-marker]:hidden">
         <TeamMenu teamId={t.id} href={`/t/${t.slug}`} name={t.name} hidden={isHidden(t)} isOwner={t.memberships[0]?.role === "OWNER"}>
         <span className="w-2 text-[11px] text-muted transition group-open/team:rotate-90">›</span>
-        <TeamBadge id={t.id} name={t.name} color={t.color} size={24} />
+        <TeamBadge id={t.id} name={t.name} color={t.color} size={20} />
         {/* Comme dans Teams (lot H) : nom tel que saisi, graisse normale, gras seulement s'il y a du non-lu. */}
         <span className={`min-w-0 flex-1 truncate text-[14px] ${rowsOf(t).some((r) => r.unread > 0 && !r.hidden) ? "font-bold text-text" : "font-normal text-text/90"}`}>{colorEmoji(t.name)}</span>
         {t.visibility === "PRIVATE" && <IconLock width={13} height={13} className="shrink-0 text-muted" />}
