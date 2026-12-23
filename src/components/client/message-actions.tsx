@@ -264,7 +264,9 @@ function MessageToolbar({
           <Pencil size={16} strokeWidth={2} aria-hidden />
         </button>
       )}
-      <MoreMenu items={items} align={align} header={canReact ? (close) => <QuickRow messageId={messageId} close={close} /> : undefined} />
+      {/* Comme dans Teams (lot H) : pas de réactions en tête du menu « … » sur ordinateur, elles sont déjà dans la barre
+          de survol ; sur téléphone, où la barre n'affiche pas les réactions, elles restent en tête du menu. Le clic droit les garde. */}
+      <MoreMenu items={items} align={align} header={canReact ? (close) => <div className="sm:hidden"><QuickRow messageId={messageId} close={close} /></div> : undefined} />
       {picker && (
         <div style={{ ...pickerPos, width: undefined }} className="z-50 overflow-hidden rounded-lg border border-line bg-white shadow-xl">
           {customize ? (
