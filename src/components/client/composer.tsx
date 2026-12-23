@@ -19,7 +19,15 @@ import { editLastOwn } from "@/components/client/message-actions";
 import { ScheduleBanner, useScheduledEdit } from "@/components/client/schedule";
 import { cancelScheduled, scheduleMessage } from "@/lib/lotb-actions";
 import { loadDraft, saveDraft } from "@/lib/drafts";
-import { messageHtml, RichEditor, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor";
+import dynamic from "next/dynamic";
+import { messageHtml, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor-bits";
+
+// Éditeur TipTap chargé seulement quand une zone de saisie s'ouvre (audit du 23/12/2026) : la carte
+// « Nouvelle publication » et « Répondre » sont fermées à l'ouverture d'un canal.
+const RichEditor = dynamic(() => import("@/components/client/rich-editor").then((m) => m.RichEditor), {
+  ssr: false,
+  loading: () => <div className="min-h-[72px] px-3 py-2.5 text-[14px] text-muted/80" aria-busy="true">Chargement…</div>,
+});
 
 export type Member = { id: string; name: string; color: string };
 

@@ -23,7 +23,7 @@ import { QuickReactionsEditor } from "@/components/client/compose-prefs";
 import { ContextArea } from "@/components/client/menu";
 import { SelectBox, startSelection } from "@/components/client/selection";
 import { Emoji } from "@/components/emoji";
-import { EmojiPanel, pushRecentEmoji } from "@/components/client/emoji-panel";
+import { pushRecentEmoji } from "@/components/client/emoji-recent";
 import { EmojiButton } from "@/components/client/expression-picker";
 import { REACT_EVENT, type ReactEventDetail } from "@/components/client/reactions";
 import { ForwardDialog } from "@/components/client/forward-dialog";
@@ -35,6 +35,9 @@ import { MoreMenu, useDismiss, type MenuItem } from "@/components/client/menu";
 export { MoreMenu, type MenuItem };
 import dynamic from "next/dynamic";
 import { messageHtml, FormatToggle, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor-bits";
+
+// Sélecteur chargé à l'ouverture seulement : il embarque le catalogue des émojis (audit du 23/12/2026).
+const EmojiPanel = dynamic(() => import("@/components/client/emoji-panel").then((m) => m.EmojiPanel), { ssr: false, loading: () => <div className="h-[380px] w-[352px] max-w-full" aria-busy="true" /> });
 
 /** L'éditeur (TipTap) n'est téléchargé que lorsqu'on modifie un message. */
 const RichEditor = dynamic(() => import("@/components/client/rich-editor").then((m) => m.RichEditor), {
