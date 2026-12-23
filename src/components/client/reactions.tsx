@@ -1,11 +1,16 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { toggleChatReaction, toggleReaction } from "@/lib/actions";
 import { IconSmile } from "@/components/icons";
 import { Emoji } from "@/components/emoji";
-import { EmojiPanel } from "@/components/client/emoji-panel";
+
 import { anchorStyle } from "@/lib/anchor";
+
+// Sélecteur chargé à l'ouverture seulement : il embarque le catalogue des émojis (audit du 23/12/2026).
+const EmojiPanel = dynamic(() => import("@/components/client/emoji-panel").then((m) => m.EmojiPanel), { ssr: false, loading: () => <div className="h-[380px] w-[352px] max-w-full" aria-busy="true" /> });
 
 /** Demande de réaction venue de la barre rapide au survol du message (voir QuickReactBar). */
 export const REACT_EVENT = "isoteams:react";

@@ -1,11 +1,15 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { FlEmoji } from "@/components/fluent-icons";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { EmojiPanel, pushRecentEmoji, readRecentEmojis } from "@/components/client/emoji-panel";
-import { EMOJI_CATEGORIES, searchEmojis } from "@/lib/emoji";
+import { pushRecentEmoji, readRecentEmojis } from "@/components/client/emoji-recent";
 import { Emoji } from "@/components/emoji";
+
+// Sélecteur chargé à l'ouverture seulement : il embarque le catalogue des émojis (audit du 23/12/2026).
+const EmojiPanel = dynamic(() => import("@/components/client/emoji-panel").then((m) => m.EmojiPanel), { ssr: false, loading: () => <div className="h-[380px] w-[352px] max-w-full" aria-busy="true" /> });
 
 export type Gif = { id: string; title: string; preview: string; url: string; width: number; height: number };
 
@@ -162,10 +166,18 @@ export function ExpressionButton({ onEmoji, onGif, align = "right", iconSize = 1
     gifsEnabled().then((v) => alive && setEnabled(v));
     return () => { alive = false; };
   }, []);
+  // Catalogue (mots-clés) chargé à la première ouverture du panneau (audit du 23/12/2026).
+  const [catalog, setCatalog] = useState<typeof import("@/lib/emoji-search") | null>(null);
+  useEffect(() => {
+    if (!open || catalog) return;
+    let alive = true;
+    import("@/lib/emoji-search").then((m) => alive && setCatalog(m));
+    return () => { alive = false; };
+  }, [open, catalog]);
   const close = () => { setOpen(false); setQ(""); setTab("tout"); };
   const pickEmoji = (e: string) => { pushRecentEmoji(e); onEmoji(e); close(); };
   const pickGif = (gif: Gif) => { pushRecentGif(gif); onGif(gif); close(); };
-  const emojis = q ? searchEmojis(q) : (EMOJI_CATEGORIES[0]?.items.map((i) => i[0]) ?? []);
+  const emojis = !catalog ? [] : q ? catalog.searchEmojis(q) : (catalog.EMOJI_CATEGORIES[0]?.items.map((i) => i[0]) ?? []);
   const tabs: [Tab, string][] = enabled ? [["tout", "Tout"], ["emojis", "Émojis"], ["gif", "GIF"]] : [["tout", "Tout"], ["emojis", "Émojis"]];
   const head = (title: string, to?: Tab) => (
     <div className="flex items-center justify-between py-1.5">

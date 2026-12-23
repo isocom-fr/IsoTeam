@@ -2,28 +2,14 @@
 
 import { useMemo, useRef, useState } from "react";
 import { Cat, Clock, Flag, Hand, Hash, Lightbulb, Pizza, Plane, Smile, Trophy, Users, type LucideIcon } from "lucide-react";
-import { EMOJI_CATEGORIES, searchEmojis } from "@/lib/emoji";
+import { EMOJI_CATEGORIES, searchEmojis } from "@/lib/emoji-search";
+import { pushRecentEmoji, readRecentEmojis } from "@/components/client/emoji-recent";
 import { Emoji } from "@/components/emoji";
 
-const RECENT_KEY = "isoteams:emojis-recents"; // même clé qu'avant : les récents sont conservés
 const ICONS: Record<string, LucideIcon> = {
   recent: Clock, smileys: Smile, gestes: Hand, personnes: Users, animaux: Cat, nourriture: Pizza,
   voyages: Plane, activites: Trophy, objets: Lightbulb, symboles: Hash, drapeaux: Flag,
 };
-
-export function readRecentEmojis(): string[] {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 24) : [];
-  } catch {
-    return [];
-  }
-}
-export function pushRecentEmoji(e: string) {
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify([e, ...readRecentEmojis().filter((x) => x !== e)].slice(0, 24)));
-  } catch {}
-}
 
 /**
  * Sélecteur d'émojis façon Teams : recherche en haut, sections défilantes (Récent, Smileys, Gestes…),

@@ -1,15 +1,19 @@
-import { EMOJI_CATEGORIES, type EmojiCategory } from "@/lib/emoji-data";
+import { EMOJI_FILES } from "@/lib/emoji-files";
 
-export { EMOJI_CATEGORIES, type EmojiCategory };
+/*
+ * Affichage des émojis (images Fluent), réactions rapides, teintes de peau : sans le catalogue complet
+ * (mots-clés de recherche, 144 Ko), chargé seulement par le sélecteur et l'éditeur (lib/emoji-search.ts).
+ */
 
 /** Réactions rapides au survol d'un message, comme dans Teams. */
 export const QUICK_REACTIONS = ["👍", "❤️", "😆", "😮"] as const;
 
 const FILE = new Map<string, string>();
 const strip = (e: string) => e.replace(/\uFE0F/g, "");
-for (const c of EMOJI_CATEGORIES) for (const [e, , f] of c.items) {
+for (const f of EMOJI_FILES.split(" ")) {
+  const e = f.split("-").map((h) => String.fromCodePoint(parseInt(h, 16))).join("");
   FILE.set(e, f);
-  FILE.set(strip(e), f);
+  if (!FILE.has(strip(e))) FILE.set(strip(e), f);
 }
 
 /** Nom de l'image Fluent d'un émoji (public/emoji/<nom>.webp), ou null s'il n'en a pas. */
@@ -27,12 +31,8 @@ export const SKIN_TONES = [
   { id: "5", label: "Foncée", mod: "\u{1F3FF}" },
 ] as const;
 const TONE_RE = /[\u{1F3FB}-\u{1F3FF}]/gu;
-/** Émojis de mains et de personnes qui acceptent une teinte de peau (un seul caractère de base). */
-const TONABLE = new Set(
-  EMOJI_CATEGORIES.filter((c) => c.id === "gestes" || c.id === "personnes")
-    .flatMap((c) => c.items.map(([e]) => strip(e)))
-    .filter((e) => [...e].length === 1 && !["🦾", "🦿", "🧠", "🫀", "🫁", "🦷", "🦴", "👀", "👁", "👅", "👄", "🫦"].includes(e)),
-);
+/** Émojis de mains et de personnes qui acceptent une teinte de peau (un seul caractère de base, tirés du catalogue). */
+const TONABLE = new Set([..."👋🤚🖐✋🖖🫱🫲🫳🫴🫷🫸👌🤌🤏✌🤞🫰🤟🤘🤙👈👉👆🖕👇☝🫵👍👎✊👊🤛🤜👏🙌🫶👐🤲🤝🙏✍💅🤳💪🦵🦶👂🦻👃👶🧒👦👧🧑👱👨🧔👩🧓👴👵🙍🙎🙅🙆💁🙋🧏🙇🤦🤷👮🕵💂🥷👷🫅🤴👸👳👲🧕🤵👰🤰🫃🫄🤱👼🎅🤶🦸🦹🧙🧚🧛🧜🧝🧞🧟🧌💆💇🚶🧍🧎🏃💃🕺🕴👯🧖🧗🤺🏇⛷🏂🏌🏄🚣🏊⛹🏋🚴🚵🤸🤼🤽🤾🤹🧘🛀🛌👭👫👬💏💑🗣👤👥🫂👪👣"]);
 /** Applique la teinte de peau choisie aux émojis qui en ont (les autres sont rendus tels quels). */
 export function withSkinTone(e: string, tone: string | null | undefined) {
   const mod = SKIN_TONES.find((t) => t.id === (tone ?? ""))?.mod ?? "";
@@ -42,19 +42,6 @@ export function withSkinTone(e: string, tone: string | null | undefined) {
 
 /** Émoji du catalogue, avec ou sans teinte de peau (utilisé pour valider les réactions côté serveur). */
 export const isKnownEmoji = (e: string) => emojiFile(e) !== null || emojiFile(e.replace(TONE_RE, "")) !== null;
-
-const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-
-export function searchEmojis(q: string, limit = 96) {
-  const n = normalize(q.trim());
-  if (!n) return [];
-  const out: string[] = [];
-  for (const c of EMOJI_CATEGORIES) for (const [e, k] of c.items) {
-    const kn = normalize(k);
-    if (kn.split(" ").some((w) => w.startsWith(n)) || kn.includes(n)) out.push(e);
-  }
-  return [...new Set(out)].slice(0, limit);
-}
 
 /** Séquences d'émojis dans un texte (avec variantes, couleurs de peau, combinaisons ZWJ, drapeaux, touches). */
 export const EMOJI_RE = /(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}\uFE0F?|[\u{1F3FB}-\u{1F3FF}])*|[\u{1F1E6}-\u{1F1FF}]{2}|[#*0-9]\uFE0F?\u20E3)/gu;

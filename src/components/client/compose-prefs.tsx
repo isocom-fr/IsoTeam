@@ -1,12 +1,17 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { Switch } from "@/components/client/switch";
 import { useState, useTransition } from "react";
 import { setComposePrefs } from "@/lib/compose-actions";
 import { QUICK_REACTIONS, SKIN_TONES, withSkinTone } from "@/lib/emoji";
 import { Emoji } from "@/components/emoji";
-import { EmojiPanel } from "@/components/client/emoji-panel";
+
 import { setPrefs, usePrefs } from "@/components/client/prefs";
+
+// Sélecteur chargé à l'ouverture seulement : il embarque le catalogue des émojis (audit du 23/12/2026).
+const EmojiPanel = dynamic(() => import("@/components/client/emoji-panel").then((m) => m.EmojiPanel), { ssr: false, loading: () => <div className="h-[380px] w-[352px] max-w-full" aria-busy="true" /> });
 
 /**
  * Réactions rapides personnalisées : 4 emplacements (clic sur un emplacement puis sur un émoji) et teinte de peau.
