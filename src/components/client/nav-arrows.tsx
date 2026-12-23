@@ -1,17 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import { FlArrowLeft, FlArrowRight } from "@/components/fluent-icons";
 
-type NavApi = { canGoBack?: boolean; canGoForward?: boolean };
+type NavApi = EventTarget & { canGoBack?: boolean; canGoForward?: boolean };
+const nav = () => (typeof window === "undefined" ? undefined : (window as unknown as { navigation?: NavApi }).navigation);
 
-/** Lit l'API Navigation du navigateur quand elle existe (Chrome, Edge) ; sinon les deux flèches restent actives. */
-function readNav(): { back: boolean; forward: boolean } {
-  const nav = (window as unknown as { navigation?: NavApi }).navigation;
-  if (!nav || typeof nav.canGoBack !== "boolean") return { back: true, forward: true };
-  return { back: nav.canGoBack, forward: !!nav.canGoForward };
+/** API Navigation du navigateur (Chrome, Edge) lue comme une source externe : mise à jour à chaque changement de page. */
+function subscribe(cb: () => void) {
+  const n = nav();
+  n?.addEventListener("currententrychange", cb);
+  return () => n?.removeEventListener("currententrychange", cb);
 }
+// Sans l'API (Firefox, Safari), les deux flèches restent actives.
+const snapshot = () => {
+  const n = nav();
+  return typeof n?.canGoBack === "boolean" ? `${n.canGoBack ? 1 : 0}${n.canGoForward ? 1 : 0}` : "11";
+};
 
 /**
  * Flèches « Précédent » et « Suivant » à gauche de la recherche, comme dans Teams (lot F) :
@@ -19,14 +25,8 @@ function readNav(): { back: boolean; forward: boolean } {
  */
 export function NavArrows() {
   const router = useRouter();
-  const path = usePathname();
-  const params = useSearchParams();
-  const [can, setCan] = useState({ back: true, forward: true });
-  // Relu à chaque changement de page (l'historique a pu bouger).
-  useEffect(() => {
-    const t = setTimeout(() => setCan(readNav()), 0);
-    return () => clearTimeout(t);
-  }, [path, params]);
+  const state = useSyncExternalStore(subscribe, snapshot, () => "11");
+  const can = { back: state[0] === "1", forward: state[1] === "1" };
   const btn = "rounded p-1 text-white/85 hover:bg-white/10 hover:text-white disabled:opacity-35 disabled:hover:bg-transparent";
   return (
     <div className="hidden shrink-0 items-center gap-0.5 md:flex">

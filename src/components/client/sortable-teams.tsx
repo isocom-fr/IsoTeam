@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, isValidElement, useEffect, useRef, useState, useTransition } from "react";
+import { Children, isValidElement, useRef, useState, useTransition } from "react";
 import { reorderTeams } from "@/lib/channel-actions";
 
 /**
@@ -11,18 +11,17 @@ import { reorderTeams } from "@/lib/channel-actions";
 export function SortableTeams({ children }: { children: React.ReactNode }) {
   const items = Children.toArray(children).filter(isValidElement);
   const ids = items.map((c) => String(c.key).replace(/^\.\$/, ""));
-  const [order, setOrder] = useState(ids);
+  // Ordre choisi pendant cette visite, en attendant la liste rechargée par le serveur ; null = ordre du serveur.
+  // Dérivé pendant le rendu (audit du 23/12/2026) : plus d'effet qui recopie les props dans l'état.
+  const [moved, setMoved] = useState<{ base: string; order: string[] } | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<{ id: string; after: boolean } | null>(null);
   const [, start] = useTransition();
   // L'événement « dragstart » vise le bloc entier : on retient où le bouton de la souris a été enfoncé.
   const fromHeader = useRef(false);
   const idsKey = ids.join("|");
-  // Liste rechargée par le serveur (équipe ajoutée, masquée…) : on repart de son ordre.
-  useEffect(() => {
-    const t = setTimeout(() => setOrder(idsKey.split("|").filter(Boolean)), 0);
-    return () => clearTimeout(t);
-  }, [idsKey]);
+  // Liste du serveur changée (déplacement enregistré, équipe ajoutée ou masquée) : son ordre fait foi.
+  const order = moved && moved.base === idsKey ? moved.order : ids;
   const byId = new Map(items.map((c, i) => [ids[i], c]));
   const shown = [...order.filter((id) => byId.has(id)), ...ids.filter((id) => !order.includes(id))];
 
@@ -31,7 +30,7 @@ export function SortableTeams({ children }: { children: React.ReactNode }) {
     const rest = shown.filter((id) => id !== dragging);
     const at = rest.indexOf(target) + (after ? 1 : 0);
     const next = [...rest.slice(0, at), dragging, ...rest.slice(at)];
-    setOrder(next);
+    setMoved({ base: idsKey, order: next });
     start(() => reorderTeams(next));
   };
 
