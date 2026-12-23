@@ -42,17 +42,22 @@ function Block({ title, icon, href, hrefLabel = "Voir tout", external = false, c
         <span className="text-navy" aria-hidden>{icon}</span>
         <h2 className="text-[12.5px] font-bold uppercase tracking-wide text-muted">{title}</h2>
         {count !== undefined && count > 0 && <span className="rounded-full bg-coral px-1.5 text-[11px] font-bold leading-[18px] text-white">{count > 99 ? "99+" : count}</span>}
-        {extra && <span className="ml-auto">{extra}</span>}
-        {href &&
-          (external ? (
-            <a href={href} target="_blank" rel="noopener noreferrer" className="ml-auto text-[12.5px] font-semibold text-navy hover:underline">
-              {hrefLabel} ↗
-            </a>
-          ) : (
-            <Link href={href} className="ml-auto text-[12.5px] font-semibold text-navy hover:underline">
-              {hrefLabel} ›
-            </Link>
-          ))}
+        {/* Réglage (ex. agendas) juste avant le lien ; même chevron « › » pour tous les liens, Gmail compris (lot H). */}
+        {(extra || href) && (
+          <span className="ml-auto flex items-center gap-1.5">
+            {extra}
+            {href &&
+              (external ? (
+                <a href={href} target="_blank" rel="noopener noreferrer" className="text-[12.5px] font-semibold text-navy hover:underline">
+                  {hrefLabel} ›
+                </a>
+              ) : (
+                <Link href={href} className="text-[12.5px] font-semibold text-navy hover:underline">
+                  {hrefLabel} ›
+                </Link>
+              ))}
+          </span>
+        )}
       </header>
       <div className="min-h-0 flex-1">{children}</div>
     </section>
