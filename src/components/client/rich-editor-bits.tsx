@@ -1,5 +1,7 @@
 "use client";
 
+import { FlFormat } from "@/components/fluent-icons";
+
 /*
  * Parties légères de l'éditeur (types, boutons, assemblage du HTML), sans TipTap :
  * on peut les importer sans charger l'éditeur, qui n'est téléchargé qu'à l'ouverture d'une modification.
@@ -24,12 +26,8 @@ export type RichEditorHandle = {
 export function FormatToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   return (
     <button type="button" onClick={onToggle} aria-pressed={on} aria-label="Mise en forme" title="Mise en forme" className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text aria-pressed:bg-navy-50 aria-pressed:text-navy">
-      {/* Icône de Teams : petit « A » en haut à gauche et crayon en diagonale. */}
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M3 12 6.5 3 10 12" />
-        <path d="M4.3 8.8h4.4" />
-        <path d="M17.6 7.6a1.9 1.9 0 0 1 2.7 2.7L11 19.6l-3.6.9.9-3.6Z" />
-      </svg>
+      {/* Icône de Teams (Fluent) : « A » et crayon. */}
+      <FlFormat size={18} />
     </button>
   );
 }

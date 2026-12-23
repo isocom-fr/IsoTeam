@@ -1,5 +1,7 @@
 "use client";
 
+import { FlEmoji } from "@/components/fluent-icons";
+
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EmojiPanel, pushRecentEmoji, readRecentEmojis } from "@/components/client/emoji-panel";
 import { EMOJI_CATEGORIES, searchEmojis } from "@/lib/emoji";
@@ -50,7 +52,7 @@ const toolBtn = "rounded p-1.5 text-muted hover:bg-black/5 hover:text-text aria-
 const panelBase = "absolute z-40 w-[min(340px,calc(100vw-2rem))] overflow-hidden rounded-lg border border-line bg-white shadow-xl";
 const panel = (up: boolean, align: "left" | "right" = "right") => `${panelBase} ${align === "left" ? "left-0" : "right-0"} ${up ? "bottom-full mb-2" : "top-full mt-2"}`;
 
-export function EmojiButton({ onPick }: { onPick: (emoji: string) => void }) {
+export function EmojiButton({ onPick, align = "right", iconSize = 16 }: { onPick: (emoji: string) => void; align?: "left" | "right"; iconSize?: number }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), ref);
@@ -58,10 +60,10 @@ export function EmojiButton({ onPick }: { onPick: (emoji: string) => void }) {
   return (
     <div ref={ref} className="relative">
       <button type="button" aria-label="Insérer un émoji" title="Émojis" aria-expanded={open} className={toolBtn} onClick={() => setOpen(!open)}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0" /><path d="M9 9.5h.01M15 9.5h.01" strokeWidth="2.6" /></svg>
+        <FlEmoji size={iconSize} />
       </button>
       {open && (
-        <div className={panel(up)}>
+        <div className={panel(up, align)}>
           <EmojiPanel onPick={(e) => { onPick(e); setOpen(false); }} />
         </div>
       )}
@@ -192,7 +194,7 @@ export function ExpressionButton({ onEmoji, onGif, align = "right", iconSize = 1
           setOpen(!open);
         }}
       >
-        <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0" /><path d="M9 9.5h.01M15 9.5h.01" strokeWidth="2.6" /></svg>
+        <FlEmoji size={iconSize} />
       </button>
       {open && (
         <div className={panel(up, align)} role="dialog" aria-label="Émojis, GIF">

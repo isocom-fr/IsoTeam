@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BarChart3, CircleAlert, ListChecks, Paperclip, Plus, SendHorizontal, Share2 } from "lucide-react";
+import { BarChart3, CircleAlert, ListChecks, Share2 } from "lucide-react";
+import { FlAttach, FlPlus, FlSend } from "@/components/fluent-icons";
 import { ScheduleIcon, ScheduleDialog } from "@/components/client/schedule";
 import { ExpressionButton, type Gif } from "@/components/client/expression-picker";
 import { FormatToggle } from "@/components/client/rich-editor-bits";
@@ -25,7 +26,7 @@ function PlusMenu({ important, onImportant, onSchedule, ack = false, onAck, onPo
   return (
     <div ref={ref} className="relative">
       <button type="button" className={iconBtn} aria-label="Actions et applications" title="Actions et applications" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Plus size={size} strokeWidth={1.75} aria-hidden />
+        <FlPlus size={size} />
       </button>
       {scheduling && onSchedule && <ScheduleDialog onPick={(at) => { setScheduling(false); onSchedule(at); }} onClose={() => setScheduling(false)} />}
       {open && (
@@ -120,7 +121,7 @@ export function ComposerActions({
   variant?: "chat" | "post";
 }) {
   const plus = (onImportant || onSchedule || onAck || onPoll || onCross) && (
-    <PlusMenu important={!!important} onImportant={onImportant} onSchedule={onSchedule} ack={ack} onAck={onAck} onPoll={onPoll} onCross={onCross} crossCount={crossCount} align={variant === "post" ? "left" : "right"} size={variant === "post" ? 20 : 16} />
+    <PlusMenu important={!!important} onImportant={onImportant} onSchedule={onSchedule} ack={ack} onAck={onAck} onPoll={onPoll} onCross={onCross} crossCount={crossCount} align={variant === "post" ? "left" : "right"} size={variant === "post" ? 20 : 18} />
   );
   if (variant === "post")
     return (
@@ -128,7 +129,7 @@ export function ComposerActions({
         <ExpressionButton onEmoji={onEmoji} onGif={onGif} align="left" iconSize={20} />
         {onAttach && (
           <button type="button" onClick={onAttach} className={iconBtn} aria-label="Joindre des fichiers" title="Joindre des fichiers">
-            <Paperclip size={20} strokeWidth={1.75} aria-hidden />
+            <FlAttach size={20} />
           </button>
         )}
         {plus}
@@ -140,16 +141,16 @@ export function ComposerActions({
   return (
     <div className="flex shrink-0 items-center justify-end gap-0.5 px-1.5 pb-1.5">
       <FormatToggle on={format} onToggle={onFormat} />
-      <ExpressionButton onEmoji={onEmoji} onGif={onGif} />
+      <ExpressionButton onEmoji={onEmoji} onGif={onGif} iconSize={18} />
       {onAttach && (
         <button type="button" onClick={onAttach} className={iconBtn} aria-label="Joindre des fichiers" title="Joindre des fichiers">
-          <Paperclip size={16} strokeWidth={1.75} aria-hidden />
+          <FlAttach size={18} />
         </button>
       )}
       {plus}
       <span className="mx-1 h-5 w-px bg-line" aria-hidden />
       <button type="button" onClick={onSend} disabled={!canSend} className="rounded p-1.5 text-navy hover:bg-navy-50 disabled:text-muted/60 disabled:hover:bg-transparent" aria-label={scheduled ? "Planifier l’envoi" : "Envoyer"} title={scheduled ? "Planifier l’envoi" : "Envoyer"}>
-        {pending ? <span className="block h-5 w-5 animate-spin rounded-full border-2 border-navy border-t-transparent" /> : scheduled ? <ScheduleIcon size={18} /> : <SendHorizontal size={18} strokeWidth={1.75} aria-hidden />}
+        {pending ? <span className="block h-5 w-5 animate-spin rounded-full border-2 border-navy border-t-transparent" /> : scheduled ? <ScheduleIcon size={18} /> : <FlSend size={20} />}
       </button>
     </div>
   );

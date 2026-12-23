@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { FlArrowLeft, FlArrowRight } from "@/components/fluent-icons";
 
 type NavApi = { canGoBack?: boolean; canGoForward?: boolean };
 
@@ -31,10 +31,10 @@ export function NavArrows() {
   return (
     <div className="hidden shrink-0 items-center gap-0.5 md:flex">
       <button type="button" className={btn} disabled={!can.back} onClick={() => router.back()} aria-label="Précédent" title="Précédent (Alt+←)">
-        <ChevronLeft size={20} aria-hidden />
+        <FlArrowLeft size={20} />
       </button>
       <button type="button" className={btn} disabled={!can.forward} onClick={() => router.forward()} aria-label="Suivant" title="Suivant (Alt+→)">
-        <ChevronRight size={20} aria-hidden />
+        <FlArrowRight size={20} />
       </button>
     </div>
   );

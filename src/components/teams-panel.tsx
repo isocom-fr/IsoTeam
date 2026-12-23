@@ -3,12 +3,14 @@ import { channelVisibleWhere } from "@/lib/channel-access-rules";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { Skeleton, TeamBadge } from "@/components/ui";
-import { IconAt, IconCompass, IconLock, IconPlus, IconThread } from "@/components/icons";
+import { IconCompass, IconLock, IconPlus, IconThread } from "@/components/icons";
 import { ChannelLink } from "@/components/client/nav";
 import { LocalTime } from "@/components/client/misc";
 import { ChannelRowMenu, HiddenChannels, TeamMenu, TeamsFilter } from "@/components/client/channel-sidebar";
-import { FilePen } from "lucide-react";
+import { FlDrafts, FlMention, FlSaved } from "@/components/fluent-icons";
 import { channelSidebarState } from "@/lib/channel-state";
+import { channelLabel } from "@/components/channel-header";
+import { colorEmoji } from "@/lib/emoji";
 
 /*
  * Arborescence « Équipes et canaux » : colonne de gauche sur ordinateur, page Équipes sur téléphone
@@ -95,7 +97,7 @@ export async function TeamsPanel() {
       const st = states.get(c.id);
       return {
         id: c.id,
-        name: c.isDefault ? "Général" : c.name,
+        name: channelLabel(c),
         href: `/t/${t.slug}/${c.slug}`,
         teamId: t.id,
         teamName: t.name,
@@ -122,7 +124,7 @@ export async function TeamsPanel() {
         <TeamMenu teamId={t.id} href={`/t/${t.slug}`} name={t.name} hidden={isHidden(t)} isOwner={t.memberships[0]?.role === "OWNER"}>
         <span className="w-2 text-[11px] text-muted transition group-open/team:rotate-90">›</span>
         <TeamBadge id={t.id} name={t.name} color={t.color} size={24} />
-        <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold uppercase tracking-wide text-text/90">{t.name}</span>
+        <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold uppercase tracking-wide text-text/90">{colorEmoji(t.name)}</span>
         {t.visibility === "PRIVATE" && <IconLock width={13} height={13} className="shrink-0 text-muted" />}
         </TeamMenu>
       </summary>
@@ -173,7 +175,7 @@ export async function TeamsPanel() {
               <span className="inline-block transition group-open/sec:rotate-90">›</span> Vues rapides
             </summary>
             <ChannelLink href="/activite?filtre=mentions">
-              <IconAt width={17} height={17} className="text-muted" /> Mentions
+              <FlMention size={18} className="text-muted" /> Mentions
             </ChannelLink>
             <ChannelLink href="/suivies">
               <IconThread width={17} height={17} className="text-muted" /> Discussions suivies
@@ -182,7 +184,11 @@ export async function TeamsPanel() {
               <IconThread width={17} height={17} className="text-muted" /> Réponses à mes messages
             </ChannelLink>
             <ChannelLink href="/brouillons">
-              <FilePen size={17} className="text-muted" /> Brouillons
+              <FlDrafts size={18} className="text-muted" /> Brouillons
+            </ChannelLink>
+            {/* Comme dans Teams (lot G) : les éléments enregistrés sont aussi une vue rapide. */}
+            <ChannelLink href="/enregistres">
+              <FlSaved size={18} className="text-muted" /> Enregistrés
             </ChannelLink>
           </details>
 
