@@ -28,11 +28,15 @@ export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { 
   });
   if (!root || root.parentId || (root.deletedAt && root.deletedById !== viewerId)) notFound();
   const team = root.channel.team;
-  const membership = await db.membership.findUnique({ where: { userId_teamId: { userId: viewerId, teamId: team.id } } });
+  // Lectures indépendantes lancées ensemble (audit du 23/12/2026).
+  const [membership, allowed, { members, groups, items: mentions }] = await Promise.all([
+    db.membership.findUnique({ where: { userId_teamId: { userId: viewerId, teamId: team.id } } }),
+    canAccessChannel(root.channelId, viewerId),
+    channelMentionItems(team.id),
+  ]);
   if (!membership && team.visibility === "PRIVATE") notFound();
   // Canal privé (lot C6) : fil introuvable pour qui n'en est pas membre.
-  if (!(await canAccessChannel(root.channelId, viewerId))) notFound();
-  const { members, groups, items: mentions } = await channelMentionItems(team.id);
+  if (!allowed) notFound();
   const names = [...members.map((m) => m.name), "canal", "équipe", ...groups.map((g) => g.handle)];
   const isOwner = membership?.role === "OWNER";
   const acks = await ackSummaries([root], root.channel, { id: viewerId, canSeeDetail: (authorId) => authorId === viewerId || isOwner });
