@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/session";
 import { Skeleton, TeamBadge } from "@/components/ui";
 import { IconCompass, IconLock, IconPlus, IconThread } from "@/components/icons";
 import { ChannelLink } from "@/components/client/nav";
+import { SortableTeams } from "@/components/client/sortable-teams";
 import { LocalTime } from "@/components/client/misc";
 import { ChannelRowMenu, HiddenChannels, TeamMenu, TeamsFilter } from "@/components/client/channel-sidebar";
 import { FlDrafts, FlMention, FlSaved } from "@/components/fluent-icons";
@@ -76,9 +77,12 @@ export async function TeamsPanel() {
     include: {
       // Canaux privés (lot C6) : seulement ceux dont la personne est membre.
       channels: { where: channelVisibleWhere(user.id), orderBy: [{ isDefault: "desc" }, { name: "asc" }] },
-      memberships: { where: { userId: user.id }, select: { hidden: true, role: true } },
+      memberships: { where: { userId: user.id }, select: { hidden: true, role: true, position: true } },
     },
   });
+  // Ordre choisi par glisser-déposer (lot H) ; les équipes jamais déplacées suivent, par ordre alphabétique.
+  const pos = (t: (typeof teams)[number]) => t.memberships[0]?.position ?? Number.POSITIVE_INFINITY;
+  teams.sort((a, b) => pos(a) - pos(b) || a.name.localeCompare(b.name, "fr"));
   const isHidden = (t: (typeof teams)[number]) => Boolean(t.memberships[0]?.hidden);
   // Dernier message de chaque canal visible : une recherche par canal sur l'index (channelId, createdAt), lancée
   // en même temps que l'état de la barre latérale (avant : parcours de tous les messages des équipes).
@@ -215,7 +219,7 @@ export async function TeamsPanel() {
                 </Link>
               </p>
             )}
-            {teams.filter((t) => !isHidden(t)).map(teamBlock)}
+            <SortableTeams>{teams.filter((t) => !isHidden(t)).map(teamBlock)}</SortableTeams>
           </details>
 
           {teams.some(isHidden) && (

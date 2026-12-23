@@ -187,6 +187,8 @@ model Membership {
   joinedAt DateTime @default(now())
   /// Équipe rangée dans « Équipes masquées » (les mentions continuent de notifier)
   hidden   Boolean  @default(false)
+  /// Ordre choisi par la personne dans la liste des équipes (glisser-déposer, lot H) ; vide = ordre alphabétique
+  position Float?
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   team     Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
 

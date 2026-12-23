@@ -107,3 +107,13 @@ export async function crossPostTargets(channelId: string) {
     .filter((c) => c.postPolicy !== "owners" || c.team.memberships[0]?.role === "OWNER")
     .map((c) => ({ id: c.id, label: c.isDefault ? "Général" : c.name, team: c.team.name }));
 }
+
+/** Ordre des équipes dans la liste (glisser-déposer, lot H) : seulement pour la personne connectée. */
+export async function reorderTeams(teamIds: string[]) {
+  const user = await requireUser();
+  const ids = [...new Set(teamIds.filter((t) => typeof t === "string"))].slice(0, 500);
+  const mine = await db.membership.findMany({ where: { userId: user.id, teamId: { in: ids } }, select: { id: true, teamId: true } });
+  const byTeam = new Map(mine.map((m) => [m.teamId, m.id]));
+  await db.$transaction(ids.filter((t) => byTeam.has(t)).map((t, i) => db.membership.update({ where: { id: byTeam.get(t)! }, data: { position: (i + 1) * 1024 } })));
+  revalidatePath("/", "layout");
+}
