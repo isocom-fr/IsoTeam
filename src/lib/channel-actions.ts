@@ -45,7 +45,8 @@ export async function setChannelHidden(channelId: string, hidden: boolean) {
 export async function hideAllChannels(teamId: string) {
   const user = await requireUser();
   await requireMember(teamId, user.id);
-  const channels = await db.channel.findMany({ where: { teamId, isDefault: false }, select: { id: true } });
+  // Canaux privés dont la personne n'est pas membre : laissés de côté (audit du 23/12/2026).
+  const channels = await db.channel.findMany({ where: { teamId, isDefault: false, ...channelVisibleWhere(user.id) }, select: { id: true } });
   const now = new Date();
   await db.$transaction(
     channels.map((c) =>
