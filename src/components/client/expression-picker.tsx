@@ -171,7 +171,8 @@ export function ExpressionButton({ onEmoji, onGif, align = "right", iconSize = 1
   useEffect(() => {
     if (!open || catalog) return;
     let alive = true;
-    import("@/lib/emoji-search").then((m) => alive && setCatalog(m));
+    // Échec du chargement (réseau coupé) : le panneau reste sans émojis, une nouvelle ouverture réessaie.
+    import("@/lib/emoji-search").then((m) => alive && setCatalog(m)).catch(() => {});
     return () => { alive = false; };
   }, [open, catalog]);
   const close = () => { setOpen(false); setQ(""); setTab("tout"); };
