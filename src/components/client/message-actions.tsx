@@ -24,6 +24,7 @@ import { ContextArea } from "@/components/client/menu";
 import { SelectBox, startSelection } from "@/components/client/selection";
 import { Emoji } from "@/components/emoji";
 import { EmojiPanel, pushRecentEmoji } from "@/components/client/emoji-panel";
+import { EmojiButton } from "@/components/client/expression-picker";
 import { REACT_EVENT, type ReactEventDetail } from "@/components/client/reactions";
 import { ForwardDialog } from "@/components/client/forward-dialog";
 import { ReminderPicker, reminderChoices, remindFromMenu } from "@/components/client/lotb";
@@ -320,13 +321,15 @@ export function DeletedNotice({ id, kind, deletedAt, label }: { id: string; kind
 }
 
 /** Éditeur de modification : reprend le texte, garde les GIF du message. */
-function EditBox({ id, source, mentions, onSave, onCancel, children }: {
+function EditBox({ id, source, mentions, onSave, onCancel, children, post = false }: {
   id: string;
   source: NonNullable<EditSource>;
   mentions?: MentionItem[];
   onSave: (html: string) => Promise<{ error?: string } | undefined | void>;
   onCancel: () => void;
   children?: React.ReactNode;
+  /** Publication de canal : présentation de la carte « Nouvelle publication » (lot G), comme dans Teams. */
+  post?: boolean;
 }) {
   const editor = useRef<RichEditorHandle>(null);
   const [format, setFormat] = useState(false);
@@ -342,6 +345,22 @@ function EditBox({ id, source, mentions, onSave, onCancel, children }: {
         setError(e instanceof Error ? e.message : "Enregistrement impossible.");
       }
     });
+  if (post)
+    return (
+      <div className="mt-1 rounded-md border border-line bg-white shadow-[0_1px_4px_rgba(0,0,0,0.14)]">
+        {children}
+        <div className="px-1 pt-1">
+          <RichEditor id={`edit-${id}`} handleRef={editor} initialHtml={source.html} items={mentions} placeholder="Taper un message" onSubmit={save} autoFocus toolbar minHeight={100} />
+        </div>
+        {source.gifs.length > 0 && <p className="px-4 text-xs text-muted">Le GIF du message est conservé.</p>}
+        {error && <p className="px-4 text-xs text-red-700">{error}</p>}
+        <div className="flex items-center gap-1 px-3 pb-3 pt-1">
+          <EmojiButton onPick={(e) => editor.current?.insertText(e)} align="left" iconSize={20} />
+          <button type="button" className="btn btn-ghost ml-auto h-8 px-3" onClick={onCancel}>Annuler</button>
+          <button type="button" className="btn btn-primary h-8 min-w-[6.5rem] rounded px-3" disabled={pending} onClick={save}>Enregistrer</button>
+        </div>
+      </div>
+    );
   return (
     <div className="mt-1 space-y-2">
       {children}
@@ -477,10 +496,10 @@ export function EditableMessage({
       {forwarding && <ForwardDialog source={{ kind: "message", id }} onClose={() => setForwarding(false)} />}
       {reminding && <div className="relative"><ReminderPicker kind="message" id={id} custom={customReminder} onClose={() => { setReminding(false); setCustomReminder(false); }} /></div>}
       {editing && source ? (
-        <EditBox id={id} source={source} mentions={mentions} onCancel={() => setEditing(false)} onSave={(html) => editMessage(id, html, isRoot ? subj : undefined, hasCopies && applyCopies)}>
-          {isRoot && <input className="input font-semibold" value={subj} onChange={(e) => setSubj(e.target.value)} placeholder="Objet" aria-label="Objet" required />}
+        <EditBox id={id} source={source} mentions={mentions} post={isRoot} onCancel={() => setEditing(false)} onSave={(html) => editMessage(id, html, isRoot ? subj : undefined, hasCopies && applyCopies)}>
+          {isRoot && <input className="block w-full border-b border-line bg-transparent px-4 py-3 text-[18px] outline-none placeholder:text-muted" value={subj} onChange={(e) => setSubj(e.target.value)} placeholder="Ajouter un objet" aria-label="Objet" required />}
           {hasCopies && (
-            <label className="flex items-center gap-2 text-xs">
+            <label className="flex items-center gap-2 border-b border-line px-4 py-2 text-xs">
               <input type="checkbox" checked={applyCopies} onChange={(e) => setApplyCopies(e.target.checked)} />
               Appliquer aussi aux copies dans les autres canaux
             </label>
