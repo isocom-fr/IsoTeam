@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { addProjectManager, createBoard, deleteBoard, removeProjectManager, renameBoard, setBoardMember, toggleProjectFavorite } from "@/lib/task-actions";
 import { ActionForm, SubmitButton } from "@/components/client/forms";
 import { Avatar } from "@/components/ui";
+import { FlPersonAdd } from "@/components/fluent-icons";
 
 export type Person = { id: string; name: string; color: string };
 
@@ -47,15 +48,27 @@ export function Popover({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = useState<React.CSSProperties>({});
   const close = () => setOpen(false);
   useDismiss(open, close, ref);
+  // Position fixe calculée depuis le bouton (lot G) : la fenêtre n'est plus coupée par une barre qui défile
+  // (le « + » des onglets de tableaux s'ouvrait à l'intérieur de la barre, avec des ascenseurs).
+  const toggle = () => {
+    if (!open && btn.current) {
+      const r = btn.current.getBoundingClientRect();
+      const top = Math.min(r.bottom + 4, window.innerHeight - 80);
+      setPos(align === "right" ? { position: "fixed", top, right: Math.max(8, window.innerWidth - r.right) } : { position: "fixed", top, left: Math.max(8, Math.min(r.left, window.innerWidth - 296)) });
+    }
+    setOpen(!open);
+  };
   return (
     <div ref={ref} className="relative">
-      <button type="button" aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)} className={buttonClassName}>
+      <button ref={btn} type="button" aria-label={label} title={label} aria-expanded={open} onClick={toggle} className={buttonClassName}>
         {button}
       </button>
       {open && (
-        <div role="dialog" aria-label={label} className={`absolute top-full z-50 mt-1 w-72 rounded-lg border border-line bg-white p-3 text-sm text-text shadow-xl ${align === "right" ? "right-0" : "left-0"} ${className}`}>
+        <div role="dialog" aria-label={label} style={{ ...pos, maxHeight: `calc(100vh - ${Number(pos.top ?? 0) + 16}px)` }} className={`z-50 w-72 overflow-y-auto rounded-lg border border-line bg-white p-3 text-sm text-text shadow-xl ${className}`}>
           {children(close)}
         </div>
       )}
@@ -120,19 +133,26 @@ export function ShareBoard({
   const { pending, error, run } = useAction();
   const [q, setQ] = useState("");
   const ids = new Set(members.map((m) => m.id));
-  const candidates = people.filter((p) => !ids.has(p.id) && p.name.toLowerCase().includes(q.toLowerCase())).slice(0, 8);
+  const fold = (x: string) => x.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  const candidates = people.filter((p) => !ids.has(p.id) && fold(p.name).includes(fold(q))).slice(0, 8);
   return (
     <Popover
       label="Membres du tableau"
       align="right"
       className="w-80"
       buttonClassName="btn btn-outline bg-white/90"
-      button={<>Partager</>}
+      button={<><FlPersonAdd size={18} /> Membres</>}
     >
       {() => (
         <div className="space-y-3">
           <p className="font-semibold text-navy">Membres du tableau</p>
-          {personal && <p className="text-xs text-muted">Projet personnel : visible de vous seul. Créez un projet pour travailler à plusieurs.</p>}
+          {personal && (
+            <p className="text-xs text-muted">
+              « Mes tâches » est un projet personnel, visible de vous seul : on ne peut pas y ajouter de membres.{" "}
+              <a href="/taches" className="font-semibold text-navy hover:underline">Créez un projet</a> pour travailler à plusieurs, puis ajoutez-y vos collègues.
+            </p>
+          )}
+          {!personal && !canManage && <p className="text-xs text-muted">Seuls les gestionnaires du projet ajoutent des membres.</p>}
           <ul className="max-h-60 space-y-1 overflow-y-auto">
             {members.map((m) => (
               <li key={m.id} className="flex items-center gap-2">

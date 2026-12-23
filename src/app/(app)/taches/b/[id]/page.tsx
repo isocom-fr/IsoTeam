@@ -288,7 +288,7 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
   const editableTargets = boards.filter((b) => manager || b.members[0]?.role === "EDITOR");
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" style={{ background: projectBackground(project.background) }}>
+    <div className="flex min-h-0 flex-1 flex-col" style={{ background: projectBackground(project.background, project.id) }}>
       <header className="relative z-30 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 bg-black/25 px-3 py-2 text-white backdrop-blur-sm sm:px-4">
         <Link href="/taches" className="rounded p-1 text-white/80 hover:bg-white/15 lg:hidden" aria-label="Tous les projets">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
@@ -320,15 +320,14 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
               {board.members.length > shownMembers.length && <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/30 text-xs">+{board.members.length - shownMembers.length}</span>}
             </span>
           )}
-          {!project.ownerId && (
-            <ShareBoard
-              boardId={board.id}
-              canManage={manager}
-              personal={false}
-              members={board.members.map((m) => ({ ...person(m.user), role: m.role }))}
-              people={people.map(person)}
-            />
-          )}
+          {/* Membres du tableau, comme dans Planka (lot G) ; le projet personnel l'explique au lieu de masquer le bouton. */}
+          <ShareBoard
+            boardId={board.id}
+            canManage={manager}
+            personal={!!project.ownerId}
+            members={board.members.map((m) => ({ ...person(m.user), role: m.role }))}
+            people={people.map(person)}
+          />
           {manager && <BoardMenu boardId={board.id} name={board.name} projectHref={`/taches/p/${project.id}/parametres`} />}
         </div>
       </header>

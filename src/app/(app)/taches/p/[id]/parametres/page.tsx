@@ -5,7 +5,8 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { getProjectAccess } from "@/lib/tasks";
 import { createBoard, deleteProject, updateProject } from "@/lib/task-actions";
-import { GRADIENTS, projectBackground } from "@/lib/task-colors";
+import { bgImageKey, GRADIENTS, projectBackground } from "@/lib/task-colors";
+import { BackgroundUpload } from "@/components/client/tasks/background-upload";
 import { PageSkeleton } from "@/components/ui";
 import { ActionForm, ConfirmAction, SubmitButton } from "@/components/client/forms";
 import { ProjectManagers } from "@/components/client/tasks/bits";
@@ -25,7 +26,7 @@ async function Settings({ params }: { params: PageProps<"/taches/p/[id]/parametr
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto bg-paper">
-      <div className="h-28 w-full" style={{ background: projectBackground(project.background) }} />
+      <div className="h-28 w-full" style={{ background: projectBackground(project.background, project.id) }} />
       <div className="mx-auto -mt-14 max-w-3xl space-y-5 p-4 sm:p-6">
         <div className="card p-5">
           <p className="text-xs uppercase tracking-wider text-muted">{project.ownerId ? "Projet personnel" : "Projet"}</p>
@@ -42,6 +43,14 @@ async function Settings({ params }: { params: PageProps<"/taches/p/[id]/parametr
             <fieldset>
               <legend className="label">Fond</legend>
               <div className="grid grid-cols-5 gap-2 sm:grid-cols-7">
+                {/* Image de fond (lot G) : gardée tant qu'on ne choisit pas un dégradé. */}
+                {bgImageKey(project.background) && (
+                  <label className="relative cursor-pointer" title="Image actuelle">
+                    <input type="radio" name="background" value="__image__" defaultChecked className="peer sr-only" />
+                    <span className="block h-10 rounded-md ring-offset-2 peer-checked:ring-2 peer-checked:ring-navy peer-focus-visible:ring-2 peer-focus-visible:ring-navy/50" style={{ background: projectBackground(project.background, project.id) }} />
+                    <span className="sr-only">Image actuelle</span>
+                  </label>
+                )}
                 {Object.keys(GRADIENTS).map((k) => (
                   <label key={k} className="relative cursor-pointer" title={k}>
                     <input type="radio" name="background" value={k} defaultChecked={project.background === k} className="peer sr-only" />
@@ -50,6 +59,7 @@ async function Settings({ params }: { params: PageProps<"/taches/p/[id]/parametr
                   </label>
                 ))}
               </div>
+              <BackgroundUpload projectId={project.id} />
             </fieldset>
             <SubmitButton pendingText="Enregistrement…">Enregistrer</SubmitButton>
           </ActionForm>

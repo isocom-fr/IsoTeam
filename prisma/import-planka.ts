@@ -3,7 +3,7 @@
  *
  * Usage (voir README, section « Import depuis Planka ») :
  *   PLANKA_DATABASE_URL=postgresql://…/planka DATABASE_URL=postgresql://…/isoteams \
- *     npm run import:planka -- [--fichiers /chemin/private/attachments] [--appliquer]
+ *     npm run import:planka -- [--fichiers /chemin/private/attachments] [--fonds /chemin/public/background-images] [--appliquer]
  *
  * - Sans --appliquer : simulation, rien n'est écrit ; le rapport dit ce qui serait importé.
  * - Relançable : chaque élément importé est noté dans ImportMap ; un second passage ne crée pas de doublon
@@ -13,6 +13,8 @@
  * - Notifications : seules celles des 30 derniers jours sont importées (Notifications n'affiche pas au-delà),
  *   avec leur état lu / non lu ; les plus anciennes ne sont pas importées, ce qui revient à les marquer lues.
  * - Pièces jointes : les fichiers sont lus dans le dossier « private/attachments » de Planka (--fichiers).
+ * - Images de fond des projets (lot G) : lues dans le dossier « public/background-images » de Planka (--fonds),
+ *   un sous-dossier par image (« original.<ext> »). Image introuvable : dégradé IsoTeams, signalé.
  *   Fichier introuvable : la pièce jointe est ignorée et signalée.
  * La base Planka n'est jamais modifiée (lecture seule).
  */
@@ -22,7 +24,7 @@ import path from "node:path";
 import { Prisma, PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { getStorage } from "../src/lib/storage";
-import { GRADIENTS, LABEL_COLORS } from "../src/lib/task-colors";
+import { BG_IMAGE_PREFIX, GRADIENTS, LABEL_COLORS } from "../src/lib/task-colors";
 
 type Row = Record<string, unknown>;
 
@@ -30,6 +32,8 @@ const args = process.argv.slice(2);
 const APPLY = args.includes("--appliquer");
 const filesIdx = args.indexOf("--fichiers");
 const FILES_DIR = filesIdx >= 0 ? args[filesIdx + 1] : null;
+const fondsIdx = args.indexOf("--fonds");
+const FONDS_DIR = fondsIdx >= 0 ? args[fondsIdx + 1] : null;
 const SOURCE_URL = process.env.PLANKA_DATABASE_URL;
 if (!SOURCE_URL) {
   console.error("PLANKA_DATABASE_URL manquant : adresse de la base Planka restaurée (lecture seule).");
@@ -61,6 +65,24 @@ const text = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
 async function q(sql: string): Promise<Row[]> {
   return src.$queryRawUnsafe<Row[]>(sql);
+}
+
+async function hasTable(table: string) {
+  const r = await q(`select 1 from information_schema.tables where table_schema = current_schema() and table_name='${table}'`);
+  return r.length > 0;
+}
+
+/** Fichier de l'image de fond Planka d'un projet (null si absent ou hors du dossier --fonds). */
+async function backgroundImageFile(p: Row): Promise<{ buf: Buffer; ext: string } | null> {
+  if (!FONDS_DIR || !p.background_image_id || !(await hasTable("background_image"))) return null;
+  const [img] = await q(`select * from background_image where id = '${text(p.background_image_id).replace(/'/g, "")}'`);
+  if (!img?.dirname) return null;
+  const ext = text(img.extension || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+  const root = path.resolve(FONDS_DIR);
+  const file = path.resolve(root, text(img.dirname), `original.${ext}`);
+  if (!file.startsWith(root + path.sep)) return null;
+  const buf = await fs.readFile(file).catch(() => null);
+  return buf ? { buf, ext } : null;
 }
 
 async function hasColumn(table: string, column: string) {
@@ -134,8 +156,19 @@ async function main() {
   const projects = await q(`select * from project order by created_at`);
   for (const p of projects) {
     const bg = p.background_type === "gradient" && GRADIENTS[text(p.background_gradient)] ? text(p.background_gradient) : null;
-    if (p.background_type === "image") warn(`Projet « ${text(p.name)} » : image de fond non importée (dégradé IsoTeams utilisé).`);
-    await once("project", p.id, async () => (await db.taskProject.create({ data: { name: text(p.name), description: p.description ? text(p.description) : null, background: bg, createdAt: date(p.created_at) ?? undefined } })).id);
+    const image = p.background_type === "image" ? await backgroundImageFile(p) : null;
+    if (p.background_type === "image" && !image) warn(`Projet « ${text(p.name)} » : image de fond introuvable${FONDS_DIR ? "" : " (option --fonds absente)"}, dégradé IsoTeams utilisé.`);
+    await once("project", p.id, async () => {
+      const created = await db.taskProject.create({ data: { name: text(p.name), description: p.description ? text(p.description) : null, background: bg, createdAt: date(p.created_at) ?? undefined } });
+      // Image de fond (lot G) : copiée dans le stockage d'IsoTeams, comme une image envoyée depuis les paramètres du projet.
+      if (image) {
+        const key = `taches-fonds/${created.id}/${randomUUID()}.${image.ext === "jpeg" ? "jpg" : image.ext}`;
+        const type = image.ext === "png" ? "image/png" : image.ext === "webp" ? "image/webp" : image.ext === "gif" ? "image/gif" : "image/jpeg";
+        await getStorage().put(key, image.buf, type);
+        await db.taskProject.update({ where: { id: created.id }, data: { background: `${BG_IMAGE_PREFIX}${key}` } });
+      }
+      return created.id;
+    });
   }
   for (const m of await q(`select project_id, user_id from project_manager`)) {
     const projectId = mapped("project", m.project_id);

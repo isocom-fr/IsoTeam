@@ -139,7 +139,7 @@ Script en ligne de commande, `prisma/import-planka.ts`. Il lit une copie de la b
 2. Récupérer le dossier des pièces jointes de Planka (`private/attachments` du volume de données ; un sous-dossier par fichier).
 3. Simulation (rien n'est écrit, le rapport liste ce qui serait importé et les problèmes) :
    ```bash
-   PLANKA_DATABASE_URL="postgresql://…/planka_import" npm run import:planka -- --fichiers /chemin/vers/private/attachments
+   PLANKA_DATABASE_URL="postgresql://…/planka_import" npm run import:planka -- --fichiers /chemin/vers/private/attachments --fonds /chemin/vers/public/background-images
    ```
 4. Import réel : même commande avec `--appliquer`. Pour la production, faire d'abord une sauvegarde de la base IsoTeams. Les fichiers sont copiés vers le stockage configuré (`STORAGE_DRIVER`).
 
@@ -149,7 +149,8 @@ Règles appliquées :
 - Cartes des listes « Archive » et « Corbeille » de Planka : archivées ou à la corbeille dans IsoTeams, rangées dans leur liste d'origine (ou la première liste du tableau).
 - Champs personnalisés des tableaux : repris (préfixés du nom du groupe s'il y en a plusieurs) ; champs propres à une carte : ajoutés à la fin de sa description.
 - **Notifications** : seules celles des 30 derniers jours, avec leur état lu / non lu ; les plus anciennes ne sont pas reprises (équivalent à « lues »). L'import n'envoie aucun e-mail.
-- Non repris : images de fond de projet (dégradé par défaut), réglages personnels de Planka, webhooks.
+- **Images de fond des projets** : avec `--fonds /chemin/vers/public/background-images` (dossier du volume de données de Planka), l'image de chaque projet est copiée dans le stockage d'IsoTeams ; sans l'option, ou si le fichier manque, le projet garde le dégradé par défaut (signalé dans le rapport). On peut aussi choisir une image dans Paramètres du projet › Fond.
+- Non repris : réglages personnels de Planka, webhooks.
 - **Relançable** : chaque élément importé est noté dans la table `ImportMap` ; un nouveau passage n'ajoute que ce qui manque et ne modifie pas ce qui a déjà été importé.
 
 ## Agents IA (MCP)

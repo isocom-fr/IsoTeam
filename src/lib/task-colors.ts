@@ -85,7 +85,17 @@ export const LABEL_COLOR_KEYS = Object.keys(LABEL_COLORS);
 export const GRADIENT_KEYS = Object.keys(GRADIENTS);
 
 /** Fond d'un projet : dégradé Planka (clé) ou couleur IsoTeams par défaut. */
-export function projectBackground(key: string | null | undefined) {
+/** Fond en image (lot G, comme Planka) : « img:<clé de stockage> », servie par /api/taches/fond/<projet>. */
+export const BG_IMAGE_PREFIX = "img:";
+export const bgImageKey = (bg: string | null | undefined) => (bg?.startsWith(BG_IMAGE_PREFIX) ? bg.slice(BG_IMAGE_PREFIX.length) : null);
+
+/**
+ * Fond CSS d'un projet : dégradé Planka, image (il faut alors l'identifiant du projet), sinon fond IsoTeams.
+ * La clé de l'image sert de version dans l'adresse : une nouvelle image n'est pas masquée par le cache.
+ */
+export function projectBackground(key: string | null | undefined, projectId?: string) {
+  const img = bgImageKey(key);
+  if (img && projectId) return `#1f3157 center / cover no-repeat url("/api/taches/fond/${projectId}?v=${encodeURIComponent(img.split("/").pop() ?? "")}")`;
   return (key && GRADIENTS[key]) || "linear-gradient(135deg, #1f3157 0%, #3d5a99 100%)";
 }
 

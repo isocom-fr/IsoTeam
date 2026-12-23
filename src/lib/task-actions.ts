@@ -16,7 +16,8 @@ import {
   requireBoardEdit,
   requireProjectManager,
 } from "@/lib/tasks";
-import { GRADIENTS, LABEL_COLORS } from "@/lib/task-colors";
+import { bgImageKey, GRADIENTS, LABEL_COLORS } from "@/lib/task-colors";
+import { getStorage } from "@/lib/storage";
 import type { FormState } from "@/lib/actions";
 import { notifyCard, recordAction, subscribe } from "@/lib/task-events";
 
@@ -56,10 +57,14 @@ export async function updateProject(projectId: string, _: FormState, fd: FormDat
   const name = clean(fd.get("name"), 120);
   if (!name) return { error: "Donnez un nom au projet." };
   const bg = clean(fd.get("background"), 40);
+  // Image de fond (lot G) : « __image__ » la garde ; un dégradé la remplace et libère le fichier.
+  const image = bgImageKey(project.background);
+  const background = bg === "__image__" && image ? project.background : bg && GRADIENTS[bg] ? bg : null;
   await db.taskProject.update({
     where: { id: project.id },
-    data: { name, description: clean(fd.get("description"), 2000) || null, background: bg && GRADIENTS[bg] ? bg : null },
+    data: { name, description: clean(fd.get("description"), 2000) || null, background },
   });
+  if (image && background !== project.background) await getStorage().delete(image).catch(() => {});
   refresh();
   return { ok: "Projet enregistré." };
 }

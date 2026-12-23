@@ -19,7 +19,7 @@ function ProjectTile({ p, small = false }: { p: Tile; small?: boolean }) {
       <Link
         href={p.href}
         className={`flex items-end overflow-hidden rounded-lg p-4 text-white shadow-sm transition hover:brightness-110 ${small ? "h-20" : "h-32 sm:h-36"}`}
-        style={{ background: projectBackground(p.background) }}
+        style={{ background: projectBackground(p.background, p.id) }}
       >
         <span className={`font-display font-bold drop-shadow ${small ? "text-sm" : "text-lg"}`}>
           {p.name}
