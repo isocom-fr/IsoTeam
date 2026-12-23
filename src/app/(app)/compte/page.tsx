@@ -6,7 +6,8 @@ import { toHHMM } from "@/lib/mail/quiet";
 import { NotificationPrefs } from "@/components/client/notification-prefs";
 import { mailDriver } from "@/lib/mail/transport";
 import { EMAIL_KINDS, effectivePrefs, getPolicies } from "@/lib/mail/policy";
-import { ActionForm, SubmitButton } from "@/components/client/forms";
+import { ActionForm, ConfirmAction, SubmitButton } from "@/components/client/forms";
+import { logoutEverywhere } from "@/lib/actions";
 import { DevicePrefs } from "@/components/client/device-prefs";
 import { DEVICE_CHANNELS, getDevicePolicies, wantsDevice } from "@/lib/device-policy";
 import { pushConfigured, vapidPublicKey } from "@/lib/push";
@@ -204,6 +205,17 @@ async function Account() {
             <div><label className="label" htmlFor="confirm">Confirmer</label><input className="input" id="confirm" name="confirm" type="password" autoComplete="new-password" minLength={8} required /></div>
             <div className="flex justify-end"><SubmitButton pendingText="Enregistrement…">Enregistrer</SubmitButton></div>
           </ActionForm>
+        </B>
+        <B>
+          <section className="card flex flex-wrap items-center justify-between gap-3 p-5">
+            <div>
+              <h3 className="font-semibold">Se déconnecter de tous les appareils</h3>
+              <p className="text-sm text-muted">Téléphone perdu, ordinateur partagé : toutes vos sessions sont fermées, celle-ci comprise.</p>
+            </div>
+            <ConfirmAction action={logoutEverywhere} confirmText="Fermer toutes vos sessions IsoTeams, y compris celle-ci ?" className="btn btn-outline">
+              Déconnecter partout
+            </ConfirmAction>
+          </section>
         </B>
       </SettingsGroupSection>
     </SettingsShell>

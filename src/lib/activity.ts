@@ -3,6 +3,7 @@ import { cache } from "react";
 import { db } from "@/lib/db";
 import { channelVisibleWhere, messageVisibleWhere } from "@/lib/channel-access";
 import { plainText } from "@/lib/emojis";
+import { normSearch } from "@/lib/search-norm";
 import { channelLabel } from "@/components/channel-header";
 import { findGroupMentions, taskNotificationText } from "@/lib/notify";
 import { readableBoardsWhere } from "@/lib/tasks";
@@ -89,8 +90,9 @@ async function loadActivityUncached(user: { id: string; name: string; activityRe
       orderBy: { createdAt: "desc" },
       take: 60 * scale,
     }),
+    // Mentions : colonne de recherche normalisée (minuscules, sans accents), indexée par trigrammes (audit du 23/12/2026).
     db.message.findMany({
-      where: { ...inMyTeams, createdAt: { gte: since }, authorId: { not: userId }, OR: tokens.map((t) => ({ body: { contains: `@${t}`, mode: "insensitive" as const } })) },
+      where: { ...inMyTeams, createdAt: { gte: since }, authorId: { not: userId }, OR: [...new Set(tokens.map((t) => normSearch(`@${t}`)))].map((t) => ({ searchText: { contains: t } })) },
       include: loc,
       orderBy: { createdAt: "desc" },
       take: 80 * scale,

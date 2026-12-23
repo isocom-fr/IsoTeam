@@ -71,7 +71,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
   // Bornes d'une plage en heure de Paris (audit du 23/12/2026).
   const toDate = f.date === "plage" && f.au ? parisDayStart(f.au, 1) : null;
   const dateWhere = fromDate || toDate ? { createdAt: { ...(fromDate && !Number.isNaN(fromDate.getTime()) ? { gte: fromDate } : {}), ...(toDate && !Number.isNaN(toDate.getTime()) ? { lt: toDate } : {}) } } : {};
-  const mentionWhere = f.mention ? { body: { contains: `@${user.name}`, mode: "insensitive" as const } } : {};
+  const mentionWhere = f.mention ? { searchText: { contains: normSearch(`@${user.name}`) } } : {};
   // Sections exclues par les filtres (« Dans » une conversation : pas de canaux ; une équipe ou un canal : pas de conversations).
   const skipChannels = dansType === "v";
   const skipChats = dansType === "t" || dansType === "c";

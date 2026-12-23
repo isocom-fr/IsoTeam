@@ -2,7 +2,7 @@
 
 import bcrypt from "bcryptjs";
 import { randomBytes } from "node:crypto";
-import { googleEnabled } from "@/auth";
+import { googleEnabled, signIn } from "@/auth";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -187,7 +187,8 @@ export async function adminResetPassword(userId: string, _: FormState, formData:
   if (password.length < 8) return { error: "8 caractères minimum." };
   const current = await db.user.findUnique({ where: { id: userId }, select: { deletedAt: true } });
   if (!current || current.deletedAt) return { error: "Ce compte a été supprimé." };
-  const target = await db.user.update({ where: { id: userId }, data: { passwordHash: await bcrypt.hash(password, 10) } });
+  // Nouveau mot de passe : les sessions ouvertes de la personne sont fermées (audit du 23/12/2026).
+  const target = await db.user.update({ where: { id: userId }, data: { passwordHash: await bcrypt.hash(password, 10), sessionVersion: { increment: 1 } } });
   await audit({ actorId: admin.id, action: "user.password", targetType: "user", targetId: userId, targetName: target.name }); // jamais le mot de passe
   return { ok: "Mot de passe modifié. Communiquez-le à la personne par un canal sûr." };
 }
@@ -299,8 +300,10 @@ export async function changeOwnPassword(_: FormState, formData: FormData): Promi
   if (!(await bcrypt.compare(current, user.passwordHash))) return { error: "Mot de passe actuel incorrect." };
   if (next.length < 8) return { error: "Nouveau mot de passe : 8 caractères minimum." };
   if (next !== String(formData.get("confirm") ?? "")) return { error: "Les deux mots de passe ne correspondent pas." };
-  await db.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(next, 10) } });
-  return { ok: "Mot de passe modifié." };
+  // Les autres appareils sont déconnectés (audit du 23/12/2026) ; celui-ci reçoit aussitôt une nouvelle session.
+  await db.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(next, 10), sessionVersion: { increment: 1 } } });
+  await signIn("credentials", { email: user.email, password: next, redirect: false });
+  return { ok: "Mot de passe modifié. Vos autres appareils devront se reconnecter." };
 }
 
 const NOTIF_FIELDS = ["emailSkipWhenActive", "quietWeekend", "quietEnabled"] as const;

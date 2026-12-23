@@ -84,6 +84,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const u = profile?.email ? await db.user.findUnique({ where: { email: profile.email.toLowerCase() } }) : null;
         if (u) {
           token.uid = u.id;
+          token.sv = u.sessionVersion;
           if (extraScopes().length) {
             await storeGoogleToken(u.id, account).catch((e) => console.error("Jeton Google non enregistré", e));
             forgetMailUnread(u.id);
@@ -91,6 +92,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
       } else if (user?.id) {
         token.uid = user.id;
+        token.sv = (await db.user.findUnique({ where: { id: user.id }, select: { sessionVersion: true } }))?.sessionVersion ?? 0;
+      } else if (token.uid) {
+        // Session existante (audit du 23/12/2026) : refusée si le mot de passe a changé depuis ou après
+        // « Déconnecter partout ». Les sessions ouvertes avant cette version (sans numéro) valent 0.
+        const u = await db.user.findUnique({ where: { id: token.uid as string }, select: { sessionVersion: true } });
+        if (!u || u.sessionVersion !== ((token.sv as number | undefined) ?? 0)) return null;
       }
       return token;
     },

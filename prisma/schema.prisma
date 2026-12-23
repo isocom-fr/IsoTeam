@@ -55,6 +55,8 @@ model User {
   notifIcon           Boolean?
   pushSubscriptions   PushSubscription[]
   lastSeenAt          DateTime?
+  /// Version des sessions : augmentée au changement de mot de passe ou par « Déconnecter partout » ; les sessions plus anciennes sont refusées (audit du 23/12/2026)
+  sessionVersion      Int                    @default(0)
   /// Compte supprimé par un administrateur : plus de connexion, adresse libérée, absent des listes ; messages et fichiers conservés
   deletedAt           DateTime?
   /// Numéro de poste interne (téléphonie 3CX) ; appel depuis « Mon équipe » et la carte de profil si la téléphonie est activée
@@ -277,6 +279,8 @@ model Message {
   @@index([crossPostId])
   @@index([channelId, parentId, lastActivityAt, id])
   @@index([parentId])
+  /// Recherche « contient » indexée (trigrammes, audit du 23/12/2026)
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "Message_searchText_trgm")
 }
 
 model File {
@@ -299,6 +303,8 @@ model File {
   @@index([channelId, createdAt])
   /// Texte normalisé pour la recherche (colonne générée par Postgres : ne jamais écrire)
   searchText  String?
+  /// Recherche « contient » indexée (trigrammes, audit du 23/12/2026)
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "File_searchText_trgm")
 }
 
 model Reaction {
@@ -402,6 +408,8 @@ model ChatMessage {
   @@index([conversationId, createdAt])
   /// Texte normalisé pour la recherche (colonne générée par Postgres : ne jamais écrire)
   searchText  String?
+  /// Recherche « contient » indexée (trigrammes, audit du 23/12/2026)
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "ChatMessage_searchText_trgm")
 }
 
 model ChatReaction {
@@ -687,6 +695,8 @@ model TaskCard {
   @@index([boardId])
   /// Texte normalisé pour la recherche (colonne générée par Postgres : ne jamais écrire)
   searchText  String?
+  /// Recherche « contient » indexée (trigrammes, audit du 23/12/2026)
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "TaskCard_searchText_trgm")
 }
 
 model TaskLabel {
@@ -748,6 +758,8 @@ model TaskChecklistItem {
   @@index([checklistId])
   /// Texte normalisé pour la recherche (colonne générée par Postgres : ne jamais écrire)
   searchText  String?
+  /// Recherche « contient » indexée (trigrammes, audit du 23/12/2026)
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "TaskChecklistItem_searchText_trgm")
 }
 
 /// Pièce jointe : fichier stocké (storageKey) ou lien (url).
@@ -782,6 +794,8 @@ model TaskComment {
   @@index([cardId, createdAt])
   /// Texte normalisé pour la recherche (colonne générée par Postgres : ne jamais écrire)
   searchText  String?
+  /// Recherche « contient » indexée (trigrammes, audit du 23/12/2026)
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "TaskComment_searchText_trgm")
 }
 
 /// Historique d'une carte (« Actions » dans Planka) : createCard, moveCard, addMember, removeMember, setDue, completeDue, addAttachment, completeItem…
@@ -958,6 +972,8 @@ model ChatFile {
   @@index([messageId])
   /// Texte normalisé pour la recherche (colonne générée par Postgres : ne jamais écrire)
   searchText  String?
+  /// Recherche « contient » indexée (trigrammes, audit du 23/12/2026)
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "ChatFile_searchText_trgm")
 }
 
 /// Message planifié (« Planifier un message ») : envoyé par le réveil programmé à sendAt.

@@ -107,6 +107,14 @@ export async function loginWithGoogle(formData: FormData) {
   await signIn("google", { redirectTo: safeNext(formData.get("next")) });
 }
 
+/** « Se déconnecter de tous les appareils » (audit du 23/12/2026) : toutes les sessions, celle-ci comprise. */
+export async function logoutEverywhere() {
+  const user = await requireUser();
+  await db.user.update({ where: { id: user.id }, data: { sessionVersion: { increment: 1 } } });
+  await audit({ actorId: user.id, action: "user.logout-all", targetType: "user", targetId: user.id, targetName: user.name });
+  await signOut({ redirectTo: "/login" });
+}
+
 export async function logout() {
   await signOut({ redirectTo: "/" });
 }

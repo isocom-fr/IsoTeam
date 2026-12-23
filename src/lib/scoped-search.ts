@@ -1,6 +1,6 @@
 import "server-only";
 import { parisMidnight } from "@/lib/status";
-import { searchWords } from "@/lib/search-norm";
+import { normSearch, searchWords } from "@/lib/search-norm";
 
 /**
  * Filtres du volet de recherche d'une conversation ou d'un canal (lot D3), lus dans l'adresse :
@@ -22,7 +22,7 @@ export function scopedFilters(url: URL, me: { name: string }) {
   const and: Record<string, unknown>[] = words.map((w) => ({ OR: [{ searchText: { contains: w } }, { files: { some: { searchText: { contains: w } } } }] }));
   if (type === "fichiers" || pj) and.push({ files: { some: {} } });
   if (type === "liens") and.push({ OR: [{ body: { contains: "http" } }, { html: { contains: "href=" } }] });
-  if (mention) and.push({ body: { contains: `@${me.name}`, mode: "insensitive" } });
+  if (mention) and.push({ searchText: { contains: normSearch(`@${me.name}`) } });
   return {
     /** Recherche possible : 2 caractères au moins, ou un filtre seul (ex. tous les fichiers) */
     ok: (q.length >= 2 && words.length > 0) || filtering,
