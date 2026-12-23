@@ -88,7 +88,7 @@ export function RailNav({
         className={
           inMenu
             ? "flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-paper"
-            : `flex ${showNames ? "h-[56px]" : "h-[48px]"} w-[56px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-[10px] tracking-tight text-muted transition hover:bg-black/5 hover:text-navy`
+            : `rail-tile flex ${showNames ? "h-[56px]" : "h-[48px]"} w-[56px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-[10px] tracking-tight text-muted transition hover:bg-black/5 hover:text-navy`
         }
       >
         <span className="relative">
@@ -110,12 +110,12 @@ export function RailNav({
             aria-current={active ? "page" : undefined}
             title={showNames ? undefined : label}
             aria-label={showNames ? undefined : label}
-            className={`relative flex w-[56px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-[10.5px] tracking-tight transition ${showNames ? "h-[56px]" : "h-[48px]"} ${
+            className={`rail-tile relative flex w-[56px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-[10.5px] tracking-tight transition ${showNames ? "h-[56px]" : "h-[48px]"} ${
               active ? "bg-white font-bold text-navy shadow-sm" : "text-text/75 hover:bg-black/5 hover:text-navy"
             }`}
           >
             {/* Élément actif comme dans Teams (lot D5) : fond plus clair et trait vertical de 2 × 36 px à gauche. */}
-            {active && <span className="absolute -left-1.5 top-1/2 h-9 w-[2px] -translate-y-1/2 rounded-full bg-navy" aria-hidden />}
+            {active && <span className="rail-mark absolute -left-1.5 top-1/2 h-9 w-[2px] -translate-y-1/2 rounded-full bg-navy" aria-hidden />}
             <span className="relative flex">
               <Icon size={24} strokeWidth={active ? 2.25 : 1.75} aria-hidden />
               {href === "/conversations" && <Badge n={unread} />}

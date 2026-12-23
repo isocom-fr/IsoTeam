@@ -118,6 +118,8 @@ body {
 .rich a { @apply text-navy-600 underline underline-offset-2; }
 .rich span[data-type="mention"] { @apply font-semibold text-coral-700; }
 .rich img { @apply my-1 block max-h-60 max-w-full rounded-md sm:max-w-xs; }
+/* Émojis dans le texte (lot G) : restent dans la ligne, la règle des images (GIF, captures) ne les met pas à part. */
+.rich img.emoji-inline { display: inline-block; width: 1.35em; height: 1.35em; max-width: none; max-height: none; margin: 0 0.05em; border-radius: 0; vertical-align: -0.3em; }
 .rich-input p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
   @apply pointer-events-none float-left h-0 text-muted/80;
@@ -278,19 +280,7 @@ input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:foc
     linear-gradient(var(--color-ember, #c0392b), var(--color-ember, #c0392b)) no-repeat left center / calc(50% - 4.25rem) 1px,
     linear-gradient(var(--color-ember, #c0392b), var(--color-ember, #c0392b)) no-repeat right center / calc(50% - 4.25rem) 1px;
 }
-article[data-new] { box-shadow: inset 3px 0 0 var(--color-ember, #c0392b), 0 1px 3px rgba(0, 0, 0, 0.1); position: relative; }
-article[data-new]::after {
-  content: "Nouveau";
-  position: absolute;
-  top: 0.6rem;
-  right: 3rem;
-  border-radius: 9999px;
-  background: var(--color-ember, #c0392b);
-  padding: 0 0.5rem;
-  font-size: 11px;
-  font-weight: 700;
-  color: #fff;
-}
+/* Publications non lues d'un canal (data-new) : pas de liseré ni de pastille « Nouveau », comme dans Teams (lot G). */
 
 /* Listes filtrées (Ctrl+Maj+F, filtres rapides) : les groupes repliés s'ouvrent pour montrer les résultats. */
 [data-filtering] [data-group] > [data-body][hidden],
@@ -304,3 +294,8 @@ article[data-new]::after {
 
 /* Titres d'écran (lot D5), comme dans Teams : Segoe UI 18 px gras, couleur du texte principal (Poppins reste pour le logo et la connexion). */
 .screen-title { font-family: var(--font-sans); font-size: 18px; line-height: 1.3; font-weight: 700; color: var(--color-text); }
+
+/* Thème sombre (lot G) : rubrique active de la barre de gauche sur fond corail translucide, survol plus léger. */
+.dark .rail-tile[aria-current="page"] { background-color: rgb(242 83 95 / 0.22); color: #fff; box-shadow: none; }
+.dark .rail-tile:not([aria-current="page"]):hover { background-color: rgb(242 83 95 / 0.12); color: #fff; }
+.dark .rail-mark { background-color: #f2535f; }
