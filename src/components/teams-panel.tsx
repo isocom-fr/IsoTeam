@@ -128,7 +128,8 @@ export async function TeamsPanel() {
         <TeamMenu teamId={t.id} href={`/t/${t.slug}`} name={t.name} hidden={isHidden(t)} isOwner={t.memberships[0]?.role === "OWNER"}>
         <span className="w-2 text-[11px] text-muted transition group-open/team:rotate-90">›</span>
         <TeamBadge id={t.id} name={t.name} color={t.color} size={24} />
-        <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold uppercase tracking-wide text-text/90">{colorEmoji(t.name)}</span>
+        {/* Comme dans Teams (lot H) : nom tel que saisi, graisse normale, gras seulement s'il y a du non-lu. */}
+        <span className={`min-w-0 flex-1 truncate text-[14px] ${rowsOf(t).some((r) => r.unread > 0 && !r.hidden) ? "font-bold text-text" : "font-normal text-text/90"}`}>{colorEmoji(t.name)}</span>
         {t.visibility === "PRIVATE" && <IconLock width={13} height={13} className="shrink-0 text-muted" />}
         </TeamMenu>
       </summary>
