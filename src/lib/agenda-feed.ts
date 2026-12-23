@@ -12,7 +12,8 @@ const TTL_MS = 3 * 60_000;
 const MAX_ENTRIES = 500;
 
 /** google : agenda Google connecté ; connected : au moins une source (Google ou calendrier ajouté). */
-export type AgendaFeed = { connected: boolean; google: boolean; events: CalendarEvent[] };
+/** calendars : agendas lus (Google et calendriers ajoutés), pour choisir ceux de l'Accueil (lot G). */
+export type AgendaFeed = { connected: boolean; google: boolean; events: CalendarEvent[]; calendars: { id: string; name: string; color: string }[] };
 
 const g = globalThis as unknown as { __agendaFeed?: Map<string, { value: AgendaFeed; at: number }> };
 const cacheMap = (g.__agendaFeed ??= new Map());
@@ -31,7 +32,11 @@ async function load(userId: string, from: Date, to: Date): Promise<AgendaFeed> {
     }),
   ]);
   const events = dedupeEvents([...(google?.events ?? []), ...ics.events].sort((a, b) => a.start.getTime() - b.start.getTime()));
-  return { connected: Boolean(google) || ics.subscriptions.length > 0, google: Boolean(google), events };
+  const calendars = [
+    ...(google?.calendars ?? []).map((c) => ({ id: c.id, name: c.primary ? `${c.name} (principal)` : c.name, color: c.color })),
+    ...ics.subscriptions.map((c) => ({ id: `ics:${c.id}`, name: c.name, color: c.color })),
+  ];
+  return { connected: Boolean(google) || ics.subscriptions.length > 0, google: Boolean(google), events, calendars };
 }
 
 /** Événements entre deux instants, avec cache. */

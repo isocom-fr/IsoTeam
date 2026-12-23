@@ -92,3 +92,11 @@ export async function createMeetingAction(_: { error?: string; ok?: string } | u
     return { error: e instanceof Error ? e.message : "Création impossible." };
   }
 }
+
+/** Agendas affichés dans « Mes événements à venir » de l'Accueil (lot G) : on enregistre ceux qui sont masqués. */
+export async function setHomeHiddenCalendars(hidden: string[]) {
+  const user = await requireUser();
+  const clean = [...new Set(hidden.filter((h) => typeof h === "string" && h.length > 0 && h.length <= 300))].slice(0, 100);
+  await db.user.update({ where: { id: user.id }, data: { homeHiddenCalendars: clean } });
+  revalidatePath("/accueil");
+}

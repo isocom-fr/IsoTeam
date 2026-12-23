@@ -95,6 +95,8 @@ model User {
   notifPreview        Boolean?
   notifPausedUntil    DateTime?
   notifSound          String                 @default("carillon")
+  /// Agendas masqués du bloc « Mes événements à venir » de l'Accueil (identifiants Google ou « ics:<id> », lot G)
+  homeHiddenCalendars String[]               @default([])
   tabFlash            Boolean                @default(true)
   /// Message de statut affiché en bandeau à quiconque m'écrit
   statusShowOnWrite   Boolean                @default(false)

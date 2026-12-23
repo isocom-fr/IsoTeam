@@ -17,6 +17,7 @@ import { connectGoogleCalendar, connectMailPreview } from "@/lib/calendar-action
 import { effectivePresence, PRESENCES } from "@/lib/presence";
 import { currentStatus } from "@/lib/status";
 import { todayAbsences, withAbsence } from "@/lib/absences";
+import { HomeCalendarsPicker } from "@/components/client/home-calendars";
 import { dueState, myCardsWhere } from "@/lib/tasks";
 import { projectBackground } from "@/lib/task-colors";
 import { channelLabel } from "@/components/channel-header";
@@ -34,13 +35,14 @@ const DUE: Record<string, string> = { done: "text-green-800", late: "font-semibo
 
 /* ---------- Cadre commun d'un bloc ---------- */
 
-function Block({ title, icon, href, hrefLabel = "Voir tout", external = false, count, children }: { title: string; icon: React.ReactNode; href?: string; hrefLabel?: string; external?: boolean; count?: number; children: React.ReactNode }) {
+function Block({ title, icon, href, hrefLabel = "Voir tout", external = false, count, extra, children }: { title: string; icon: React.ReactNode; href?: string; hrefLabel?: string; external?: boolean; count?: number; extra?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="card flex min-h-[180px] flex-col p-4" aria-label={title}>
       <header className="mb-3 flex items-center gap-2">
         <span className="text-navy" aria-hidden>{icon}</span>
         <h2 className="text-[12.5px] font-bold uppercase tracking-wide text-muted">{title}</h2>
         {count !== undefined && count > 0 && <span className="rounded-full bg-coral px-1.5 text-[11px] font-bold leading-[18px] text-white">{count > 99 ? "99+" : count}</span>}
+        {extra && <span className="ml-auto">{extra}</span>}
         {href &&
           (external ? (
             <a href={href} target="_blank" rel="noopener noreferrer" className="ml-auto text-[12.5px] font-semibold text-navy hover:underline">
@@ -77,7 +79,10 @@ const rowClass = "flex items-center gap-3 rounded-md px-2 py-2 hover:bg-black/[0
 
 async function UpcomingEvents() {
   const user = await requireUser();
-  const feed = await upcomingAgenda(user.id);
+  const raw = await upcomingAgenda(user.id);
+  // Agendas masqués de l'Accueil (lot G).
+  const hiddenCals = new Set(user.homeHiddenCalendars ?? []);
+  const feed = { ...raw, events: raw.events.filter((e) => !hiddenCals.has(e.calendarId)) };
   const now = new Date();
   const day0 = today();
   const tomorrow = addDays(day0, 1);
@@ -97,7 +102,7 @@ async function UpcomingEvents() {
     else groups.push({ day: d, items: [e] });
   }
   return (
-    <Block title="Mes événements à venir" icon={<CalendarDays size={18} />} href="/agenda" hrefLabel="Agenda">
+    <Block title="Mes événements à venir" icon={<CalendarDays size={18} />} href="/agenda" hrefLabel="Agenda" extra={<HomeCalendarsPicker calendars={raw.calendars} hidden={[...hiddenCals]} />}>
       {calendarEnabled() && !feed.google && (
         <div className="mb-2 flex flex-wrap items-center gap-3 rounded-md bg-paper px-3 py-2.5 text-sm text-muted">
           <span className="min-w-0 flex-1">Votre agenda Google n’est pas encore connecté. Connectez-le pour voir vos réunions ici, répondre aux invitations et créer des réunions Meet.</span>
@@ -172,7 +177,7 @@ async function UnreadMessages() {
           },
         })
       : Promise.resolve([]),
-    channelSidebarState(user.id, channels.map((c) => c.id)),
+    channelSidebarState(user.id, channels.map((c) => c.id), { excludeAck: true }),
   ]);
   const chRows = channels
     .map((c) => ({ ...c, n: unreadCh.get(c.id) ?? 0 }))
@@ -273,8 +278,8 @@ async function Mentions() {
     <Block title="@Mentions" icon={<AtSign size={18} />} href="/activite?filtre=mentions" count={items.length}>
       {items.length === 0 ? (
         <Empty>
+          {/* « Voir tout » de l'en-tête mène déjà aux mentions précédentes (lot G). */}
           <CheckCircle2 size={16} className="text-green-700" aria-hidden />Pas de mentions non lues.
-          <Link href="/activite?filtre=mentions" className="ml-auto text-xs font-semibold text-navy hover:underline">Mentions précédentes</Link>
         </Empty>
       ) : (
         <ul className="space-y-0.5">

@@ -9,7 +9,8 @@ export type ChannelStateLite = { favoriteAt: Date | null; hidden: boolean; notif
  * Non lu : message ou réponse publié par quelqu'un d'autre après la dernière lecture du canal
  * (à défaut, après l'arrivée de la personne dans l'équipe).
  */
-export async function channelSidebarState(userId: string, channelIds: string[]) {
+/** `excludeAck` : sans les publications « À lire et confirmer », déjà présentées à part sur l'Accueil (lot G). */
+export async function channelSidebarState(userId: string, channelIds: string[], opts: { excludeAck?: boolean } = {}) {
   if (channelIds.length === 0) return { states: new Map<string, ChannelStateLite>(), unread: new Map<string, number>() };
   const [rows, counts] = await Promise.all([
     db.channelState.findMany({ where: { userId, channelId: { in: channelIds } }, select: { channelId: true, favoriteAt: true, hidden: true, markedUnread: true, notifLevel: true } }),
@@ -23,6 +24,7 @@ export async function channelSidebarState(userId: string, channelIds: string[]) 
         AND m."deletedAt" IS NULL
         AND m."authorId" <> ${userId}
         AND m."createdAt" > COALESCE(s."lastReadAt", mb."joinedAt")
+        AND (${!opts.excludeAck} OR NOT m."ackRequired")
       GROUP BY m."channelId"`,
   ]);
   return {
