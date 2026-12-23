@@ -69,6 +69,8 @@ export function AutoRefresh({ ms = 10000, scope }: { ms?: number; /** Portée su
     let lastInput = Date.now();
     let lastRefresh = Date.now();
     const refresh = () => {
+      // Glisser-déposer en cours (tableau de tâches) : pas de rechargement, la carte ne « saute » pas (audit du 23/12/2026).
+      if (document.body.dataset.dragging) return;
       lastRefresh = Date.now();
       router.refresh();
     };

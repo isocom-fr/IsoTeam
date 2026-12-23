@@ -333,6 +333,7 @@ export function Board({
   };
 
   const onDragEnd = (r: DropResult) => {
+    delete document.body.dataset.dragging;
     const { source, destination, draggableId, type } = r;
     if (!destination) return;
     if (source.droppableId === destination.droppableId && source.index === destination.index) return;
@@ -354,7 +355,7 @@ export function Board({
   };
 
   return (
-    <DragDropContext onDragEnd={onDragEnd}>
+    <DragDropContext onDragStart={() => { document.body.dataset.dragging = "1"; }} onDragEnd={onDragEnd}>
       {error && (
         <p role="alert" className="mx-3 mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}

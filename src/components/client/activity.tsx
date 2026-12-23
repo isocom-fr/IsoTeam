@@ -37,7 +37,7 @@ export function ActivityTools() {
       const t = e.target as HTMLElement | null;
       if (t?.closest("input, textarea, [contenteditable=true]")) return;
       e.preventDefault();
-      start(() => markAllActivityRead());
+      start(async () => void (await safely(() => markAllActivityRead())));
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -49,7 +49,7 @@ export function ActivityTools() {
           label="Options de l’activité"
           items={[
             // Toujours proposé, comme dans Teams (lot G) ; raccourci Maj+Échap.
-            { label: "Tout marquer comme lu", icon: CheckCheck, kbd: "Maj+Échap", onSelect: () => start(() => markAllActivityRead()) },
+            { label: "Tout marquer comme lu", icon: CheckCheck, kbd: "Maj+Échap", onSelect: () => start(async () => void (await safely(() => markAllActivityRead()))) },
             { label: "Paramètres de notification", icon: Settings2, onSelect: () => router.push("/compte#notif") },
           ]}
         />

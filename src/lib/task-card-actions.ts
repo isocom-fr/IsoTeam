@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { assertChannelAccess } from "@/lib/channel-access";
 import { requireUser } from "@/lib/session";
-import { POSITION_GAP, ensurePersonalProject, positionAt, requireCard } from "@/lib/tasks";
+import { POSITION_GAP, ensurePersonalProject, positionAt, requireLiveCard } from "@/lib/tasks";
 import { notifyComment, recordAction, subscribe } from "@/lib/task-events";
 import { getStorage } from "@/lib/storage";
 import { plainText } from "@/lib/emojis";
@@ -17,7 +17,7 @@ const clean = (v: unknown, max = 200) => String(v ?? "").trim().slice(0, max);
 
 export async function setCardSubscription(cardId: string, on: boolean) {
   const user = await requireUser();
-  const { card } = await requireCard(cardId, user, false);
+  const { card } = await requireLiveCard(cardId, user, false);
   if (on) await subscribe(card.id, user.id);
   else await db.taskCardSubscription.deleteMany({ where: { cardId: card.id, userId: user.id } });
   refresh();
@@ -29,7 +29,7 @@ async function checklistForEdit(checklistId: string) {
   const user = await requireUser();
   const cl = await db.taskChecklist.findUnique({ where: { id: checklistId } });
   if (!cl) throw new UserError("Cette checklist n’existe plus.");
-  const access = await requireCard(cl.cardId, user, true);
+  const access = await requireLiveCard(cl.cardId, user, true);
   return { user, cl, ...access };
 }
 
@@ -41,7 +41,7 @@ async function itemForEdit(itemId: string) {
 
 export async function createChecklist(cardId: string, name: string) {
   const user = await requireUser();
-  const { card } = await requireCard(cardId, user, true);
+  const { card } = await requireLiveCard(cardId, user, true);
   const n = clean(name, 200) || "Checklist";
   const last = await db.taskChecklist.findFirst({ where: { cardId: card.id }, orderBy: { position: "desc" } });
   const cl = await db.taskChecklist.create({ data: { cardId: card.id, name: n, position: (last?.position ?? 0) + POSITION_GAP } });
@@ -124,7 +124,7 @@ export async function moveChecklistItem(itemId: string, toChecklistId: string, i
 /** Les lecteurs d'un tableau peuvent aussi commenter. */
 export async function addComment(cardId: string, text: string) {
   const user = await requireUser();
-  const { card } = await requireCard(cardId, user, false);
+  const { card } = await requireLiveCard(cardId, user, false);
   const t = String(text ?? "").trim().slice(0, 10000);
   if (!t) throw new UserError("Écrivez un commentaire.");
   const comment = await db.taskComment.create({ data: { cardId: card.id, userId: user.id, text: t } });
@@ -138,7 +138,7 @@ async function commentForChange(commentId: string) {
   const user = await requireUser();
   const c = await db.taskComment.findUnique({ where: { id: commentId } });
   if (!c) throw new UserError("Ce commentaire n’existe plus.");
-  const access = await requireCard(c.cardId, user, false);
+  const access = await requireLiveCard(c.cardId, user, false);
   return { user, c, ...access };
 }
 
@@ -162,7 +162,7 @@ export async function deleteComment(commentId: string) {
 
 export async function addLinkAttachment(cardId: string, url: string, name: string) {
   const user = await requireUser();
-  const { card } = await requireCard(cardId, user, true);
+  const { card } = await requireLiveCard(cardId, user, true);
   const u = clean(url, 2000);
   if (!/^https?:\/\/\S+$/i.test(u)) throw new UserError("Adresse invalide : elle doit commencer par https://.");
   const n = clean(name, 200) || u.replace(/^https?:\/\//i, "").slice(0, 200);
@@ -175,7 +175,7 @@ async function attachmentForEdit(attachmentId: string) {
   const user = await requireUser();
   const a = await db.taskAttachment.findUnique({ where: { id: attachmentId } });
   if (!a) throw new UserError("Cette pièce jointe n’existe plus.");
-  const access = await requireCard(a.cardId, user, true);
+  const access = await requireLiveCard(a.cardId, user, true);
   return { user, a, ...access };
 }
 
@@ -196,7 +196,7 @@ export async function deleteAttachment(attachmentId: string) {
 
 export async function setCardCover(cardId: string, attachmentId: string | null) {
   const user = await requireUser();
-  const { card } = await requireCard(cardId, user, true);
+  const { card } = await requireLiveCard(cardId, user, true);
   if (attachmentId) {
     const a = await db.taskAttachment.findUnique({ where: { id: attachmentId } });
     if (!a || a.cardId !== card.id || !a.mimeType?.startsWith("image/")) throw new UserError("Seule une image de la carte peut servir de couverture.");

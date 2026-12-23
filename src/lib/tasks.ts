@@ -140,6 +140,13 @@ export async function requireCard(cardId: string, user: U, edit: boolean) {
   return { card, ...access };
 }
 
+/** Carte modifiable ou commentable : pas à la corbeille (audit du 23/12/2026 : il faut d'abord la restaurer). */
+export async function requireLiveCard(cardId: string, user: U, edit: boolean) {
+  const r = await requireCard(cardId, user, edit);
+  if (r.card.trashedAt) throw new UserError("Cette carte est à la corbeille : restaurez-la d’abord.");
+  return r;
+}
+
 /** Tableaux dont la personne peut voir les cartes (recherche, notifications). */
 export function readableBoardsWhere(userId: string): Prisma.TaskBoardWhereInput {
   return {

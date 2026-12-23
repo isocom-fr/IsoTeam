@@ -144,6 +144,8 @@ export function Composer({
       return;
     }
     startTransition(async () => {
+      // Image de bandeau déjà envoyée : retirée si la publication échoue ensuite (audit du 23/12/2026).
+      let bannerId: string | null = null;
       try {
         // Champs d'annonce et copies, ajoutés aux deux voies d'envoi (avec ou sans fichiers).
         const extras = async (fd: FormData) => {
@@ -161,6 +163,7 @@ export function Composer({
             const r = await fetch("/api/banner", { method: "POST", body: up });
             const j = (await r.json().catch(() => ({}))) as { id?: string; error?: string };
             if (!r.ok || !j.id) throw new Error(j.error ?? "L’image du bandeau n’a pas pu être envoyée.");
+            bannerId = j.id;
             fd.set("bannerFileId", j.id);
           }
         };
@@ -207,6 +210,7 @@ export function Composer({
         setCrossOpen(false);
         onDone?.();
       } catch (e) {
+        if (bannerId) void fetch(`/api/banner?id=${encodeURIComponent(bannerId)}`, { method: "DELETE" }).catch(() => {});
         setError(errorText(e, "Envoi impossible."));
       }
     });

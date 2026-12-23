@@ -1,5 +1,5 @@
 /** Heures proposées par « Rappelez-le moi » (heure de Paris), partagées par le menu (heure affichée) et le serveur. */
-import { parisDay, parisMidnight } from "@/lib/status";
+import { parisAt, parisDay } from "@/lib/status";
 
 export type ReminderWhen = "20m" | "1h" | "3h" | "later" | "tomorrow" | "monday";
 
@@ -17,7 +17,7 @@ export function remindTime(when: ReminderWhen, now = new Date()): Date {
   const wd = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", weekday: "short" }).format(now);
   const idx = Math.max(WD.indexOf(wd), 0);
   const days = when === "tomorrow" ? 1 : 7 - idx;
-  return new Date(parisMidnight(now, days).getTime() + 9 * 3600_000);
+  return parisAt(now, days, 9);
 }
 
 /** « Plus tard aujourd'hui » n'a de sens que si l'heure tombe encore aujourd'hui (avant 22 h). */

@@ -14,7 +14,7 @@ import { notifyTeamAdded } from "@/lib/notify";
 import { requireAdmin, requireUser } from "@/lib/session";
 import { EMAIL_KINDS, getPolicies } from "@/lib/mail/policy";
 import { DEVICE_CHANNELS, getDevicePolicies } from "@/lib/device-policy";
-import { getStorage } from "@/lib/storage";
+import { getStorage, logStorageError } from "@/lib/storage";
 import { getLogo, LOGO_MAX_BYTES, LOGO_TYPES } from "@/lib/branding";
 import { normalizeExt } from "@/lib/phone-ext";
 import { revokeAllMcp } from "@/lib/mcp/core";
@@ -45,6 +45,13 @@ function readAccess(formData: FormData): Access[] {
   return out;
 }
 
+/** Équipes réellement existantes parmi celles du formulaire (audit du 23/12/2026 : identifiant inconnu = erreur brute). */
+async function knownAccess(access: Access[]): Promise<Access[]> {
+  if (access.length === 0) return access;
+  const ok = new Set((await db.team.findMany({ where: { id: { in: access.map((a) => a.teamId) } }, select: { id: true } })).map((t) => t.id));
+  return access.filter((a) => ok.has(a.teamId));
+}
+
 function done() {
   revalidatePath("/", "layout");
 }
@@ -61,7 +68,7 @@ export async function adminCreateUser(_: FormState, formData: FormData): Promise
   if (!password && googleEnabled) password = randomBytes(24).toString("base64url"); // connexion par Google uniquement
   if (password.length < 8) return { error: "Mot de passe provisoire : 8 caractères minimum." };
   if (await db.user.findUnique({ where: { email: parsed.data.email } })) return { error: "Un compte existe déjà avec cette adresse." };
-  const access = readAccess(formData);
+  const access = await knownAccess(readAccess(formData));
   const user = await db.user.create({
     data: {
       name: parsed.data.name,
@@ -178,6 +185,8 @@ export async function adminResetPassword(userId: string, _: FormState, formData:
   const admin = await requireAdmin();
   const password = String(formData.get("password") ?? "");
   if (password.length < 8) return { error: "8 caractères minimum." };
+  const current = await db.user.findUnique({ where: { id: userId }, select: { deletedAt: true } });
+  if (!current || current.deletedAt) return { error: "Ce compte a été supprimé." };
   const target = await db.user.update({ where: { id: userId }, data: { passwordHash: await bcrypt.hash(password, 10) } });
   await audit({ actorId: admin.id, action: "user.password", targetType: "user", targetId: userId, targetName: target.name }); // jamais le mot de passe
   return { ok: "Mot de passe modifié. Communiquez-le à la personne par un canal sûr." };
@@ -233,8 +242,11 @@ export async function adminSetUserAccess(userId: string, _: FormState, formData:
 export async function adminAddTeamMembers(teamId: string, _: FormState, formData: FormData): Promise<FormState> {
   const admin = await requireAdmin();
   const role = formData.get("role") === "OWNER" ? "OWNER" : "MEMBER";
-  const ids = [...new Set(formData.getAll("userIds").map(String).filter(Boolean))];
-  if (ids.length === 0) return { error: "Choisissez au moins une personne." };
+  // Comptes actifs seulement, équipe existante (audit du 23/12/2026).
+  if (!(await db.team.count({ where: { id: teamId } }))) return { error: "Cette équipe n’existe plus." };
+  const asked = [...new Set(formData.getAll("userIds").map(String).filter(Boolean))];
+  const ids = (await db.user.findMany({ where: { id: { in: asked }, active: true, deletedAt: null }, select: { id: true } })).map((u) => u.id);
+  if (ids.length === 0) return { error: asked.length ? "Ces comptes sont désactivés ou supprimés." : "Choisissez au moins une personne." };
   const already = new Set((await db.membership.findMany({ where: { teamId, userId: { in: ids } }, select: { userId: true } })).map((m) => m.userId));
   await db.membership.createMany({ data: ids.map((userId) => ({ userId, teamId, role })), skipDuplicates: true });
   const fresh = ids.filter((id) => !already.has(id));
@@ -245,7 +257,8 @@ export async function adminAddTeamMembers(teamId: string, _: FormState, formData
     await audit({ actorId: admin.id, action: "team.members", targetType: "team", targetId: teamId, targetName: team?.name, after: { role, people: people.map((p) => p.name) } });
   }
   done();
-  return { ok: `${ids.length} personne(s) ajoutée(s).` };
+  const skipped = ids.length - fresh.length;
+  return { ok: `${fresh.length} personne${fresh.length > 1 ? "s" : ""} ajoutée${fresh.length > 1 ? "s" : ""}${skipped ? ` (${skipped} déjà membre${skipped > 1 ? "s" : ""})` : ""}.` };
 }
 
 export async function adminSetTeamRole(membershipId: string, role: "OWNER" | "MEMBER" | "NONE") {
@@ -528,7 +541,7 @@ export async function adminSetLogo(_: FormState, formData: FormData): Promise<Fo
   const key = `branding/logo-${v}${ext}`;
   await getStorage().put(key, data, file.type);
   await db.appSetting.upsert({ where: { key: "logo" }, update: { value: JSON.stringify({ key, type: file.type, v }) }, create: { key: "logo", value: JSON.stringify({ key, type: file.type, v }) } });
-  if (previous) await getStorage().delete(previous.key).catch(() => undefined);
+  if (previous) await getStorage().delete(previous.key).catch(logStorageError);
   await audit({ actorId: admin.id, action: "app.logo", targetType: "app", targetId: "logo", targetName: "Logo", after: { type: file.type, taille: file.size } });
   done();
   return { ok: "Logo enregistré." };
@@ -539,7 +552,7 @@ export async function adminResetLogo() {
   const admin = await requireAdmin();
   const previous = await getLogo();
   await db.appSetting.deleteMany({ where: { key: "logo" } });
-  if (previous) await getStorage().delete(previous.key).catch(() => undefined);
+  if (previous) await getStorage().delete(previous.key).catch(logStorageError);
   await audit({ actorId: admin.id, action: "app.logo", targetType: "app", targetId: "logo", targetName: "Logo", after: { origine: true } });
   done();
 }

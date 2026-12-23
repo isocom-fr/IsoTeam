@@ -61,16 +61,18 @@ export function LiveSearch() {
   const typing = term.length >= 2;
   const inScope = path.startsWith("/conversations/") || /^\/t\/[^/]+\/[^/]+/.test(path);
 
+  // Relue à chaque ouverture (audit du 23/12/2026) : un canal ou une conversation créé depuis apparaît ;
+  // la liste précédente reste affichée en attendant.
   useEffect(() => {
-    if (!open || items) return;
+    if (!open) return;
     fetch("/api/quick", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : { items: [], recent: [] }))
       .then((d: { items: QuickItem[]; recent?: Recent[] }) => {
         setItems(d.items);
         setRecent(d.recent ?? []);
       })
-      .catch(() => setItems([]));
-  }, [open, items]);
+      .catch(() => setItems((cur) => cur ?? []));
+  }, [open]);
   useEffect(() => {
     if (!open || !typing) return;
     const ctrl = new AbortController();

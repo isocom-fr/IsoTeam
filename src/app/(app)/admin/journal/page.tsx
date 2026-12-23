@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { parisDayStart } from "@/lib/status";
 import { Suspense } from "react";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -30,8 +31,11 @@ async function Journal({ searchParams }: { searchParams: PageProps<"/admin/journ
   const au = str("au");
   const limit = Math.min(1000, Math.max(PAGE, Number(str("n")) || PAGE));
   const createdAt: Prisma.DateTimeFilter = {};
-  if (/^\d{4}-\d{2}-\d{2}$/.test(du)) createdAt.gte = new Date(`${du}T00:00:00`);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(au)) createdAt.lt = new Date(new Date(`${au}T00:00:00`).getTime() + 86400_000);
+  // Bornes en heure de Paris (audit du 23/12/2026), pas en heure du serveur.
+  const gte = parisDayStart(du);
+  const lt = parisDayStart(au, 1);
+  if (gte) createdAt.gte = gte;
+  if (lt) createdAt.lt = lt;
   const where: Prisma.AuditLogWhereInput = {
     ...(qui ? { actorId: qui } : {}),
     ...(type ? { action: { startsWith: `${type}.` } } : {}),

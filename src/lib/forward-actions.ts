@@ -8,6 +8,7 @@ import { prepareContent } from "@/lib/rich";
 import { assertCanWrite } from "@/lib/channel-policy";
 import { assertChannelAccess, channelVisibleWhere } from "@/lib/channel-access";
 import { refreshUi } from "@/lib/refresh-ui";
+import { indexLinks } from "@/lib/post-extras";
 import { UserError } from "@/lib/user-error";
 
 export type ForwardTarget = { type: "channel" | "conversation" | "user"; id: string; label: string; hint?: string };
@@ -83,13 +84,16 @@ export async function forwardMessage(srcs: ForwardSource | ForwardSource[], targ
   const now = new Date();
 
   if (target.type === "channel") {
-    const channel = await db.channel.findUniqueOrThrow({ where: { id: target.id } });
+    const channel = await db.channel.findUnique({ where: { id: target.id } });
+    if (!channel) throw new UserError("Ce canal n’existe plus.");
     await requireMember(channel.teamId, user.id);
     await assertChannelAccess(channel.id, user.id);
     await assertCanWrite(channel.id, user.id, false);
     const created = await db.message.create({
       data: { channelId: channel.id, authorId: user.id, body: content.body, html: content.html, subject: !many && s.subject ? `Transféré : ${s.subject}`.slice(0, 200) : null },
     });
+    // Liens du message transféré dans l'onglet Fichiers › Liens (audit du 23/12/2026).
+    await indexLinks(created);
     notifyChannelMessage(created.id);
   } else {
     let conversationId = target.id;

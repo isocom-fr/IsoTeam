@@ -1,5 +1,6 @@
 "use client";
 
+import { safely } from "@/components/client/toast";
 import { Children, isValidElement, useRef, useState, useTransition } from "react";
 import { reorderTeams } from "@/lib/channel-actions";
 
@@ -31,7 +32,7 @@ export function SortableTeams({ children }: { children: React.ReactNode }) {
     const at = rest.indexOf(target) + (after ? 1 : 0);
     const next = [...rest.slice(0, at), dragging, ...rest.slice(at)];
     setMoved({ base: idsKey, order: next });
-    start(() => reorderTeams(next));
+    start(async () => void (await safely(() => reorderTeams(next))));
   };
 
   return (

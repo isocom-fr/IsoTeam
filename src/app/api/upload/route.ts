@@ -8,7 +8,7 @@ import { canAccessChannel } from "@/lib/channel-access";
 import { notifyChannelMessage } from "@/lib/notify";
 import { notifyAckRequest } from "@/lib/ack-notify";
 import { prepareContent } from "@/lib/rich";
-import { getStorage } from "@/lib/storage";
+import { getStorage, logStorageError } from "@/lib/storage";
 import { slugify } from "@/lib/utils";
 import { SUBJECT_REQUIRED } from "@/lib/announce";
 
@@ -64,7 +64,7 @@ export async function POST(req: Request) {
       stored.push({ key, file });
     }
   } catch (err) {
-    await Promise.all(stored.map((s) => storage.delete(s.key).catch(() => {})));
+    await Promise.all(stored.map((s) => storage.delete(s.key).catch(logStorageError)));
     console.error(err);
     return NextResponse.json({ error: "L’envoi a échoué. Réessayez." }, { status: 500 });
   }

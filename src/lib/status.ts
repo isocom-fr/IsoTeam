@@ -20,9 +20,26 @@ function parisOffset(d: Date) {
 
 /** Minuit (heure de Paris) dans `days` jours. */
 export function parisMidnight(now: Date, days: number) {
+  return parisAt(now, days, 0);
+}
+
+/** `hour` h (heure de Paris) dans `days` jours, juste même un jour de changement d'heure (audit du 23/12/2026). */
+export function parisAt(now: Date, days: number, hour: number) {
   const [y, m, d] = parisDay(now).split("-").map(Number);
-  const guess = Date.UTC(y, m - 1, d + days);
-  // Deux passes : le décalage peut changer entre maintenant et la date visée (heure d'été).
+  return parisWallClock(y, m, d + days, hour);
+}
+
+/** Début (minuit, heure de Paris) du jour « AAAA-MM-JJ » saisi, plus `plus` jours ; null si la date est illisible. */
+export function parisDayStart(day: string, plus = 0): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!m) return null;
+  const t = parisWallClock(Number(m[1]), Number(m[2]), Number(m[3]) + plus, 0);
+  return Number.isNaN(t.getTime()) ? null : t;
+}
+
+/** Heure murale de Paris → instant (deux passes : le décalage peut changer à la date visée). */
+function parisWallClock(y: number, m: number, d: number, hour: number) {
+  const guess = Date.UTC(y, m - 1, d, hour);
   let t = guess - parisOffset(new Date(guess));
   t = guess - parisOffset(new Date(t));
   return new Date(t);

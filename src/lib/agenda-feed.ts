@@ -66,8 +66,10 @@ export async function upcomingAgenda(userId: string) {
  * Prochain événement avec horaire : celui en cours, sinon le suivant, sur 7 jours.
  * Les journées entières (jours fériés, congés) sont ignorées : elles n'ont pas d'heure à annoncer.
  */
-export async function nextEvent(userId: string, now = new Date()): Promise<CalendarEvent | null> {
+export async function nextEvent(userId: string, now = new Date(), hidden: string[] = []): Promise<CalendarEvent | null> {
   const day = today();
   const feed = await agendaFeed(userId, dayStart(day), dayStart(addDays(day, 7)));
-  return feed.events.find((e) => !e.allDay && e.end.getTime() > now.getTime()) ?? null;
+  // Agendas masqués de l'Accueil (lot G) : masqués aussi dans la barre du haut (audit du 23/12/2026).
+  const off = new Set(hidden);
+  return feed.events.find((e) => !e.allDay && !off.has(e.calendarId) && e.end.getTime() > now.getTime()) ?? null;
 }

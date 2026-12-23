@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import { db } from "@/lib/db";
 import { plainText } from "@/lib/emojis";
 import { ACK_MAX_REMINDERS, ACK_REMIND_EVERY_MS, ackAudience } from "@/lib/acks";
@@ -44,12 +45,17 @@ async function notesFor(post: AckPost, reminder: boolean): Promise<PushNote[]> {
 
 /** À la publication : notification à chaque destinataire (règles habituelles : tranquillité, appli ouverte…). */
 export function notifyAckRequest(messageId: string) {
-  void (async () => {
-    const post = await db.message.findUnique({ where: { id: messageId }, select });
-    if (!post) return;
-    const { sendPush } = await import("@/lib/push");
-    await sendPush(await notesFor(post, false));
-  })().catch((err) => console.error("[ack:notify]", err));
+  // after() (audit du 23/12/2026) : le travail fait partie de la requête, il n'est pas gelé après la réponse.
+  after(async () => {
+    try {
+      const post = await db.message.findUnique({ where: { id: messageId }, select });
+      if (!post) return;
+      const { sendPush } = await import("@/lib/push");
+      await sendPush(await notesFor(post, false));
+    } catch (err) {
+      console.error("[ack:notify]", err);
+    }
+  });
 }
 
 /**

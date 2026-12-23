@@ -30,3 +30,21 @@ export async function POST(req: Request) {
   });
   return NextResponse.json({ id: f.id });
 }
+
+/**
+ * DELETE ?id= : retire l'image d'un bandeau envoyée pour une annonce qui n'a finalement pas été publiée
+ * (audit du 23/12/2026). Seulement par la personne qui l'a envoyée, et si aucune publication ne l'utilise.
+ */
+export async function DELETE(req: Request) {
+  const user = await apiUser();
+  if (!user) return NextResponse.json({ error: "Connectez-vous d’abord." }, { status: 401 });
+  const id = new URL(req.url).searchParams.get("id") ?? "";
+  const f = await db.file.findUnique({ where: { id } });
+  if (!f || f.uploaderId !== user.id || f.messageId) return NextResponse.json({ ok: false }, { status: 404 });
+  if (await db.message.count({ where: { bannerFileId: id } })) return NextResponse.json({ ok: false }, { status: 409 });
+  await db.file.delete({ where: { id } });
+  await getStorage()
+    .delete(f.storageKey)
+    .catch((e) => console.error("[banner:delete]", e));
+  return NextResponse.json({ ok: true });
+}

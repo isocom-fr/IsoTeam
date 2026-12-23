@@ -138,7 +138,8 @@ function ScopedSearch({ endpoint, label }: { endpoint: string; label: string }) 
   const params = (extra: Record<string, string> = {}) =>
     new URLSearchParams({
       q: q.trim(),
-      ...(f.type && f.type !== "messages" ? { type: f.type } : {}),
+      // « Messages » est transmis aussi (audit du 23/12/2026) : seul, il liste les messages récents.
+      ...(f.type ? { type: f.type } : {}),
       ...(f.date ? { date: f.date } : {}),
       ...(f.de ? { de: f.de } : {}),
       ...(f.pj ? { pj: "1" } : {}),

@@ -1,5 +1,6 @@
 "use client";
 
+import { safely } from "@/components/client/toast";
 import { useOptimistic, useTransition } from "react";
 import { Bell, BellOff, BellRing, Check } from "lucide-react";
 import { setChannelNotifLevel } from "@/lib/channel-actions";
@@ -38,7 +39,7 @@ export function ChannelNotifMenu({ channelId, level }: { channelId: string; leve
               onClick={() =>
                 start(async () => {
                   setCurrent(l.id);
-                  await setChannelNotifLevel(channelId, l.id);
+                  await safely(() => setChannelNotifLevel(channelId, l.id));
                 })
               }
               className="flex w-full items-center gap-2 rounded px-2 py-2 text-left hover:bg-paper"

@@ -504,12 +504,15 @@ export function ActivityFeed({
   people,
   me,
   canModerate,
+  canComment = true,
 }: {
   cardId: string;
   entries: TimelineEntry[];
   people: Person[];
   me: Person;
   canModerate: boolean;
+  /** Carte à la corbeille : commentaires en lecture seule (audit du 23/12/2026) */
+  canComment?: boolean;
 }) {
   const { run, pending, error } = useAction();
   const [text, setText] = useState("");
@@ -529,7 +532,7 @@ export function ActivityFeed({
       >
         Commentaires
       </SectionTitle>
-      <div className="flex gap-2">
+      {canComment && <div className="flex gap-2">
         <Avatar id={me.id} name={me.name} color={me.color} size={30} />
         <div className="min-w-0 flex-1 space-y-2">
           <label className="sr-only" htmlFor="new-comment">Écrire un commentaire</label>
@@ -542,7 +545,7 @@ export function ActivityFeed({
           )}
           {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
         </div>
-      </div>
+      </div>}
       <ul className="mt-4 space-y-3">
         {shown.map((e) =>
           e.kind === "comment" ? (

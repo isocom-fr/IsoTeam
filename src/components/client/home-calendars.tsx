@@ -1,5 +1,6 @@
 "use client";
 
+import { safely } from "@/components/client/toast";
 import { useState, useTransition } from "react";
 import { Settings2 } from "lucide-react";
 import { Popover } from "@/components/client/menu";
@@ -17,7 +18,7 @@ export function HomeCalendarsPicker({ calendars, hidden }: { calendars: { id: st
     if (next.has(id)) next.delete(id);
     else next.add(id);
     setOff(next);
-    start(() => setHomeHiddenCalendars([...next]));
+    start(async () => void (await safely(() => setHomeHiddenCalendars([...next]))));
   };
   if (calendars.length < 2) return null;
   return (

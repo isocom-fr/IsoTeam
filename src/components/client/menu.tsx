@@ -35,15 +35,17 @@ export function useDismiss(open: boolean, close: () => void, ref: React.RefObjec
       if (Date.now() - openedAt < SCROLL_GRACE_MS && earlyRef.current) earlyRef.current();
       else closeRef.current();
     };
+    // Fonction gardée localement (audit du 23/12/2026) : closeRef change à chaque rendu, l'écouteur n'était jamais retiré.
+    const onResize = () => closeRef.current();
     document.addEventListener("pointerdown", onDown, true);
     document.addEventListener("keydown", onKey);
     window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", closeRef.current);
+    window.addEventListener("resize", onResize);
     return () => {
       document.removeEventListener("pointerdown", onDown, true);
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", closeRef.current);
+      window.removeEventListener("resize", onResize);
     };
   }, [open, ref]);
 }

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { X } from "lucide-react";
 import { cancelScheduled, sendScheduledNow } from "@/lib/lotb-actions";
+import { safely } from "@/components/client/toast";
 
 /** Pictogramme « Planifier un message » de Teams : avion en papier et petite horloge. */
 export function ScheduleIcon({ size = 18, className = "" }: { size?: number; className?: string }) {
@@ -101,6 +102,8 @@ type ScheduledItem = { id: string; sendAt: string; text: string; error: string |
 export function ScheduledList({ items }: { items: ScheduledItem[] }) {
   const [pending, start] = useTransition();
   const [gone, setGone] = useState<string[]>([]);
+  // « Modifier » ne retire plus le message de la liste (audit du 23/12/2026) : abandonné, il partirait sans être visible.
+  const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const shown = items.filter((i) => !gone.includes(i.id));
   if (shown.length === 0) return null;
@@ -110,7 +113,7 @@ export function ScheduledList({ items }: { items: ScheduledItem[] }) {
       {shown.map((i) => (
         <div key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-dashed border-navy/30 bg-white px-3 py-1.5 text-xs">
           <ScheduleIcon size={14} className="shrink-0 text-navy" />
-          <span className="shrink-0 font-medium text-navy">{i.error ? "Non envoyé" : `Planifié ${scheduleLabel(new Date(i.sendAt))}`}</span>
+          <span className="shrink-0 font-medium text-navy">{i.error ? "Non envoyé" : `Planifié ${scheduleLabel(new Date(i.sendAt))}`}{editing === i.id ? " · en cours de modification" : ""}</span>
           <span className="min-w-0 flex-1 truncate text-muted">{i.error ?? i.text}</span>
           {!i.error && (
             <>
@@ -118,7 +121,7 @@ export function ScheduledList({ items }: { items: ScheduledItem[] }) {
                 type="button"
                 className={link}
                 onClick={() => {
-                  setGone([...gone, i.id]);
+                  setEditing(i.id);
                   window.dispatchEvent(new CustomEvent<EditScheduledDetail>(EDIT_SCHEDULED_EVENT, { detail: { id: i.id, html: i.html, sendAt: i.sendAt, important: i.important, subject: i.subject, conversationId: i.conversationId, channelId: i.channelId } }));
                 }}
               >
@@ -140,7 +143,7 @@ export function ScheduledList({ items }: { items: ScheduledItem[] }) {
               </button>
             </>
           )}
-          <button type="button" className={link} onClick={() => { setGone([...gone, i.id]); start(() => cancelScheduled(i.id)); }}>
+          <button type="button" className={link} onClick={() => { setGone([...gone, i.id]); start(async () => { if (!(await safely(() => cancelScheduled(i.id)))) setGone((g) => g.filter((x) => x !== i.id)); }); }}>
             {i.error ? "Retirer" : "Annuler"}
           </button>
         </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { safely } from "@/components/client/toast";
 import { useState, useTransition } from "react";
 import { setOpenFollowPrefs } from "@/lib/list-actions";
 import { Switch } from "@/components/client/switch";
@@ -12,7 +13,7 @@ export function OpenFollowPrefs({ initial }: { initial: P }) {
   const [, start] = useTransition();
   const save = (patch: Partial<P>) => {
     setP((x) => ({ ...x, ...patch }));
-    start(() => setOpenFollowPrefs(patch as Parameters<typeof setOpenFollowPrefs>[0]));
+    start(async () => void (await safely(() => setOpenFollowPrefs(patch as Parameters<typeof setOpenFollowPrefs>[0]))));
   };
   return (
     <div className="space-y-4 text-sm">

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
-import { getStorage } from "@/lib/storage";
+import { getStorage, logStorageError } from "@/lib/storage";
 import { visibleProjectsWhere } from "@/lib/tasks";
 import { BG_IMAGE_PREFIX, bgImageKey } from "@/lib/task-colors";
 
@@ -52,7 +52,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/taches/fond/[id
   await storage.put(key, Buffer.from(await file.arrayBuffer()), TYPES[ext]);
   const old = bgImageKey(project.background);
   await db.taskProject.update({ where: { id: project.id }, data: { background: `${BG_IMAGE_PREFIX}${key}` } });
-  if (old) await storage.delete(old).catch(() => {});
+  if (old) await storage.delete(old).catch(logStorageError);
   revalidatePath("/taches", "layout");
   return NextResponse.json({ ok: true });
 }

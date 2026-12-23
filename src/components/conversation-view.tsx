@@ -115,7 +115,14 @@ export async function ConversationView({
   // Confirmations de lecture : qui a vu jusqu'où (seenAt ne recule jamais, même après « marquer comme non lu »).
   const readers = conv.members.filter((m) => m.userId !== user.id).map((m) => ({ name: m.user.name, seenAt: m.seenAt }));
   const seenBy = (at: Date) => readers.filter((r) => r.seenAt >= at);
-  const pinned = messages.filter((m) => m.pinnedAt && !m.deletedAt).sort((a, b) => b.pinnedAt!.getTime() - a.pinnedAt!.getTime());
+  // Épinglés lus dans la base (audit du 23/12/2026) : un épinglé plus ancien que les messages affichés reste dans la barre.
+  const pinned = await db.chatMessage.findMany({
+    where: { conversationId: id, pinnedAt: { not: null }, deletedAt: null, ...(me?.historyFrom ? { createdAt: { gte: me.historyFrom } } : {}) },
+    orderBy: { pinnedAt: "desc" },
+    take: 20,
+    select: { id: true, body: true, createdAt: true, author: { select: { name: true } } },
+  });
+  const shownIds = new Set(messages.map((m) => m.id));
   const toPerson = (u: { id: string; name: string; avatarColor: string; title: string | null }) => ({ id: u.id, name: u.name, color: u.avatarColor, title: u.title });
   const members = conv.members.map((m) => toPerson(m.user));
   const names = conv.members.map((m) => m.user.name);
@@ -183,7 +190,7 @@ export async function ConversationView({
 
       <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
-      <PinnedBar items={pinned.map((p) => ({ id: p.id, href: `#msg-${p.id}`, author: p.author.name, text: plainText(p.body).slice(0, 140), at: p.createdAt.toISOString(), kind: "chat" as const }))} />
+      <PinnedBar items={pinned.map((p) => ({ id: p.id, href: shownIds.has(p.id) ? `#msg-${p.id}` : `/conversations/${conv.id}?m=${p.id}`, author: p.author.name, text: plainText(p.body).slice(0, 140), at: p.createdAt.toISOString(), kind: "chat" as const }))} />
       <div data-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-canvas">
         <div className="mx-auto flex max-w-[798px] flex-col px-3 py-4 sm:px-6">
           {olderHref ? (

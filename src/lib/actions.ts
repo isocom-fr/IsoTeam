@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import { requireMember, requireUser } from "@/lib/session";
 import { assertConversationWritable, requireChatMessageAccess, requireConversationMember } from "@/lib/chat";
 import { notifyChannelMessage, notifyChatMessage, notifyTeamAdded } from "@/lib/notify";
-import { getStorage } from "@/lib/storage";
+import { getStorage, logStorageError } from "@/lib/storage";
 import { canWrite, policyError } from "@/lib/channel-policy";
 import { logTeamEvents } from "@/lib/team-events";
 import { audit } from "@/lib/audit";
@@ -167,7 +167,7 @@ export async function deleteTeam(teamId: string) {
   const files = await db.file.findMany({ where: { teamId }, select: { storageKey: true } });
   const team = await db.team.delete({ where: { id: teamId } });
   await audit({ actorId: owner.id, action: "team.delete", targetType: "team", targetId: teamId, targetName: team.name, before: { files: files.length } });
-  await Promise.all(files.map((f) => getStorage().delete(f.storageKey).catch(() => {})));
+  await Promise.all(files.map((f) => getStorage().delete(f.storageKey).catch(logStorageError)));
   refreshAll();
   redirect("/teams");
 }
@@ -298,7 +298,7 @@ export async function deleteChannel(channelId: string) {
   const files = await db.file.findMany({ where: { channelId }, select: { storageKey: true } });
   await db.channel.delete({ where: { id: channelId } });
   await audit({ actorId: owner.id, action: "channel.delete", targetType: "channel", targetId: channelId, targetName: `${channel.team.name} › ${channel.name}`, before: { files: files.length } });
-  await Promise.all(files.map((f) => getStorage().delete(f.storageKey).catch(() => {})));
+  await Promise.all(files.map((f) => getStorage().delete(f.storageKey).catch(logStorageError)));
   refreshAll();
   redirect(`/t/${channel.team.slug}/general`);
 }
@@ -502,7 +502,7 @@ export async function deleteFile(fileId: string) {
   await assertChannelAccess(file.channelId, user.id);
   if (file.uploaderId !== user.id && m.role !== "OWNER") throw new UserError("Seul l’auteur du dépôt ou un propriétaire peut supprimer ce fichier.");
   await db.file.delete({ where: { id: fileId } });
-  await getStorage().delete(file.storageKey).catch(() => {});
+  await getStorage().delete(file.storageKey).catch(logStorageError);
   refreshAll();
 }
 
@@ -861,7 +861,9 @@ export async function setChannelMemberRole(channelId: string, userId: string, ro
     const t = await db.channelMember.findUnique({ where: { channelId_userId: { channelId, userId } } });
     if (t?.role === "owner") throw new UserError("Le canal doit garder au moins un propriétaire.");
   }
-  await db.channelMember.update({ where: { channelId_userId: { channelId, userId } }, data: { role } });
+  // Personne qui n'est plus membre du canal (audit du 23/12/2026) : message clair au lieu d'une erreur de la base.
+  const r = await db.channelMember.updateMany({ where: { channelId, userId }, data: { role } });
+  if (r.count === 0) throw new UserError("Cette personne ne fait plus partie du canal.");
   refreshAll();
 }
 

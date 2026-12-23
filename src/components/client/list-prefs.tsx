@@ -1,5 +1,6 @@
 "use client";
 
+import { safely } from "@/components/client/toast";
 import { useState, useTransition } from "react";
 import { setListPref } from "@/lib/list-actions";
 import { Switch } from "@/components/client/switch";
@@ -15,7 +16,7 @@ export function ListPrefs({ mutedSection, preview, oldestFirst = false }: { mute
       description={help}
       onChange={(on) => {
         setV({ ...v, [field]: on });
-        start(() => setListPref(field, on));
+        start(async () => void (await safely(() => setListPref(field, on))));
       }}
     />
   );
@@ -39,7 +40,7 @@ export function ListPrefs({ mutedSection, preview, oldestFirst = false }: { mute
               checked={v.channelOldestFirst === val}
               onChange={() => {
                 setV({ ...v, channelOldestFirst: val });
-                start(() => setListPref("channelOldestFirst", val));
+                start(async () => void (await safely(() => setListPref("channelOldestFirst", val))));
               }}
             />
             <span>

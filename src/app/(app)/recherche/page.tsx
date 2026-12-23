@@ -11,7 +11,7 @@ import { LocalTime } from "@/components/client/misc";
 import { plainText } from "@/lib/emojis";
 import { readableBoardsWhere } from "@/lib/tasks";
 import { normSearch, searchWords } from "@/lib/search-norm";
-import { parisMidnight } from "@/lib/status";
+import { parisDayStart, parisMidnight } from "@/lib/status";
 import { SearchFilters } from "@/components/search-filters";
 
 export const metadata = { title: "Recherche" };
@@ -66,9 +66,10 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
     f.date === "jour" ? parisToday
     : f.date === "7" ? new Date(now.getTime() - 7 * dayMs)
     : f.date === "30" ? new Date(now.getTime() - 30 * dayMs)
-    : f.date === "plage" && f.du ? new Date(`${f.du}T00:00:00`)
+    : f.date === "plage" && f.du ? parisDayStart(f.du)
     : null;
-  const toDate = f.date === "plage" && f.au ? new Date(new Date(`${f.au}T00:00:00`).getTime() + dayMs) : null;
+  // Bornes d'une plage en heure de Paris (audit du 23/12/2026).
+  const toDate = f.date === "plage" && f.au ? parisDayStart(f.au, 1) : null;
   const dateWhere = fromDate || toDate ? { createdAt: { ...(fromDate && !Number.isNaN(fromDate.getTime()) ? { gte: fromDate } : {}), ...(toDate && !Number.isNaN(toDate.getTime()) ? { lt: toDate } : {}) } } : {};
   const mentionWhere = f.mention ? { body: { contains: `@${user.name}`, mode: "insensitive" as const } } : {};
   // Sections exclues par les filtres (« Dans » une conversation : pas de canaux ; une équipe ou un canal : pas de conversations).

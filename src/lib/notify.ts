@@ -117,6 +117,18 @@ export function notifyChannelMessage(messageId: string) {
     const out: Note[] = [];
     const done = new Set<string>();
     const policies = await getPolicies();
+    // Copie d'une publication dans plusieurs canaux (audit du 23/12/2026) : une personne qui voit déjà l'original
+    // ou une copie précédente n'est pas notifiée une seconde fois.
+    if (!msg.parentId && msg.crossPostId && msg.crossPostId !== msg.id) {
+      const earlier = await db.message.findMany({
+        where: { crossPostId: msg.crossPostId, id: { not: msg.id }, OR: [{ id: msg.crossPostId }, { createdAt: { lt: msg.createdAt } }] },
+        select: { channel: { select: { id: true, visibility: true, team: { select: { memberships: { select: { userId: true } } } } } } },
+      });
+      for (const e of earlier) {
+        const priv = await privateMemberIds(e.channel);
+        for (const m of e.channel.team.memberships) if (!priv || priv.has(m.userId)) done.add(m.userId);
+      }
+    }
 
     // Mentions nominatives, puis @canal / @équipe (tous les membres) et groupes de l'administrateur.
     // Canal « Désactivé » (notifications à 3 niveaux) : ni mentions collectives ni réponses, les mentions personnelles restent.
@@ -129,6 +141,7 @@ export function notifyChannelMessage(messageId: string) {
     for (const u of members) if ((everyone || groupIds.has(u.id)) && !off.has(u.id)) mentioned.set(u.id, u);
 
     for (const u of mentioned.values()) {
+      if (done.has(u.id)) continue;
       done.add(u.id);
       const content = {
         title: `${tag(msg.important)}${author.name} vous a mentionné`,

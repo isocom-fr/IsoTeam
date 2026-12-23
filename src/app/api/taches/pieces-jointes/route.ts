@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
-import { getStorage } from "@/lib/storage";
+import { getStorage, logStorageError } from "@/lib/storage";
 import { requireCard } from "@/lib/tasks";
 import { recordAction } from "@/lib/task-events";
 import { slugify } from "@/lib/utils";
@@ -41,7 +41,7 @@ export async function POST(req: Request) {
       stored.push({ key, file });
     }
   } catch (err) {
-    await Promise.all(stored.map((s) => storage.delete(s.key).catch(() => {})));
+    await Promise.all(stored.map((s) => storage.delete(s.key).catch(logStorageError)));
     console.error(err);
     return NextResponse.json({ error: "L’envoi a échoué. Réessayez." }, { status: 500 });
   }

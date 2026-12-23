@@ -26,3 +26,8 @@ export function getStorage(): StorageProvider {
 }
 
 export type { StorageProvider };
+
+/** Échec de suppression dans le stockage : signalé dans les journaux (fichier orphelin à retrouver), sans bloquer l'action. */
+export function logStorageError(e: unknown) {
+  console.error("[stockage] suppression impossible, fichier orphelin", e);
+}

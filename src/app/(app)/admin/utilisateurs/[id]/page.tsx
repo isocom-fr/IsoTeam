@@ -77,12 +77,15 @@ async function EditUser({ params, searchParams }: PageProps<"/admin/utilisateurs
         <div className="flex justify-end"><SubmitButton pendingText="Enregistrement…">Enregistrer les accès</SubmitButton></div>
       </ActionForm>
 
-      <ActionForm action={adminResetPassword.bind(null, u.id)} className="card space-y-3 p-5" resetOnOk>
-        <h3 className="font-semibold">Réinitialiser le mot de passe</h3>
-        <label className="sr-only" htmlFor="password">Nouveau mot de passe</label>
-        <PasswordField />
-        <div className="flex justify-end"><SubmitButton className="btn btn-outline" pendingText="…">Définir ce mot de passe</SubmitButton></div>
-      </ActionForm>
+      {/* Compte supprimé : plus de mot de passe à définir (audit du 23/12/2026). */}
+      {!u.deletedAt && (
+        <ActionForm action={adminResetPassword.bind(null, u.id)} className="card space-y-3 p-5" resetOnOk>
+          <h3 className="font-semibold">Réinitialiser le mot de passe</h3>
+          <label className="sr-only" htmlFor="password">Nouveau mot de passe</label>
+          <PasswordField />
+          <div className="flex justify-end"><SubmitButton className="btn btn-outline" pendingText="…">Définir ce mot de passe</SubmitButton></div>
+        </ActionForm>
+      )}
 
       {!self && !u.deletedAt && (
         <section className="card flex flex-wrap items-center justify-between gap-3 p-5">

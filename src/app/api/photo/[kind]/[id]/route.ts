@@ -2,7 +2,7 @@ import { systemMessage } from "@/lib/chat-system";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
-import { getStorage } from "@/lib/storage";
+import { getStorage, logStorageError } from "@/lib/storage";
 import { apiUser } from "@/lib/session";
 
 /**
@@ -74,7 +74,7 @@ async function save(kind: string, id: string, photoKey: string | null) {
   if (kind === "u") await db.user.update({ where: { id }, data });
   else if (kind === "t") await db.team.update({ where: { id }, data });
   else await db.conversation.update({ where: { id }, data });
-  if (prev.photoKey && prev.photoKey !== photoKey) await getStorage().delete(prev.photoKey).catch(() => {});
+  if (prev.photoKey && prev.photoKey !== photoKey) await getStorage().delete(prev.photoKey).catch(logStorageError);
   return true;
 }
 
@@ -98,7 +98,7 @@ export async function POST(req: Request, { params }: Ctx) {
   const key = `photos/${kind}/${id}-${Date.now()}.${ext}`;
   await getStorage().put(key, buf, ext === "jpg" ? "image/jpeg" : `image/${ext}`);
   if (!(await save(kind, id, key))) {
-    await getStorage().delete(key).catch(() => {});
+    await getStorage().delete(key).catch(logStorageError);
     return NextResponse.json({ error: "Introuvable." }, { status: 404 });
   }
   if (kind === "c") await groupPhotoLine(id, "a changé l’image du groupe");

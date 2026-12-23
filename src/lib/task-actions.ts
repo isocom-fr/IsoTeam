@@ -17,7 +17,7 @@ import {
   requireProjectManager,
 } from "@/lib/tasks";
 import { bgImageKey, GRADIENTS, LABEL_COLORS } from "@/lib/task-colors";
-import { getStorage } from "@/lib/storage";
+import { getStorage, logStorageError } from "@/lib/storage";
 import type { FormState } from "@/lib/actions";
 import { notifyCard, recordAction, subscribe } from "@/lib/task-events";
 import { UserError } from "@/lib/user-error";
@@ -65,7 +65,7 @@ export async function updateProject(projectId: string, _: FormState, fd: FormDat
     where: { id: project.id },
     data: { name, description: clean(fd.get("description"), 2000) || null, background },
   });
-  if (image && background !== project.background) await getStorage().delete(image).catch(() => {});
+  if (image && background !== project.background) await getStorage().delete(image).catch(logStorageError);
   refresh();
   return { ok: "Projet enregistré." };
 }
