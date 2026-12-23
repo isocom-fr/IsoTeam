@@ -77,8 +77,9 @@ export function channelMenuItems(c: ChannelMenuData, start: (fn: () => Promise<u
     c.unread
       ? { label: "Marquer comme lu", icon: CheckCheck, onSelect: () => start(() => markChannelRead(c.channelId)) }
       : { label: "Marquer comme non lu", icon: EyeOff, hidden: true, onSelect: () => {} },
-    { label: "Modifier le canal", icon: Pencil, sep: true, onSelect: () => push(`${c.href}/about#parametres`) },
-    { label: "Gérer le canal", icon: Settings2, onSelect: () => push(`${c.href}/about`) },
+    // Renommer un canal : propriétaires de l'équipe seulement (23/12/2026).
+    { label: "Modifier le canal", icon: Pencil, sep: true, hidden: !c.isOwner, onSelect: () => push(`${c.href}/about#parametres`) },
+    { label: "Gérer le canal", icon: Settings2, sep: !c.isOwner, onSelect: () => push(`${c.href}/about`) },
     { label: "Accéder à l’équipe", icon: Users, onSelect: () => push(c.teamHref) },
     { label: "Copier le lien", icon: Link2, onSelect: () => copyUrl(c.href) },
     {

@@ -287,8 +287,8 @@ export async function createChannel(teamId: string, _: FormState, formData: Form
 
 export async function updateChannel(channelId: string, _: FormState, formData: FormData): Promise<FormState> {
   const channel = await db.channel.findUniqueOrThrow({ where: { id: channelId } });
-  const user = await requireUser();
-  await requireMember(channel.teamId, user.id);
+  // Nom et description réservés aux propriétaires de l'équipe (choix de Mat, 23/12/2026).
+  const user = await requireOwner(channel.teamId);
   await assertChannelAccess(channelId, user.id);
   const parsed = channelSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };

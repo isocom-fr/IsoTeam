@@ -78,7 +78,7 @@ async function About({ params }: { params: Promise<{ team: string; channel: stri
         )}
         <p className="text-sm text-muted">Créé le {channel.createdAt.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" })}.</p>
 
-        {membership ? (
+        {membership?.role === "OWNER" ? (
           <div id="parametres" className="scroll-mt-4"><ActionForm action={updateChannel.bind(null, channel.id)} className="card space-y-4 p-5">
             <h2 className="font-display text-lg font-bold text-ink">Paramètres du canal</h2>
             <div>
@@ -96,6 +96,7 @@ async function About({ params }: { params: Promise<{ team: string; channel: stri
           <div className="card p-5">
             <h2 className="font-display text-lg font-bold text-ink">À propos de ce canal</h2>
             <p className="mt-1 text-sm text-muted">{channel.description || "Pas de description."}</p>
+            {membership && <p className="mt-2 text-xs text-muted">Seuls les propriétaires de l’équipe peuvent renommer le canal ou changer sa description.</p>}
           </div>
         )}
 
