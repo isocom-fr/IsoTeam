@@ -37,7 +37,7 @@ async function ConversationList() {
   return (
     <ConversationListTools hasUnread={data.some((c) => c.unread > 0)} sections={sections}>
       <div className="px-2 pb-4">
-        {pinned.length > 0 && <ListGroup storageKey="pinned" title="Épinglées">{pinned.map(row)}</ListGroup>}
+        {pinned.length > 0 && <ListGroup storageKey="pinned" title="Favoris">{pinned.map(row)}</ListGroup>}
         {sections.map((s, i) => {
           const list = inSection(s.id);
           return (

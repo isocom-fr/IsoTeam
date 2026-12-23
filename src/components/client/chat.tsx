@@ -27,7 +27,7 @@ import { ComposerActions, ComposerHint, useFileDrop } from "@/components/client/
 import { useTypingPing } from "@/components/client/lotb";
 import { ScheduleBanner, useScheduledEdit } from "@/components/client/schedule";
 import { cancelScheduled, hideConversation, scheduleMessage, setConversationMuted, setConversationPinned } from "@/lib/lotb-actions";
-import { ArrowDown, ArrowUp, Bell, BellOff, CalendarPlus, CheckCheck, ChevronsUp, Eye, EyeOff, FilePen, FolderInput, FolderMinus, FolderPlus, Link2, LogOut, MessageCircle, Pencil, Pin, PinOff, Settings2, Trash2, UserPlus, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, BellOff, CalendarPlus, CheckCheck, ChevronsUp, Eye, EyeOff, FilePen, FolderInput, FolderMinus, FolderPlus, Link2, LogOut, MessageCircle, Pencil, Settings2, Star, StarOff, Trash2, UserPlus, Users } from "lucide-react";
 import { ContextArea, type MenuItem } from "@/components/client/menu";
 import { createSection, deleteSection, moveConversationToSection, moveSection, renameSection } from "@/lib/list-actions";
 import { ListSearch, useDomFilter } from "@/components/client/list-filter";
@@ -225,7 +225,7 @@ const subscribeGroups = (fn: () => void) => {
 };
 
 /**
- * Groupe repliable de la liste (Épinglées, une section personnelle, Conversations, En sourdine).
+ * Groupe repliable de la liste (Favoris, une section personnelle, Conversations, En sourdine).
  * État replié gardé sur l'appareil ; ouvert de force pendant un filtre. dropSection : cible du glisser-déposer
  * ("" = liste générale, sinon identifiant de section ; absent = pas de dépôt).
  */
@@ -383,12 +383,13 @@ function conversationRowItems(o: ConvMenuOpts): MenuItem[] {
     o.unread
       ? { label: "Marquer comme lu", icon: Eye, onSelect: () => o.start(() => markConversationRead(o.conversationId)) }
       : { label: "Marquer comme non lu", icon: EyeOff, onSelect: () => o.start(() => markConversationUnread(o.conversationId)) },
-    { label: o.pinned ? "Désépingler" : "Épingler", icon: o.pinned ? PinOff : Pin, onSelect: () => o.start(() => setConversationPinned(o.conversationId, !o.pinned)) },
-    { label: o.muted ? "Réactiver les notifications" : "Mettre en sourdine", icon: o.muted ? Bell : BellOff, onSelect: () => o.start(() => setConversationMuted(o.conversationId, !o.muted)) },
+    // Vocabulaire de Teams (lot G) : « Favoris » plutôt qu'« Épinglées ».
+    { label: o.pinned ? "Retirer des favoris" : "Ajouter aux favoris", icon: o.pinned ? StarOff : Star, onSelect: () => o.start(() => setConversationPinned(o.conversationId, !o.pinned)) },
     sectionItems(o),
+    { label: o.muted ? "Activer le son" : "Désactiver le son", icon: o.muted ? Bell : BellOff, onSelect: () => o.start(() => setConversationMuted(o.conversationId, !o.muted)) },
     { label: "Copier le lien", icon: Link2, onSelect: () => copyConversationLink(o.conversationId) },
-    { label: "Masquer", icon: EyeOff, sep: true, onSelect: () => o.start(() => hideConversation(o.conversationId)) },
     leaveItem(o),
+    { label: "Masquer", icon: EyeOff, sep: !o.isGroup, onSelect: () => o.start(() => hideConversation(o.conversationId)) },
   ];
 }
 

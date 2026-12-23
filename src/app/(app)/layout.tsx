@@ -144,7 +144,7 @@ async function UserMenu() {
         />
         <WorkLocationRow location={status.location} />
         <div className="mt-3 space-y-0.5 border-t border-line pt-2 text-sm">
-          <Link href="/compte" className="block rounded px-2 py-1.5 hover:bg-paper">Afficher le compte</Link>
+          <Link href="/compte" className="block rounded px-2 py-1.5 hover:bg-paper">Paramètres</Link>
           <Link href="/enregistres" className="block rounded px-2 py-1.5 hover:bg-paper">Éléments enregistrés</Link>
           {user.role === "ADMIN" && <Link href="/admin" className="block rounded px-2 py-1.5 hover:bg-paper">Administration</Link>}
         </div>

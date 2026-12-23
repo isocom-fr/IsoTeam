@@ -155,7 +155,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
       <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
       <PinnedBar
-        items={pinned.map((p) => ({ id: p.id, href: `${base}/fil/${p.id}`, author: p.author.name, text: p.subject || plainText(p.body).slice(0, 140) }))}
+        items={pinned.map((p) => ({ id: p.id, href: `${base}/fil/${p.id}`, author: p.author.name, text: p.subject || plainText(p.body).slice(0, 140), at: p.createdAt.toISOString(), kind: "message" as const }))}
       />
       <div data-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-paper">
         <div className="mx-auto max-w-[920px] space-y-4 px-3 py-4 sm:px-6">

@@ -8,7 +8,7 @@ export default function ConversationsHome() {
         title="Vos conversations"
         action={<Link href="/conversations/new" className="btn btn-primary">Nouveau message</Link>}
       >
-        Échangez en privé avec un collègue ou un petit groupe, en dehors des canaux d’équipe.
+        Messages directs avec un collègue ou un petit groupe.
       </EmptyState>
     </div>
   );
