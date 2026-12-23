@@ -45,7 +45,6 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
   const jours = Math.min(360, Math.max(30, Number(typeof sp.jours === "string" ? sp.jours : 30) || 30));
   const all = await loadActivity(user, { days: jours });
   const items = all.filter((i) => keep(i, filtre));
-  const unreadCount = all.filter((i) => !i.read).length;
   // À l'ouverture d'un fil, ses notifications non lues passent en lu.
   const openedKeys = fil ? all.filter((i) => i.threadId === fil && !i.read).map((i) => i.key) : [];
   const selected = fil ?? null;
@@ -60,7 +59,7 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
         <div className="px-4 pb-2 pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h1 className="screen-title">Activité</h1>
-            <ActivityTools hasUnread={unreadCount > 0} />
+            <ActivityTools />
           </div>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {FILTERS.map(([v, l]) => (

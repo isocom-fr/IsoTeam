@@ -183,7 +183,7 @@ export async function ConversationView({
 
       <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
-      <PinnedBar items={pinned.map((p) => ({ id: p.id, href: `#msg-${p.id}`, author: p.author.name, text: plainText(p.body).slice(0, 140) }))} />
+      <PinnedBar items={pinned.map((p) => ({ id: p.id, href: `#msg-${p.id}`, author: p.author.name, text: plainText(p.body).slice(0, 140), at: p.createdAt.toISOString(), kind: "chat" as const }))} />
       <div data-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-canvas">
         <div className="mx-auto flex max-w-[798px] flex-col px-3 py-4 sm:px-6">
           {olderHref ? (
@@ -221,7 +221,7 @@ export async function ConversationView({
             const seen = mine ? seenBy(m.createdAt) : [];
             const allSeen = readers.length > 0 && seen.length === readers.length;
             return (
-              <div key={m.id} id={`msg-${m.id}`} data-at={m.createdAt.getTime()} data-other={mine ? undefined : "1"} data-own={mine && !m.deletedAt ? m.id : undefined} data-focus={focusId === m.id || undefined} className={`msg-gap scroll-mt-16 rounded-lg transition-colors data-[focus]:bg-coral/10 data-[focus]:ring-2 data-[focus]:ring-coral/40 ${grouped ? "mt-0.5" : "mt-3"}`}>
+              <div key={m.id} id={`msg-${m.id}`} data-at={m.createdAt.getTime()} data-other={mine ? undefined : "1"} data-own={mine && !m.deletedAt ? m.id : undefined} data-focus={focusId === m.id || undefined} className={`msg-gap scroll-mt-16 rounded-lg transition-colors data-[focus]:bg-navy-50/60 ${grouped ? "mt-0.5" : "mt-3"}`}>
                 {newDay && (
                   <p className="my-3 text-center text-[12px] text-muted">{days[i]}</p>
                 )}

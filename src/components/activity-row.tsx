@@ -26,23 +26,23 @@ const KIND_ICON: Partial<Record<Item["kind"], LucideIcon>> = {
 
 /** Pastille du type de notification, posée en bas à droite de l'avatar, comme dans Teams. */
 function KindBadge({ i }: { i: Item }) {
-  const base = "absolute -bottom-0.5 -right-1 flex h-[18px] w-[18px] items-center justify-center rounded-full ring-2 ring-panel";
+  const base = "absolute -bottom-1 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full ring-2 ring-panel";
   if (i.kind === "reaction" && i.emoji)
     return (
       <span className={`${base} bg-white`} aria-hidden>
-        <Emoji e={i.emoji} size={12} />
+        <Emoji e={i.emoji} size={15} />
       </span>
     );
   if (i.kind === "mention")
     return (
-      <span className={`${base} bg-coral-50 text-[11px] font-bold leading-none text-coral-700`} aria-hidden>
+      <span className={`${base} bg-coral-50 text-[14px] font-bold leading-none text-coral-700`} aria-hidden>
         @
       </span>
     );
   const Icon = KIND_ICON[i.kind] ?? MessagesSquare;
   return (
     <span className={`${base} bg-navy-50 text-navy`} aria-hidden>
-      <Icon size={11} strokeWidth={2} />
+      <Icon size={14} strokeWidth={2} />
     </span>
   );
 }

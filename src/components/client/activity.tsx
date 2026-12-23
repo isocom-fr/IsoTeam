@@ -14,7 +14,7 @@ import { useDomFilter } from "@/components/client/list-filter";
  * En-tête de la liste Activité (lot D2) : « … » avec Tout marquer comme lu et Paramètres de notification,
  * puis la loupe pour filtrer la liste (ordre de Teams, lot F).
  */
-export function ActivityTools({ hasUnread }: { hasUnread: boolean }) {
+export function ActivityTools() {
   const [, start] = useTransition();
   const router = useRouter();
   const [searching, setSearching] = useState(false);
@@ -29,13 +29,26 @@ export function ActivityTools({ hasUnread }: { hasUnread: boolean }) {
   useEffect(() => {
     if (searching) input.current?.focus();
   }, [searching]);
+  // Maj+Échap : tout marquer comme lu (hors saisie de texte).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !e.shiftKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea, [contenteditable=true]")) return;
+      e.preventDefault();
+      start(() => markAllActivityRead());
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   return (
     <>
       <span className="flex items-center gap-0.5">
         <MoreMenu
           label="Options de l’activité"
           items={[
-            { label: "Tout marquer comme lu", icon: CheckCheck, hidden: !hasUnread, onSelect: () => start(() => markAllActivityRead()) },
+            // Toujours proposé, comme dans Teams (lot G) ; raccourci Maj+Échap.
+            { label: "Tout marquer comme lu", icon: CheckCheck, kbd: "Maj+Échap", onSelect: () => start(() => markAllActivityRead()) },
             { label: "Paramètres de notification", icon: Settings2, onSelect: () => router.push("/compte#notif") },
           ]}
         />
