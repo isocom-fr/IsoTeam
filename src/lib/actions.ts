@@ -200,7 +200,8 @@ export async function addMember(teamId: string, _: FormState, formData: FormData
   const owner = await requireOwner(teamId);
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const target = await db.user.findUnique({ where: { email } });
-  if (!target) return { error: "Aucun compte IsoTeams n’existe avec cette adresse." };
+  if (!target) return { error: "Aucun compte IsoTeams n’existe avec cette adresse. Choisissez la personne dans la liste proposée." };
+  if (!target.active) return { error: `Le compte de ${target.name} est désactivé.` };
   const exists = await db.membership.findUnique({ where: { userId_teamId: { userId: target.id, teamId } } });
   if (exists) return { error: `${target.name} fait déjà partie de l’équipe.` };
   await db.membership.create({ data: { userId: target.id, teamId } });

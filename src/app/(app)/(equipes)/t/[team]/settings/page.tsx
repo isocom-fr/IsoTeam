@@ -9,6 +9,7 @@ import { ActionForm, ConfirmAction, SubmitButton } from "@/components/client/for
 import { TeamFields } from "@/components/team-fields";
 import { MobileBack } from "@/components/team-bits";
 import { LocalTime } from "@/components/client/misc";
+import { MemberPicker } from "@/components/client/member-picker";
 
 async function Settings({ params }: { params: Promise<{ team: string }> }) {
   const { team: slug } = await params;
@@ -16,7 +17,7 @@ async function Settings({ params }: { params: Promise<{ team: string }> }) {
   const { team, membership } = await getTeamForUser(slug, user.id);
   if (!membership) notFound();
   const isOwner = membership.role === "OWNER";
-  const [members, events] = await Promise.all([
+  const [members, events, candidates] = await Promise.all([
     db.membership.findMany({
       where: { teamId: team.id },
       include: { user: true },
@@ -29,6 +30,10 @@ async function Settings({ params }: { params: Promise<{ team: string }> }) {
       take: 200,
       include: { actor: { select: { name: true } }, target: { select: { name: true } } },
     }),
+    // « Ajouter un membre » : comptes actifs pas encore dans l'équipe (lot G).
+    isOwner
+      ? db.user.findMany({ where: { active: true, memberships: { none: { teamId: team.id } } }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true, avatarColor: true } })
+      : Promise.resolve([]),
   ]);
   const eventText = (e: (typeof events)[number]) => {
     const who = e.target?.name ?? "Une personne";
@@ -73,8 +78,8 @@ async function Settings({ params }: { params: Promise<{ team: string }> }) {
         {isOwner && (
           <ActionForm action={addMember.bind(null, team.id)} className="mt-3" resetOnOk>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <label className="sr-only" htmlFor="email">Adresse e-mail de la personne à ajouter</label>
-              <input className="input" id="email" name="email" type="email" required placeholder="Ajouter quelqu’un avec son adresse e-mail IsoTeams" />
+              <label className="sr-only" htmlFor="email">Personne à ajouter (nom ou adresse e-mail)</label>
+              <MemberPicker people={candidates.map((c) => ({ id: c.id, name: c.name, email: c.email, color: c.avatarColor }))} />
               <SubmitButton pendingText="Ajout…">Ajouter</SubmitButton>
             </div>
           </ActionForm>
