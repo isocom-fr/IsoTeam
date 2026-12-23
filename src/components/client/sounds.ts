@@ -17,7 +17,14 @@ const PATTERNS: Record<string, Note[]> = {
   goutte: [{ f: 1400, at: 0, dur: 0.18, to: 600, vol: 0.2 }],
   ping: [{ f: 1760, at: 0, dur: 0.25, type: "triangle", vol: 0.14 }],
   douceur: [{ f: 523.25, at: 0, dur: 0.5, vol: 0.12 }, { f: 659.25, at: 0.15, dur: 0.5, vol: 0.12 }, { f: 783.99, at: 0.3, dur: 0.6, vol: 0.12 }],
-  tambour: [{ f: 180, at: 0, dur: 0.12, type: "square", vol: 0.08, to: 90 }, { f: 220, at: 0.14, dur: 0.12, type: "square", vol: 0.08, to: 110 }],
+  // Lot G : l'ancien tambour (180 Hz) tombait sous ce que restituent les haut-parleurs d'un portable ; deux coups
+  // plus aigus et plus forts, avec une harmonique pour qu'on l'entende partout.
+  tambour: [
+    { f: 340, at: 0, dur: 0.16, type: "triangle", vol: 0.45, to: 130 },
+    { f: 680, at: 0, dur: 0.06, type: "sine", vol: 0.12, to: 260 },
+    { f: 420, at: 0.17, dur: 0.18, type: "triangle", vol: 0.45, to: 150 },
+    { f: 840, at: 0.17, dur: 0.06, type: "sine", vol: 0.12, to: 300 },
+  ],
 };
 
 export function playSound(id: string) {
