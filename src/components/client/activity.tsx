@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { BellRing, CheckCheck, Eye, EyeOff, Search, Settings2, Trash2, BellOff, X } from "lucide-react";
+import { BellRing, CheckCheck, Eye, EyeOff, MoveHorizontal, Search, Settings2, Trash2, BellOff, X } from "lucide-react";
 import { dismissActivity, markAllActivityRead, setActivityRead } from "@/lib/actions";
 import { setChannelNotifLevel } from "@/lib/channel-actions";
 import { setConversationMuted } from "@/lib/lotb-actions";
@@ -10,6 +10,7 @@ import { CHANNEL_NOTIF_LEVELS } from "@/lib/channel-notif";
 import { ContextArea, MoreMenu, type MenuItem } from "@/components/client/menu";
 import { useDomFilter } from "@/components/client/list-filter";
 import { safely } from "@/components/client/toast";
+import { SwipeOptionsDialog } from "@/components/client/activity-swipe";
 
 /**
  * En-tête de la liste Activité (lot D2) : « … » avec Tout marquer comme lu et Paramètres de notification,
@@ -19,6 +20,7 @@ export function ActivityTools() {
   const [, start] = useTransition();
   const router = useRouter();
   const [searching, setSearching] = useState(false);
+  const [swipeOptions, setSwipeOptions] = useState(false);
   const [query, setQuery] = useState("");
   const root = useRef<HTMLElement | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -50,9 +52,11 @@ export function ActivityTools() {
           items={[
             // Toujours proposé, comme dans Teams (lot G) ; raccourci Maj+Échap.
             { label: "Tout marquer comme lu", icon: CheckCheck, kbd: "Maj+Échap", onSelect: () => start(async () => void (await safely(() => markAllActivityRead()))) },
+            { label: "Options de balayage", icon: MoveHorizontal, onSelect: () => setSwipeOptions(true) },
             { label: "Paramètres de notification", icon: Settings2, onSelect: () => router.push("/compte#notif") },
           ]}
         />
+        {swipeOptions && <SwipeOptionsDialog onClose={() => setSwipeOptions(false)} />}
         <button type="button" onClick={() => { setSearching(!searching); setQuery(""); }} aria-expanded={searching} className="rounded p-1 text-muted hover:bg-black/5 hover:text-text" aria-label="Filtrer les notifications" title="Filtrer les notifications">
           <Search size={18} aria-hidden />
         </button>

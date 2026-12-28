@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { loadActivity, type ActivityItem as Item } from "@/lib/activity";
 import { ActivityTools, MarkActivityRead, ActivityItemMenu } from "@/components/client/activity";
+import { SwipeRow } from "@/components/client/activity-swipe";
 import { requireUser } from "@/lib/session";
 import { EmptyState, PageSkeleton } from "@/components/ui";
 import { ActivityRow } from "@/components/activity-row";
@@ -96,9 +97,11 @@ async function Activity({ searchParams }: { searchParams: PageProps<"/activite">
             return (
               <li key={i.key} data-row data-filter-text={`${i.who.name} ${i.text} ${i.team} ${i.channel}`} data-unread={!i.read || undefined} className="group/item relative">
                 <ActivityItemMenu activityKey={i.key} read={i.read} channelId={i.channelId} conversationId={i.conversationId ?? (i.threadId.startsWith("c:") ? i.threadId.slice(2) : undefined)}>
-                <Link href={href(filtre, i.threadId, i.messageId)} className="block">
-                  <ActivityRow i={i} active={active} />
-                </Link>
+                <SwipeRow activityKey={i.key} read={i.read}>
+                  <Link href={href(filtre, i.threadId, i.messageId)} className="block">
+                    <ActivityRow i={i} active={active} />
+                  </Link>
+                </SwipeRow>
                 </ActivityItemMenu>
               </li>
             );

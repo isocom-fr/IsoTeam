@@ -99,6 +99,8 @@ model User {
   notifSound          String                 @default("carillon")
   /// Agendas masqués du bloc « Mes événements à venir » de l'Accueil (identifiants Google ou « ics:<id> », lot G)
   homeHiddenCalendars String[]               @default([])
+  /// Blocs de l'Accueil choisis par la personne (« Personnaliser l'Accueil », lot L2) : { order, hidden } ; vide = tous, ordre par défaut
+  homeLayout          Json?
   tabFlash            Boolean                @default(true)
   /// Message de statut affiché en bandeau à quiconque m'écrit
   statusShowOnWrite   Boolean                @default(false)

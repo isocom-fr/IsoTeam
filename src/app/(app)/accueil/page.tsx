@@ -18,6 +18,8 @@ import { effectivePresence, PRESENCES } from "@/lib/presence";
 import { currentStatus } from "@/lib/status";
 import { todayAbsences, withAbsence } from "@/lib/absences";
 import { HomeCalendarsPicker } from "@/components/client/home-calendars";
+import { HomeCustomize } from "@/components/client/home-customize";
+import { normalizeHomeLayout, visibleHomeBlocks, type HomeBlockId } from "@/lib/home-layout";
 import { dueState, myCardsWhere } from "@/lib/tasks";
 import { projectBackground } from "@/lib/task-colors";
 import { channelLabel } from "@/components/channel-header";
@@ -440,9 +442,39 @@ async function Greeting() {
   const hour = Number(new Intl.DateTimeFormat("fr-FR", { timeZone: TZ, hour: "numeric", hourCycle: "h23" }).format(new Date()));
   const hello = hour >= 18 ? "Bonsoir" : "Bonjour";
   return (
-    <div className="mb-5">
-      <h1 className="font-display text-2xl font-bold text-navy">{hello} {user.name.split(" ")[0]}</h1>
-      <p className="text-sm text-muted first-letter:uppercase">{fmtDayLong.format(new Date())}</p>
+    <div className="mb-5 flex items-start gap-3">
+      <div className="min-w-0 flex-1">
+        <h1 className="font-display text-2xl font-bold text-navy">{hello} {user.name.split(" ")[0]}</h1>
+        <p className="text-sm text-muted first-letter:uppercase">{fmtDayLong.format(new Date())}</p>
+      </div>
+      <HomeCustomize layout={normalizeHomeLayout(user.homeLayout)} />
+    </div>
+  );
+}
+
+/* ---------- Blocs, dans l'ordre choisi par la personne (« Personnaliser l'Accueil », lot L2) ---------- */
+
+const BLOCKS: Record<HomeBlockId, () => Promise<React.ReactNode>> = {
+  evenements: UpcomingEvents,
+  messages: UnreadMessages,
+  taches: MyCards,
+  mentions: Mentions,
+  mails: MailBlock,
+  equipe: TeamToday,
+};
+
+async function HomeBlocks() {
+  const user = await requireUser();
+  const shown = visibleHomeBlocks(normalizeHomeLayout(user.homeLayout));
+  if (!shown.length) {
+    return <p className="card p-6 text-center text-sm text-muted">Tous les blocs sont masqués. Rouvrez « … » puis « Personnaliser l’Accueil » pour en afficher.</p>;
+  }
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      {shown.map((id) => {
+        const Block = BLOCKS[id];
+        return <Suspense key={id} fallback={<BlockSkeleton />}><Block /></Suspense>;
+      })}
     </div>
   );
 }
@@ -457,14 +489,9 @@ export default function Accueil() {
         <Suspense fallback={null}>
           <AcksToConfirm />
         </Suspense>
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Suspense fallback={<BlockSkeleton />}><UpcomingEvents /></Suspense>
-          <Suspense fallback={<BlockSkeleton />}><UnreadMessages /></Suspense>
-          <Suspense fallback={<BlockSkeleton />}><MyCards /></Suspense>
-          <Suspense fallback={<BlockSkeleton />}><Mentions /></Suspense>
-          <Suspense fallback={<BlockSkeleton />}><MailBlock /></Suspense>
-          <Suspense fallback={<BlockSkeleton />}><TeamToday /></Suspense>
-        </div>
+        <Suspense fallback={<div className="grid gap-4 lg:grid-cols-2"><BlockSkeleton /><BlockSkeleton /><BlockSkeleton /><BlockSkeleton /></div>}>
+          <HomeBlocks />
+        </Suspense>
       </div>
     </div>
   );

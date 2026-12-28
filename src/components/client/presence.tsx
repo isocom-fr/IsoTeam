@@ -12,6 +12,8 @@ import { Briefcase, ChevronRight, Mail, MessageCircle, Phone, SendHorizontal } f
 /* ---------- Présence : une seule requête groupée pour tous les avatars de la page, relue chaque minute ---------- */
 
 const values = new Map<string, PresenceKey>();
+/** Personnes « Absent du bureau » aujourd'hui (absence planifiée, lot L2). */
+const ooo = new Set<string>();
 const listeners = new Map<string, Set<() => void>>();
 let pending = new Set<string>();
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -22,9 +24,13 @@ async function load(ids: string[]) {
     try {
       const r = await fetch(`/api/presence?ids=${ids.slice(i, i + 200).join(",")}`, { cache: "no-store" });
       if (!r.ok) continue;
-      const data = (await r.json()) as Record<string, PresenceKey>;
+      const { _ooo, ...data } = (await r.json()) as Record<string, PresenceKey> & { _ooo?: string[] };
+      const away = new Set(_ooo ?? []);
       for (const [id, p] of Object.entries(data)) {
-        if (values.get(id) === p) continue;
+        const wasOoo = ooo.has(id);
+        if (away.has(id)) ooo.add(id);
+        else ooo.delete(id);
+        if (values.get(id) === p && wasOoo === away.has(id)) continue;
         values.set(id, p);
         listeners.get(id)?.forEach((fn) => fn());
       }
@@ -72,6 +78,25 @@ export function usePresence(id: string) {
   );
 }
 
+/** « Absent du bureau » aujourd'hui (absence planifiée en cours, télétravail exclu). */
+export function useOutOfOffice(id: string) {
+  return useSyncExternalStore(
+    (fn) => subscribe(id, fn),
+    () => ooo.has(id),
+    () => false,
+  );
+}
+
+/** Pastille « Absent du bureau » de Teams : cercle violet et flèche vers la gauche. */
+export function OutOfOfficeIcon({ size = 12 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden className="rounded-full bg-white ring-2 ring-white">
+      <circle cx="8" cy="8" r="6.5" fill="none" stroke="#b4009e" strokeWidth="2" />
+      <path d="M11 8H5.4m2.4-2.6L5.2 8l2.6 2.6" fill="none" stroke="#b4009e" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 /** Pastille de présence, comme dans Teams (vert, rouge, jaune, gris). */
 export function PresenceIcon({ presence, size = 12, ring = true }: { presence: PresenceKey; size?: number; ring?: boolean }) {
   const c = PRESENCES[presence].color;
@@ -98,11 +123,13 @@ export function PresenceIcon({ presence, size = 12, ring = true }: { presence: P
 /** Pastille posée en bas à droite d'un avatar. */
 export function PresenceDot({ id, size }: { id: string; size: number }) {
   const p = usePresence(id);
+  const away = useOutOfOffice(id);
   if (!p) return null;
   const s = Math.max(10, Math.round(size * 0.34));
+  // Absence planifiée en cours : la pastille violette remplace la présence, comme dans Teams (lot L2).
   return (
-    <span className="pointer-events-none absolute -bottom-px -right-px leading-none" title={PRESENCES[p].label}>
-      <PresenceIcon presence={p} size={s} />
+    <span className="pointer-events-none absolute -bottom-px -right-px leading-none" title={away ? `Absent du bureau (${PRESENCES[p].label})` : PRESENCES[p].label}>
+      {away ? <OutOfOfficeIcon size={s} /> : <PresenceIcon presence={p} size={s} />}
     </span>
   );
 }
