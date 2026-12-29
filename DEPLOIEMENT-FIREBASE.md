@@ -32,6 +32,21 @@ gcloud auth application-default login          # compte ayant le rôle Client Cl
 # dans un autre terminal, à la racine du dépôt :
 DATABASE_URL='postgresql://isoteams:MOT_DE_PASSE@127.0.0.1:5432/isoteams' npx prisma migrate deploy
 ```
+Depuis Cloud Shell, `bash scripts/migrate-prod.sh` fait la même chose sans afficher le mot de passe.
+
+**Ordre à respecter à chaque mise en ligne qui contient une migration** :
+1. Se placer sur la branche à mettre en ligne (`git switch <branche>`, `git pull`) : lancé depuis `main`, le script ne voit pas les nouvelles migrations. Il affiche la branche utilisée.
+2. Faire une sauvegarde de la base (ci-dessous).
+3. Appliquer les migrations.
+4. Fusionner dans `main` : le site se met à jour seul. L'inverse (le code avant la migration) met toutes les pages en erreur.
+
+### Sauvegardes et retour en arrière
+- Sauvegarde manuelle avant une migration, avec `pg_dump` de la **même version majeure** que la base (18), à travers le tunnel : `pg_dump "$DATABASE_URL" --format=custom --file=isoteams-AAAA-MM-JJ.dump`. Restauration : `pg_restore --clean --if-exists --no-owner --dbname "$DATABASE_URL" fichier.dump`.
+- Sauvegardes automatiques et restauration à un instant donné : Console Google Cloud > SQL > instance > Sauvegardes. Pendant l'essai gratuit de Firebase SQL Connect, les activer met fin à l'essai : vérifier avant d'agir (https://firebase.google.com/docs/sql-connect/pricing).
+- Les fichiers déposés sont dans Cloud Storage, pas dans la base : activer la suppression réversible (« soft delete ») ou la gestion des versions sur le bucket.
+- Revenir à la version précédente du site : Console Firebase > App Hosting > Déploiements > Restaurer. Les migrations ne sont pas défaites ; elles sont écrites pour que l'ancien code continue de fonctionner.
+- Couper la mise en ligne automatique : Console Firebase > App Hosting > Paramètres > Déploiement > déploiements automatiques.
+
 Le même tunnel sert pour `npm run admin:create` (§5). Ne jamais lancer `npm run db:exemple` sur la base de production.
 Source : https://cloud.google.com/sql/docs/postgres/connect-auth-proxy
 

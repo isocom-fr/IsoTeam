@@ -234,12 +234,14 @@ export function CardModal({
   const [moveBoard, setMoveBoard] = useState(boardId);
   const [moveList, setMoveList] = useState(card.listId);
   const [copied, setCopied] = useState(false);
-  const close = () => router.push(closeHref, { scroll: false });
+  // replace : le bouton Retour ne rouvre plus la carte qu'on vient de fermer.
+  const close = () => router.replace(closeHref, { scroll: false });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Échap ferme d'abord une fenêtre ouverte dans la carte (étiquettes, membres…), puis la carte.
-      if (e.key === "Escape" && !document.querySelector("[aria-modal] [role=dialog]")) router.push(closeHref, { scroll: false });
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelectorAll("[role=dialog], [role=menu]").length > 1) return;
+      router.replace(closeHref, { scroll: false });
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -260,7 +262,7 @@ export function CardModal({
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-0 sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div role="dialog" aria-modal="true" aria-labelledby="card-title" className="relative flex min-h-full w-full max-w-4xl flex-col bg-white shadow-2xl sm:min-h-0 sm:flex-row sm:rounded-xl">
-        <Link href={closeHref} scroll={false} aria-label="Fermer la carte" className="absolute right-3 top-3 z-10 rounded p-1.5 text-muted hover:bg-black/5">
+        <Link href={closeHref} replace scroll={false} aria-label="Fermer la carte" className="absolute right-3 top-3 z-10 rounded p-1.5 text-muted hover:bg-black/5">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </Link>
         <div className="min-w-0 flex-1 p-5 sm:p-6">

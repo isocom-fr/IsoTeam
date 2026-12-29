@@ -3,6 +3,8 @@
 import { useActionState, useState } from "react";
 import { saveStatus } from "@/lib/actions";
 import { LocalTime } from "@/components/client/misc";
+import { guarded } from "@/components/client/use-safe-transition";
+import { keepValues } from "@/components/client/forms";
 
 /** Message de statut (avec durée) et lieu de travail du jour, dans le menu du compte. */
 export function StatusForm({
@@ -25,11 +27,17 @@ export function StatusForm({
   withLocation?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [state, action, pending] = useActionState(async (prev: Awaited<ReturnType<typeof saveStatus>>, fd: FormData) => {
-    const res = await saveStatus(prev, fd);
-    if (res?.ok) setOpen(false);
-    return res;
-  }, undefined);
+  const [state, action, pending] = useActionState(
+    guarded(
+      async (prev: Awaited<ReturnType<typeof saveStatus>>, fd: FormData) => {
+        const res = await saveStatus(prev, fd);
+        if (res?.ok) setOpen(false);
+        return res;
+      },
+      (error): Awaited<ReturnType<typeof saveStatus>> => ({ error }),
+    ),
+    undefined,
+  );
   const locLabel = locations.find(([v]) => v === location)?.[1];
 
   if (!open)
@@ -48,7 +56,7 @@ export function StatusForm({
     );
 
   return (
-    <form action={action} className="mt-3 space-y-2 rounded-md border border-line p-2.5">
+    <form action={action} onReset={keepValues} className="mt-3 space-y-2 rounded-md border border-line p-2.5">
       <label className="block text-xs font-semibold" htmlFor="statusMessage">Message de statut</label>
       <input id="statusMessage" name="statusMessage" defaultValue={message} maxLength={120} placeholder="Ex. En rendez-vous client jusqu’à 15 h" className="input" autoFocus />
       <label className="block text-xs font-semibold" htmlFor="duration">Effacer le message après</label>

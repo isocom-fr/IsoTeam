@@ -54,7 +54,7 @@ export function ActivityTools() {
             // Toujours proposé, comme dans Teams (lot G) ; raccourci Maj+Échap.
             { label: "Tout marquer comme lu", icon: CheckCheck, kbd: "Maj+Échap", onSelect: () => start(async () => void (await safely(() => markAllActivityRead()))) },
             { label: "Options de balayage", icon: MoveHorizontal, onSelect: () => setSwipeOptions(true) },
-            { label: "Paramètres de notification", icon: Settings2, onSelect: () => router.push("/compte#notif") },
+            { label: "Paramètres de notification", icon: Settings2, onSelect: () => router.push("/compte?section=notifications") },
           ]}
         />
         {swipeOptions && <SwipeOptionsDialog onClose={() => setSwipeOptions(false)} />}
@@ -82,15 +82,24 @@ export function ActivityTools() {
   );
 }
 
-/** Passe en lu les notifications du fil ouvert, une fois à l'ouverture (« marquer comme non lu » reste possible ensuite). */
+/** Passe en lu les notifications du fil ouvert, chacune une seule fois (« marquer comme non lu » reste possible ensuite). */
 export function MarkActivityRead({ threadId, keys }: { threadId: string; keys: string[] }) {
-  const latest = useRef(keys);
+  const done = useRef<{ threadId: string; keys: Set<string> }>({ threadId, keys: new Set() });
+  const list = keys.join("\n");
   useEffect(() => {
-    latest.current = keys;
-  });
-  useEffect(() => {
-    if (latest.current.length) setActivityRead(latest.current, true).catch(() => {});
-  }, [threadId]);
+    if (done.current.threadId !== threadId) done.current = { threadId, keys: new Set() };
+    // Aussi les réponses arrivées pendant que le fil est ouvert (audit du 28/12/2026), si la page est regardée.
+    const mark = () => {
+      if (document.visibilityState !== "visible") return;
+      const fresh = list.split("\n").filter((k) => k && !done.current.keys.has(k));
+      if (!fresh.length) return;
+      for (const k of fresh) done.current.keys.add(k);
+      setActivityRead(fresh, true).catch(() => {});
+    };
+    mark();
+    document.addEventListener("visibilitychange", mark);
+    return () => document.removeEventListener("visibilitychange", mark);
+  }, [threadId, list]);
   return null;
 }
 
@@ -126,7 +135,7 @@ export function ActivityItemMenu({
       label: "Gérer les notifications",
       icon: Settings2,
       sep: true,
-      children: [...manage, { label: "Paramètres de notification", icon: Settings2, sep: manage.length > 0, onSelect: () => router.push("/compte#notif") }],
+      children: [...manage, { label: "Paramètres de notification", icon: Settings2, sep: manage.length > 0, onSelect: () => router.push("/compte?section=notifications") }],
     },
   ];
   return (

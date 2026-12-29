@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { sendTestPush } from "@/lib/admin-actions";
 import { errorText } from "@/lib/user-error";
+import { errorOf } from "@/lib/read-json";
 
 type State = "unsupported" | "ios-browser" | "denied" | "off" | "on" | "loading";
 
@@ -16,7 +17,9 @@ function keyBytes(base64url: string) {
 }
 
 async function save(sub: PushSubscription) {
-  await fetch("/api/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sub.toJSON()) });
+  const r = await fetch("/api/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sub.toJSON()) });
+  // Refusé par le serveur : ne pas annoncer « Activées sur cet appareil » (audit du 28/12/2026).
+  if (!r.ok) throw new Error(await errorOf(r, "IsoTeams n’a pas pu enregistrer cet appareil. Réessayez."));
 }
 
 /** État des notifications système sur CET appareil, et actions Activer / Désactiver. */
@@ -33,8 +36,14 @@ function usePush(vapidKey: string) {
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription();
     if (sub && Notification.permission === "granted") {
-      await save(sub).catch(() => {}); // garde l'abonnement à jour côté serveur (iOS peut le renouveler)
-      setState("on");
+      // Garde l'abonnement à jour côté serveur (iOS peut le renouveler) ; hors ligne, l'ancien enregistrement reste valable.
+      try {
+        await save(sub);
+        setState("on");
+      } catch (e) {
+        if (!(e instanceof TypeError)) setError(errorText(e, "Appareil non enregistré."));
+        setState(e instanceof TypeError ? "on" : "off");
+      }
     } else setState("off");
   }, []);
 
@@ -130,7 +139,7 @@ export function PushDeviceCard({ vapidKey, devices }: { vapidKey: string; device
   const [test, setTest] = useState<string | null>(null);
   const runTest = async () => {
     setTest("Envoi…");
-    const r = await sendTestPush();
+    const r = await sendTestPush().catch(() => ({ ok: undefined, error: "Envoi impossible. Vérifiez la connexion." }));
     setTest(r?.ok ?? r?.error ?? null);
   };
   const text: Record<State, string> = {

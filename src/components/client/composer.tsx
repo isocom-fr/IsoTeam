@@ -420,7 +420,7 @@ export function ReplyBox({ channelId, parentId, mentions, me }: { channelId: str
     );
   return (
     <div className="px-3 py-2.5">
-      <Composer channelId={channelId} parentId={parentId} mentions={mentions} placeholder="Répondre dans le thread" autoFocus />
+      <Composer channelId={channelId} parentId={parentId} mentions={mentions} placeholder="Répondre dans le fil" autoFocus />
     </div>
   );
 }

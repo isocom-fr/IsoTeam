@@ -20,6 +20,7 @@ import { getStorage, logStorageError } from "@/lib/storage";
 import type { FormState } from "@/lib/actions";
 import type { Prisma } from "@prisma/client";
 import { boardAudience, notifyCard, recordAction, subscribe } from "@/lib/task-events";
+import { notifyInfo } from "@/lib/notify";
 import { UserError } from "@/lib/user-error";
 
 const refresh = () => revalidatePath("/taches", "layout");
@@ -176,7 +177,15 @@ export async function setBoardMember(boardId: string, userId: string, role: "EDI
   } else {
     const target = await db.user.findFirst({ where: { id: userId, active: true } });
     if (!target) throw new UserError("Cette personne n’existe pas ou est désactivée.");
+    const already = await db.taskBoardMember.count({ where: { boardId, userId } });
     await db.taskBoardMember.upsert({ where: { boardId_userId: { boardId, userId } }, create: { boardId, userId, role }, update: { role } });
+    if (!already && userId !== user.id)
+      notifyInfo([userId], {
+        title: `${user.name} vous a ajouté à un tableau de tâches`,
+        intro: `${access.project.name} › ${access.board.name}, ${role === "EDITOR" ? "en modification" : "en lecture"}.`,
+        cta: "Ouvrir le tableau",
+        href: `/taches/b/${boardId}`,
+      });
   }
   refresh();
 }

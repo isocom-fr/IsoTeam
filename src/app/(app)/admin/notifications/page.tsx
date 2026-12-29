@@ -19,8 +19,18 @@ async function Policies() {
     Promise.all(DEVICE_CHANNELS.map((c) => db.user.count({ where: { active: true, NOT: { [c.field]: null } } }))),
     db.pushSubscription.groupBy({ by: ["userId"], _count: true }).then((r) => ({ people: r.length, total: r.reduce((n, x) => n + x._count, 0) })),
   ]);
+  // Messagerie en panne : visible ici (audit du 28/12/2026 : les e-mails étaient abandonnés sans que personne le sache).
+  const [stuck, lastFailure] = await Promise.all([
+    db.emailOutbox.groupBy({ by: ["userId"], where: { sentAt: null, attempts: { gte: 3 } }, _count: true }).then((r) => r.reduce((n, x) => n + x._count, 0)),
+    db.emailOutbox.findFirst({ where: { sentAt: null, attempts: { gte: 3 } }, orderBy: { createdAt: "desc" }, select: { lastError: true } }),
+  ]);
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-4 sm:p-8">
+      {stuck > 0 && (
+        <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">
+          {stuck} e-mail{stuck > 1 ? "s" : ""} non envoyé{stuck > 1 ? "s" : ""} après plusieurs essais. Dernière erreur : {lastFailure?.lastError?.slice(0, 200) ?? "inconnue"}
+        </p>
+      )}
       <h2 className="font-display text-lg font-bold text-navy">Sur l’appareil</h2>
       <p className="text-sm text-muted">
         « Activé » coupe ou ouvre le canal pour tout le monde. La valeur par défaut s’applique à chacun, qui peut la changer dans « Mon compte », sauf si elle est verrouillée.

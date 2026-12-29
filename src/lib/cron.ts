@@ -83,7 +83,7 @@ export async function runDueReminders(now = new Date()) {
       trashedAt: null,
       dueDate: { gt: now, lte: new Date(now.getTime() + 24 * 3600_000) },
     },
-    select: { id: true, boardId: true, creatorId: true, members: { select: { userId: true } } },
+    select: { id: true, dueDate: true, boardId: true, creatorId: true, members: { select: { userId: true } } },
     take: 100,
   });
   let sent = 0;
@@ -95,7 +95,7 @@ export async function runDueReminders(now = new Date()) {
     const ids = [...new Set(raw)].filter((id) => audience.has(id));
     if (ids.length === 0) continue;
     const created = await db.$transaction(
-      ids.map((userId) => db.taskNotification.create({ data: { userId, cardId: card.id, type: "dueSoon", data: {} }, select: { id: true } })),
+      ids.map((userId) => db.taskNotification.create({ data: { userId, cardId: card.id, type: "dueSoon", data: { due: card.dueDate!.toISOString() } }, select: { id: true } })),
     );
     mailTaskNotifications(created.map((c) => c.id));
     sent += created.length;
@@ -126,19 +126,21 @@ export async function runWeeklyDigest(now = new Date()) {
         where: { members: { some: { userId: u.id } }, dueCompleted: false, archivedAt: null, trashedAt: null, dueDate: { gte: weekStart, lt: parisMidnight(now, 7) } },
         select: { name: true, dueDate: true },
         orderBy: { dueDate: "asc" },
-        take: 10,
+        take: 50,
       }),
     ]);
     const weekAgo = now.getTime() - 7 * 86400_000;
-    const mentions = activity.filter((i) => i.kind === "mention" && i.at.getTime() >= weekAgo).length;
+    const mentions = activity.filter((i) => i.kind === "mention" && !i.read && i.at.getTime() >= weekAgo).length;
     const unreadNotifs = activity.filter((i) => !i.read).length;
     const dayFmt = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" });
     const lines = [
       `${unread.size} conversation${unread.size > 1 ? "s" : ""} avec des messages non lus`,
       `${unreadNotifs} notification${unreadNotifs > 1 ? "s" : ""} non lue${unreadNotifs > 1 ? "s" : ""}, dont ${mentions} mention${mentions > 1 ? "s" : ""} cette semaine`,
-      cards.length ? `Vos tâches à échéance cette semaine :\n${cards.map((c) => `• ${c.name} (${dayFmt.format(c.dueDate!)})`).join("\n")}` : "Aucune tâche à échéance cette semaine",
+      cards.length
+        ? `Vos tâches à échéance cette semaine (${cards.length}) :\n${cards.slice(0, 10).map((c) => `• ${c.name.length > 80 ? `${c.name.slice(0, 79)}…` : c.name} (${dayFmt.format(c.dueDate!)})`).join("\n")}${cards.length > 10 ? `\n… et ${cards.length - 10} autres` : ""}`
+        : "Aucune tâche à échéance cette semaine",
     ];
-    const content = { title: `Bonjour ${u.name.split(" ")[0]}, votre semaine dans IsoTeams`, intro: "Voici où vous en êtes ce lundi :", quote: lines.join("\n\n"), cta: "Ouvrir IsoTeams", href: "/activite" };
+    const content = { title: `Bonjour ${u.name.split(" ")[0]}, votre semaine dans IsoTeams`, intro: "Voici où vous en êtes ce lundi :", quote: lines.join("\n\n"), whole: true, cta: "Ouvrir IsoTeams", href: "/activite" };
     await db.emailOutbox.create({ data: { userId: u.id, to: u.email, subject: "IsoTeams : votre résumé de la semaine", kind: "weekly", href: "/activite", ...renderMail(content) } });
     sent++;
   }

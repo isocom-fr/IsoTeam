@@ -44,8 +44,17 @@ async function main() {
   if (!admin) throw new Error(`Compte administrateur introuvable : ${ADMIN_EMAIL}`);
 
   const existingUsers = new Map((await db.user.findMany({ select: { email: true, name: true, active: true } })).map((u) => [u.email.toLowerCase(), u]));
-  const toCreate = data.users.filter((u) => !existingUsers.has(u.email));
-  console.log(`\nComptes : ${data.users.length} dans l'export, ${data.users.length - toCreate.length} déjà présents, ${toCreate.length} à créer.`);
+  // Comptes supprimés depuis (audit du 28/12/2026) : leur adresse a été libérée, l'import les recréait actifs.
+  const deleted = new Set(
+    (await db.auditLog.findMany({ where: { action: "user.delete" }, select: { before: true } })).flatMap((r) => {
+      const email = (r.before as { email?: unknown } | null)?.email;
+      return typeof email === "string" ? [email.toLowerCase()] : [];
+    }),
+  );
+  const removed = data.users.filter((u) => !existingUsers.has(u.email) && deleted.has(u.email));
+  const toCreate = data.users.filter((u) => !existingUsers.has(u.email) && !deleted.has(u.email));
+  for (const u of removed) console.log(`  · ${u.name} <${u.email}> a été supprimé dans IsoTeams : non recréé (à créer dans Administration si besoin)`);
+  console.log(`\nComptes : ${data.users.length} dans l'export, ${data.users.length - toCreate.length - removed.length} déjà présents, ${removed.length} supprimés, ${toCreate.length} à créer.`);
   for (const u of data.users) {
     const e = existingUsers.get(u.email);
     if (e && !e.active) console.log(`  · ${e.name} <${u.email}> existe mais est désactivé (à réactiver dans Administration › Utilisateurs)`);
@@ -74,7 +83,7 @@ async function main() {
       data: {
         name: t.name,
         slug: await uniqueSlug(t.name),
-        description: t.description || null,
+        description: t.description?.slice(0, 200) || null,
         visibility: t.visibility,
         color: TEAM_COLORS[Math.floor(Math.random() * TEAM_COLORS.length)],
         createdById: admin.id,

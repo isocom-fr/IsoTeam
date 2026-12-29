@@ -145,3 +145,6 @@ END $$;
 -- Journal des agents IA : nom du jeton gardé avec l'appel (le jeton est purgé après 30 jours, le journal après 12 mois).
 ALTER TABLE "McpAuditLog" ADD COLUMN "tokenName" TEXT;
 UPDATE "McpAuditLog" l SET "tokenName" = t."name" FROM "McpToken" t WHERE t."id" = l."tokenId";
+
+-- Suivi d'un canal : date de début, pour ne pas remonter les anciennes publications dans Activité.
+ALTER TABLE "ChannelState" ADD COLUMN "followedAt" TIMESTAMP(3);

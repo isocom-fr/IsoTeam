@@ -8,6 +8,7 @@ import { renderMail, type MailContent } from "@/lib/mail/template";
 import { plainText } from "@/lib/emojis";
 import { ownText } from "@/lib/own-text";
 import { getPolicies, wants } from "@/lib/mail/policy";
+import { getDevicePolicies, wantsDevice } from "@/lib/device-policy";
 import type { PushNote } from "@/lib/push";
 
 /** Un message de conversation privée ne génère qu'un e-mail par destinataire et par conversation toutes les 30 minutes. */
@@ -72,12 +73,13 @@ function schedule(work: () => Promise<Note[]>) {
     try {
       const notes = await work();
       const pushes = notes.flatMap((n) => (n.push ? [n.push] : []));
+      // E-mails mis en file d'abord : un service de notifications muet ne les fait plus perdre (audit du 28/12/2026).
+      await enqueue(notes.flatMap((n) => (n.mail ? [n.mail] : [])));
       if (pushes.length) {
         // Import différé : push → badge → activity → notify formerait un cycle au chargement.
         const { sendPush } = await import("@/lib/push");
         await sendPush(pushes).catch((err) => console.error("[push]", err));
       }
-      await enqueue(notes.flatMap((n) => (n.mail ? [n.mail] : [])));
       await processOutbox();
     } catch (err) {
       console.error("[notify]", err);
@@ -126,8 +128,11 @@ export function findGroupMentions(body: string, handles: string[]) {
 
 const tag = (important: boolean) => (important ? "[Important] " : "");
 
-/** Nouvelle publication ou réponse dans un canal : mentions et réponses à « mes » conversations. */
-export function notifyChannelMessage(messageId: string) {
+/**
+ * Nouvelle publication ou réponse dans un canal : mentions et réponses à « mes » conversations.
+ * before : message modifié, seules les personnes nouvellement mentionnées sont prévenues.
+ */
+export function notifyChannelMessage(messageId: string, before?: { body: string; html: string | null }) {
   schedule(async () => {
     const msg = await db.message.findUnique({
       where: { id: messageId },
@@ -173,6 +178,13 @@ export function notifyChannelMessage(messageId: string) {
     const everyone = TEAM_HANDLES.some((h) => hits.has(h));
     const groupIds = new Set(groups.filter((g) => hits.has(g.handle)).flatMap((g) => g.members.map((x) => x.userId)));
     for (const u of members) if ((everyone || groupIds.has(u.id)) && !off.has(u.id)) mentioned.set(u.id, u);
+    if (before) {
+      const old = ownText(before);
+      for (const u of findMentions(old, members)) done.add(u.id);
+      const oldHits = findGroupMentions(old, [...TEAM_HANDLES, ...groups.map((g) => g.handle)]);
+      if (TEAM_HANDLES.some((h) => oldHits.has(h))) for (const u of members) done.add(u.id);
+      for (const g of groups) if (oldHits.has(g.handle)) for (const x of g.members) done.add(x.userId);
+    }
 
     for (const u of mentioned.values()) {
       if (done.has(u.id)) continue;
@@ -193,7 +205,7 @@ export function notifyChannelMessage(messageId: string) {
       });
     }
 
-    if (msg.parent) {
+    if (msg.parent && !before) {
       // Suivi automatique (lot D4) : fil démarré, fil auquel j'ai répondu, fil où l'on m'a mentionné ; chaque cas se désactive dans Mon compte.
       const repliers = new Set(msg.parent.replies.map((r) => r.authorId));
       const threadText = [msg.parent.body, ...msg.parent.replies.map((r) => r.body)].join("\n");
@@ -312,12 +324,13 @@ export async function ackNotes(userIds: string[], content: MailContent, postId: 
 export function mailTaskNotifications(ids: string[]) {
   if (ids.length === 0) return;
   schedule(async () => {
-    const [rows, policies] = await Promise.all([
+    const [policies, devices, rows] = await Promise.all([
+      getPolicies(),
+      getDevicePolicies(),
       db.taskNotification.findMany({
         where: { id: { in: ids } },
         include: { user: true, creator: true, comment: true, card: { include: { list: true, board: { include: { project: true } } } } },
       }),
-      getPolicies(),
     ]);
     return rows
       .filter((n) => n.user.active)
@@ -325,7 +338,7 @@ export function mailTaskNotifications(ids: string[]) {
         const who = n.creator?.name ?? "Quelqu’un";
         const where = `${n.card.board.project.ownerId ? "Mes tâches" : n.card.board.project.name} › ${n.card.board.name} › ${n.card.list.name}`;
         const href = `/taches/b/${n.card.boardId}?carte=${n.cardId}`;
-        const d = (n.data ?? {}) as { toList?: string; fromList?: string; item?: string };
+        const d = (n.data ?? {}) as { toList?: string; fromList?: string; item?: string; due?: string };
         const t = taskNotificationText(n.type, who, n.card.name, d);
         const content = {
           title: t.title,
@@ -336,13 +349,15 @@ export function mailTaskNotifications(ids: string[]) {
         };
         return {
           mail: wants(n.user, "task", policies) ? mail(n.user, "task", t.subject, content, n.id) : undefined,
-          push: wants(n.user, "task", policies) ? push(n.user, { ...content, title: t.subject }, `carte-${n.cardId}`) : undefined,
+          // Aperçu masqué par la personne : pas de nom de carte dans le titre non plus.
+          push: wants(n.user, "task", policies) ? push(n.user, { ...content, title: wantsDevice(n.user, "preview", devices) ? t.subject : t.title }, `carte-${n.cardId}`) : undefined,
         };
       });
   });
 }
 
-export function taskNotificationText(type: string, who: string, card: string, d: { toList?: string; fromList?: string; item?: string }) {
+export function taskNotificationText(type: string, who: string, card: string, d: { toList?: string; fromList?: string; item?: string; due?: string }) {
+  const due = d.due ? new Date(d.due).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }) : null;
   switch (type) {
     case "mention":
       return { subject: `${who} vous a mentionné sur « ${card} »`, title: `${who} vous a mentionné dans un commentaire`, verb: `${who.split(" ")[0]} vous a mentionné` };
@@ -353,7 +368,7 @@ export function taskNotificationText(type: string, who: string, card: string, d:
     case "assignItem":
       return { subject: `${who} vous a attribué « ${d.item ?? "un élément"} » sur « ${card} »`, title: `${who} vous a attribué un élément de checklist`, verb: `${who.split(" ")[0]} vous a attribué « ${d.item ?? "un élément"} »` };
     case "dueSoon":
-      return { subject: `Échéance proche : « ${card} »`, title: "Une carte arrive à échéance", verb: "Échéance proche" };
+      return { subject: `Échéance proche : « ${card} »${due ? `, ${due}` : ""}`, title: due ? `Une carte arrive à échéance ${due}` : "Une carte arrive à échéance", verb: due ? `Échéance ${due}` : "Échéance proche" };
     case "moveCard":
       return { subject: `${who} a déplacé « ${card} » vers ${d.toList ?? "une autre liste"}`, title: `Carte déplacée vers ${d.toList ?? "une autre liste"}`, verb: `${who.split(" ")[0]} a déplacé une carte vers ${d.toList ?? "une autre liste"}` };
     default:

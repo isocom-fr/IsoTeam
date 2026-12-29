@@ -53,6 +53,9 @@ body {
   font-family: var(--font-display);
 }
 
+/* Dans une couche (audit du 28/12/2026) : une taille ou une largeur demandée sur place l'emporte. Hors couche, ces
+   réglages gagnaient toujours, et le texte des listes basses (h-7, h-9) était coupé en deux. */
+@layer components {
 .btn {
   @apply inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-1.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
 }
@@ -77,6 +80,9 @@ body {
 .card {
   @apply rounded-lg border border-line bg-card;
 }
+}
+/* Texte blanc sur corail : corail un peu plus foncé, pour rester lisible (3,4 pour 4,5 demandés). */
+.bg-coral.text-white { background-color: #d3333f; }
 .scrollbar-thin {
   scrollbar-width: thin;
 }

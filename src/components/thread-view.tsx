@@ -15,7 +15,7 @@ import { ProposalSlot } from "@/components/proposals";
 import { AutoRefresh, ScrollToBottom } from "@/components/client/misc";
 import { plainText } from "@/lib/emojis";
 
-/** Fil de discussion complet : publication + toutes les réponses + "Répondre dans le thread". */
+/** Fil de discussion complet : publication + toutes les réponses + "Répondre dans le fil". */
 export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { threadId: string; viewerId: string; backHref?: string; backLabel?: string }) {
   const include = messageInclude(viewerId);
   const root = await db.message.findUnique({
@@ -84,7 +84,7 @@ export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { 
             {canWrite(root.channel, membership.role, true) ? (
               <>
                 <ProposalSlot userId={viewerId} where={{ channelId: root.channelId, parentId: root.id }} />
-                <Composer channelId={root.channelId} parentId={root.id} mentions={mentions} placeholder="Répondre dans le thread" />
+                <Composer channelId={root.channelId} parentId={root.id} mentions={mentions} placeholder="Répondre dans le fil" />
               </>
             ) : (
               <p className="text-center text-sm text-muted">Canal modéré : seuls les propriétaires de l’équipe peuvent répondre.</p>

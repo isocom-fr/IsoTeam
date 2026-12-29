@@ -1,0 +1,47 @@
+# Contrôles à chaque envoi de code (audit du 28/12/2026) : rien n'était vérifié avant la mise en ligne.
+# Base jetable et valeurs factices : aucun secret ni accès à la production.
+name: Contrôles
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: controles-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  controles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: iso
+          POSTGRES_PASSWORD: iso
+          POSTGRES_DB: isoteams
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U iso" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://iso:iso@localhost:5432/isoteams
+      AUTH_SECRET: valeur-factice-pour-les-controles
+      AUTH_TRUST_HOST: "true"
+      MAIL_DRIVER: "off"
+      STORAGE_DRIVER: local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Migrations sur une base vide
+        run: npx prisma migrate deploy
+      - name: Schéma et migrations identiques
+        run: npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
+        continue-on-error: true # index écrits à la main (recherche) : à lire, sans bloquer
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build

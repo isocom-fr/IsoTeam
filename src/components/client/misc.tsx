@@ -127,14 +127,16 @@ export function LiveRefresh() {
     let lastInput = Date.now();
     let busy = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false; // page quittée pendant une demande : la surveillance ne repart pas
     const check = async () => {
-      if (busy || document.visibilityState !== "visible") return;
+      if (stopped || busy || document.visibilityState !== "visible") return;
       busy = true;
       try {
         const scope = liveScope;
         const r = await fetch(`/api/changements${scope ? `?portee=${encodeURIComponent(scope)}` : ""}`, { cache: "no-store" });
         if (r.ok) {
           const { v } = (await r.json()) as { v: string };
+          if (stopped) return;
           // Changement de page : nouvelle référence, sans recharger (la page vient d'être rendue).
           if (scope !== lastScope) {
             lastScope = scope;
@@ -156,7 +158,7 @@ export function LiveRefresh() {
       const idle = Date.now() - lastInput > IDLE_AFTER_MS;
       timer = setTimeout(async () => {
         await check();
-        loop();
+        if (!stopped) loop();
       }, idle ? LIVE_IDLE_MS : LIVE_ACTIVE_MS);
     };
     const onInput = () => {
@@ -175,6 +177,7 @@ export function LiveRefresh() {
     void check();
     loop();
     return () => {
+      stopped = true;
       if (timer) clearTimeout(timer);
       for (const e of events) window.removeEventListener(e, onInput, { capture: true });
       document.removeEventListener("visibilitychange", onVisible);

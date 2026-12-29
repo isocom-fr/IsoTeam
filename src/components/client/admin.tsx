@@ -4,6 +4,8 @@ import { useActionState, useState } from "react";
 import { adminAddTeamMembers } from "@/lib/admin-actions";
 import { PeoplePicker, type Person } from "@/components/client/people-picker";
 import { errorText } from "@/lib/user-error";
+import { guarded } from "@/components/client/use-safe-transition";
+import { keepValues } from "@/components/client/forms";
 
 /** Champ mot de passe provisoire avec génération aléatoire et affichage en clair. */
 export function PasswordField({ name = "password", id = "password", required = true }: { name?: string; id?: string; required?: boolean }) {
@@ -23,13 +25,19 @@ export function PasswordField({ name = "password", id = "password", required = t
 
 export function AddTeamMembersForm({ teamId, people }: { teamId: string; people: Person[] }) {
   const [selected, setSelected] = useState<Person[]>([]);
-  const [state, action, pending] = useActionState(async (prev: Awaited<ReturnType<typeof adminAddTeamMembers>>, fd: FormData) => {
-    const res = await adminAddTeamMembers(teamId, prev, fd);
-    if (res?.ok) setSelected([]);
-    return res;
-  }, undefined);
+  const [state, action, pending] = useActionState(
+    guarded(
+      async (prev: Awaited<ReturnType<typeof adminAddTeamMembers>>, fd: FormData) => {
+        const res = await adminAddTeamMembers(teamId, prev, fd);
+        if (res?.ok) setSelected([]);
+        return res;
+      },
+      (error): Awaited<ReturnType<typeof adminAddTeamMembers>> => ({ error }),
+    ),
+    undefined,
+  );
   return (
-    <form action={action} className="space-y-2">
+    <form action={action} onReset={keepValues} className="space-y-2">
       <PeoplePicker people={people} selected={selected} setSelected={setSelected} />
       <div className="flex flex-wrap items-center gap-2">
         <label className="text-sm text-muted" htmlFor="add-role">Rôle</label>

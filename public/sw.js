@@ -55,7 +55,14 @@ self.addEventListener("notificationclick", (event) => {
   const read = event.notification.data?.read;
   // « Marquer comme lu » : sans ouvrir IsoTeams.
   if (event.action === "read" && read) {
-    event.waitUntil(post("/api/push/read", read).catch(() => {}));
+    event.waitUntil(
+      post("/api/push/read", read)
+        // La pastille de l'icône suit : elle gardait l'ancien nombre jusqu'à l'ouverture d'IsoTeams.
+        .then(() => fetch("/api/badge", { credentials: "include", cache: "no-store" }))
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => (d && d.icon ? setBadge(d.total) : undefined))
+        .catch(() => {}),
+    );
     return;
   }
   // Réponse tapée dans la notification (conversation) : envoyée sans ouvrir IsoTeams.

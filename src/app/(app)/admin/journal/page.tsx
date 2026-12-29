@@ -98,9 +98,10 @@ async function Journal({ searchParams }: { searchParams: PageProps<"/admin/journ
               {rows.map((r) => (
                 <tr key={r.id} className="align-top">
                   <td className="whitespace-nowrap px-3 py-2 text-xs text-muted">{formatParis(r.createdAt, { dateStyle: "short", timeStyle: "short" })}</td>
-                  <td className="whitespace-nowrap px-3 py-2">{r.actor?.name ?? "Compte supprimé"}</td>
+                  <td className="whitespace-nowrap px-3 py-2">{r.action === "auth.fail" ? "Personne non connectée" : (r.actor?.name ?? "Compte supprimé")}</td>
                   <td className="px-3 py-2">{AUDIT_ACTIONS[r.action] ?? r.action}</td>
-                  <td className="px-3 py-2">{r.targetName ?? ""}</td>
+                  {/* Échec de connexion : adresse essayée, puis adresse IP d'où vient l'essai. */}
+                  <td className="px-3 py-2">{r.action === "auth.fail" ? `${r.targetId ?? "?"} (depuis ${r.targetName ?? "?"})` : (r.targetName ?? "")}</td>
                   <td className="max-w-md px-3 py-2 text-xs text-text/80">
                     {r.before !== null && <span className="block"><span className="text-muted">Avant : </span>{show(r.before)}</span>}
                     {r.after !== null && <span className="block"><span className="text-muted">Après : </span>{show(r.after)}</span>}

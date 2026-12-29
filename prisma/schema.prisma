@@ -574,6 +574,8 @@ model ChannelState {
   muted      Boolean   @default(false)
   /// Notifications du canal : « all » (publications et réponses), « posts », « mentions » (défaut), « off » (même @canal)
   notifLevel String    @default("mentions")
+  /// Début du suivi (« all » ou « posts ») : les publications antérieures n'entrent pas dans Activité
+  followedAt DateTime?
   lastReadAt DateTime?
   /// « Marquer comme non lu » sans message d'autrui après lastReadAt (sur ma propre publication, lot D2)
   markedUnread Boolean @default(false)

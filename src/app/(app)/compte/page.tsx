@@ -31,8 +31,9 @@ function B({ children }: { children: React.ReactNode }) {
   return <div data-settings-block>{children}</div>;
 }
 
-async function Account() {
+async function Account({ searchParams }: { searchParams: PageProps<"/compte">["searchParams"] }) {
   const user = await requireUser();
+  const passwordChanged = (await searchParams).mdp === "ok";
   // Toutes les lectures de la page en une fois (audit React du 23/12/2026) ; l'accès aux agents dépend du réglage.
   const [policies, device, mcpSettings, pushDevices, gmailScope] = await Promise.all([
     getPolicies(),
@@ -62,6 +63,9 @@ async function Account() {
   ];
   return (
     <SettingsShell groups={groups}>
+      {passwordChanged && (
+        <p role="status" className="rounded-md bg-brand-soft px-3 py-2 text-sm text-brand">Mot de passe modifié. Vos autres appareils et vos agents IA devront se reconnecter.</p>
+      )}
       <SettingsGroupSection id="general" icon={<UserRound size={18} />} label="Général">
         <B>
           <div className="card flex items-center gap-3 p-5">
@@ -228,10 +232,10 @@ async function Account() {
   );
 }
 
-export default function Page() {
+export default function Page(props: PageProps<"/compte">) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <Account />
+      <Account searchParams={props.searchParams} />
     </Suspense>
   );
 }

@@ -301,8 +301,8 @@ export async function adminSetTeamRole(membershipId: string, role: "OWNER" | "ME
   const admin = await requireAdmin();
   const m = await db.membership.findUniqueOrThrow({ where: { id: membershipId } });
   if (m.role === "OWNER" && role !== "OWNER") {
-    const owners = await db.membership.count({ where: { teamId: m.teamId, role: "OWNER" } });
-    if (owners <= 1) throw new UserError("Une équipe doit garder au moins un propriétaire.");
+    const others = await db.membership.count({ where: { teamId: m.teamId, role: "OWNER", id: { not: m.id }, user: { active: true } } });
+    if (others === 0) throw new UserError("Une équipe doit garder au moins un propriétaire.");
   }
   if (role === "NONE") {
     await db.membership.delete({ where: { id: membershipId } });
@@ -438,7 +438,7 @@ export async function sendTestPush(): Promise<FormState> {
   const { wantsDevice } = await import("@/lib/device-policy");
   if (!wantsDevice(user, "push", policies)) return { error: "Les notifications système sont désactivées pour votre compte." };
   const sent = await sendPush([{ userId: user.id, title: "Test IsoTeams", body: "Les notifications fonctionnent sur cet appareil.", url: "/compte#notifications", tag: "test" }], { force: true });
-  return sent ? { ok: `Notification envoyée à ${sent} appareil${sent > 1 ? "s" : ""}.` } : { error: "Aucun appareil abonné." };
+  return sent ? { ok: `Notification envoyée à ${sent} appareil${sent > 1 ? "s" : ""}.` } : { error: "Aucune notification envoyée : le navigateur a refusé ou n’est plus abonné. Désactivez puis réactivez les notifications sur cet appareil." };
 }
 
 /* ---------- Raccourcis de la barre latérale ---------- */

@@ -32,6 +32,9 @@ export async function GET(req: Request, { params }: Ctx) {
   // Image d'une discussion de groupe : réservée à ses membres.
   if (kind === "c" && !(await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: id, userId: uid } }, select: { id: true } })))
     return new Response("Not found", { status: 404 });
+  // Image d'une équipe privée : réservée à ses membres et aux administrateurs.
+  if (kind === "t" && (await apiUser())?.role !== "ADMIN" && !(await db.team.count({ where: { id, OR: [{ visibility: "PUBLIC" }, { memberships: { some: { userId: uid } } }] } })))
+    return new Response("Not found", { status: 404 });
   const r = await record(kind, id);
   const etag = `"${r?.photoAt?.getTime() ?? "none"}"`;
   const headers = { ETag: etag, "Cache-Control": "private, no-cache" };

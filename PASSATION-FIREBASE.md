@@ -28,7 +28,7 @@ Tu m'aides à déployer l'application **IsoTeams** sur Firebase en pilotant mon 
 1. **Forfait Blaze** : je fais le passage moi-même. Ensuite, mets une alerte budgétaire de 20 €/mois dans Google Cloud, rubrique Facturation, puis Budgets et alertes.
 2. **Région** : compare les régions proposées par App Hosting et par SQL Connect. Propose-moi une région européenne commune et attends ma validation.
 3. **SQL Connect** : crée le service et l'instance dans cette région.
-   - **Refuse** que SQL Connect gère le schéma ou les migrations : c'est Prisma qui s'en charge (`prisma migrate deploy` au build).
+   - **Refuse** que SQL Connect gère le schéma ou les migrations : c'est Prisma qui s'en charge (`bash scripts/migrate-prod.sh`, lancé à la main : jamais au build).
    - Garde l'essai gratuit **sans rien modifier**. Toute modification (taille, IP privée, sauvegardes) fait sortir de l'essai.
    - Note le nom de l'instance, le nom de la base et le nom de connexion (`PROJET:REGION:INSTANCE`).
    - Si l'assistant exige un schéma GraphQL pour créer l'instance, arrête-toi et explique-moi les options.
@@ -46,7 +46,7 @@ Tu m'aides à déployer l'application **IsoTeams** sur Firebase en pilotant mon 
    - `isoteams-database-url` : la chaîne Postgres choisie à l'étape 5.
    - `isoteams-auth-secret` : le résultat de `openssl rand -base64 32`.
 8. **Backend App Hosting** : crée le backend dans la région choisie et relie GitHub `isocom-fr/IsoTeam`, branche `main`, dossier `/`, déploiement automatique activé. J'approuve moi-même l'installation de l'application GitHub de Firebase. Ensuite, donne au backend l'accès aux secrets : `firebase apphosting:secrets:grantaccess`, ou proposé automatiquement.
-9. **Premier déploiement** : suis les journaux de build. Ils doivent montrer `prisma migrate deploy` puis `next build`. En cas d'échec, lis l'erreur et propose une correction. Les corrections de code passent par un commit sur `main`.
+9. **Premier déploiement** : applique d'abord les migrations (`bash scripts/migrate-prod.sh`, depuis la branche à mettre en ligne), puis suis les journaux de build. Ils ne montrent que `next build` : le build ne touche pas à la base. En cas d'échec, lis l'erreur et propose une correction. Les corrections de code passent par un commit sur `main`.
 10. **Premier administrateur** : je lance depuis mon poste, avec un accès à la base (voir l'étape 5) :
     ```bash
     DATABASE_URL='...' ADMIN_EMAIL=prenom.nom@iso-com.fr ADMIN_NAME="Prénom Nom" ADMIN_PASSWORD='...' npm run admin:create

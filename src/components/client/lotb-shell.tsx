@@ -9,6 +9,7 @@ import { normSearch } from "@/lib/search-norm";
 import { purgeOldDrafts } from "@/lib/drafts";
 import type { QuickItem, QuickResponse } from "@/lib/api-types";
 import { readJson } from "@/lib/read-json";
+import { useOverlay } from "@/components/client/overlay";
 
 
 const norm = normSearch;
@@ -29,6 +30,7 @@ export function CommandPalette() {
     const onKey = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (k === "k" || k === "e")) {
+        if (e.defaultPrevented) return; // Ctrl+E dans la zone de saisie : code
         e.preventDefault();
         setOpen(true);
       } else if (e.altKey && !e.ctrlKey && !e.metaKey && k === "n") {
@@ -62,6 +64,7 @@ export function CommandPalette() {
     setQ("");
     setIndex(0);
   };
+  useOverlay(open, close);
   const go = (href: string) => {
     close();
     router.push(href);
@@ -70,7 +73,7 @@ export function CommandPalette() {
   const icon = (k: string) => (k === "conversation" ? MessageCircle : k === "canal" ? Hash : k === "personne" ? User : Search);
   return (
     <div className="fixed inset-0 z-[100] flex items-start justify-center bg-black/30 px-3 pt-[12vh]" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div role="dialog" aria-label="Recherche rapide" className="w-full max-w-xl overflow-hidden rounded-xl border border-line bg-white shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Recherche rapide" className="w-full max-w-xl overflow-hidden rounded-xl border border-line bg-white shadow-2xl">
         <div className="flex items-center gap-2 border-b border-line px-3">
           <Search size={18} className="text-muted" aria-hidden />
           <input
@@ -78,8 +81,7 @@ export function CommandPalette() {
             value={q}
             onChange={(e) => { setQ(e.target.value); setIndex(0); }}
             onKeyDown={(e) => {
-              if (e.key === "Escape") close();
-              else if (e.key === "ArrowDown") { e.preventDefault(); setIndex((i) => Math.min(i + 1, rows.length - 1)); }
+              if (e.key === "ArrowDown") { e.preventDefault(); setIndex((i) => Math.min(i + 1, rows.length - 1)); }
               else if (e.key === "ArrowUp") { e.preventDefault(); setIndex((i) => Math.max(i - 1, 0)); }
               else if (e.key === "Enter" && rows[index]) { e.preventDefault(); go(rows[index].href); }
             }}

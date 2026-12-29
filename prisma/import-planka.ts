@@ -93,8 +93,43 @@ async function hasColumn(table: string, column: string) {
 /* ---------- Correspondances ---------- */
 
 const map = new Map<string, string>();
+/** Importés puis supprimés dans IsoTeams : ni recréés, ni utilisés (audit du 28/12/2026 : leur suite arrêtait l'import). */
+const gone = new Set<string>();
 async function loadMap() {
-  for (const m of await db.importMap.findMany({ where: { source: { startsWith: "planka:" } } })) map.set(`${m.source}|${m.sourceId}`, m.targetId);
+  const rows = await db.importMap.findMany({ where: { source: { startsWith: "planka:" } } });
+  const find = (kind: string, ids: string[]): Promise<{ id: string }[]> | null => {
+    const q = { where: { id: { in: ids } }, select: { id: true } } as const;
+    switch (kind) {
+      case "project": return db.taskProject.findMany(q);
+      case "board": return db.taskBoard.findMany(q);
+      case "list":
+      case "fallback_list": return db.taskList.findMany(q);
+      case "label": return db.taskLabel.findMany(q);
+      case "card": return db.taskCard.findMany(q);
+      case "task_list": return db.taskChecklist.findMany(q);
+      case "attachment": return db.taskAttachment.findMany(q);
+      case "custom_field": return db.taskCustomField.findMany(q);
+      case "comment": return db.taskComment.findMany(q);
+      case "action": return db.taskAction.findMany(q);
+      default: return null; // liens entre éléments, notifications, comptes : rien ne s'y rattache
+    }
+  };
+  const byKind = new Map<string, typeof rows>();
+  for (const m of rows) byKind.set(m.source, [...(byKind.get(m.source) ?? []), m]);
+  for (const [source, list] of byKind) {
+    const alive = new Set<string>();
+    let checked = true;
+    for (let i = 0; i < list.length && checked; i += 5000) {
+      const found = find(source.slice("planka:".length), list.slice(i, i + 5000).map((m) => m.targetId));
+      if (!found) checked = false;
+      else for (const r of await found) alive.add(r.id);
+    }
+    for (const m of list) {
+      const key = `${m.source}|${m.sourceId}`;
+      if (checked && !alive.has(m.targetId)) gone.add(key);
+      else map.set(key, m.targetId);
+    }
+  }
 }
 const mapped = (kind: string, sourceId: unknown) => map.get(`planka:${kind}|${id(sourceId)}`) ?? null;
 
@@ -104,6 +139,10 @@ async function once(kind: string, sourceId: unknown, create: () => Promise<strin
   if (existing) {
     count(kind, true);
     return existing;
+  }
+  if (gone.has(`planka:${kind}|${id(sourceId)}`)) {
+    count("supprimés dans IsoTeams depuis (non recréés)", true);
+    return "";
   }
   const target = APPLY ? await create() : `simulation-${kind}-${id(sourceId)}`;
   if (APPLY) await db.importMap.create({ data: { source: `planka:${kind}`, sourceId: id(sourceId)!, targetId: target } });

@@ -35,6 +35,16 @@ export function SettingsShell({ groups, children }: { groups: SettingsGroup[]; c
     setEmpty(words.length > 0 && shown === 0);
   }, [q]);
 
+  // Lien venu d'un e-mail (« Gérer mes notifications ») : la page arrive en plusieurs morceaux, le navigateur ne trouvait
+  // pas l'ancre et restait en haut (audit du 28/12/2026).
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get("section") ?? decodeURIComponent(location.hash.slice(1));
+    const el = id ? document.getElementById(id) : null;
+    if (!el) return;
+    const t = setTimeout(() => el.scrollIntoView({ block: "start" }), 50);
+    return () => clearTimeout(t);
+  }, []);
+
   // Rubrique en cours de lecture (surlignée dans le menu).
   useEffect(() => {
     const el = root.current;

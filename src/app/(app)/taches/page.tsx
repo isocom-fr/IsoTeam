@@ -72,7 +72,7 @@ async function Gallery({ searchParams }: { searchParams: PageProps<"/taches">["s
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-line bg-white px-4 py-3 sm:px-6">
         <h1 className="font-display text-lg font-bold text-navy">Tous les projets</h1>
-        <form className="ml-auto flex min-w-0 flex-1 justify-end sm:flex-none" role="search">
+        <form className="flex w-full min-w-0 justify-end sm:ml-auto sm:w-auto" role="search">
           <label className="sr-only" htmlFor="pq">Rechercher un projet</label>
           <input id="pq" name="q" defaultValue={q} placeholder="Rechercher un projet…" className="input w-full sm:w-64" />
         </form>

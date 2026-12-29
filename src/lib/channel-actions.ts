@@ -84,10 +84,13 @@ export async function markChannelRead(channelId: string): Promise<boolean> {
 export async function setChannelNotifLevel(channelId: string, level: string) {
   const { user, channel } = await channelOf(channelId);
   if (!CHANNEL_NOTIF_LEVELS.some((l) => l.id === level)) throw new UserError("Réglage inconnu.");
+  const follows = (l: string | undefined) => l === "all" || l === "posts";
+  const before = await db.channelState.findUnique({ where: { userId_channelId: { userId: user.id, channelId: channel.id } }, select: { notifLevel: true } });
   await db.channelState.upsert({
     where: { userId_channelId: { userId: user.id, channelId: channel.id } },
-    create: { userId: user.id, channelId: channel.id, notifLevel: level, lastReadAt: new Date() },
-    update: { notifLevel: level, muted: false },
+    create: { userId: user.id, channelId: channel.id, notifLevel: level, lastReadAt: new Date(), followedAt: follows(level) ? new Date() : null },
+    // Suivi qui commence : seules les publications à venir comptent, pas les anciennes (audit du 28/12/2026).
+    update: { notifLevel: level, muted: false, ...(follows(level) ? (follows(before?.notifLevel) ? {} : { followedAt: new Date() }) : { followedAt: null }) },
   });
   refreshUi();
 }

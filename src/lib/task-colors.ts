@@ -104,6 +104,11 @@ export function labelColor(key: string | null | undefined) {
 /** Texte lisible (noir ou blanc) sur une couleur d'étiquette. */
 export function labelText(key: string | null | undefined) {
   const hex = labelColor(key).slice(1);
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  return 0.299 * r + 0.587 * g + 0.114 * b > 165 ? "#1f2937" : "#ffffff";
+  // Luminance WCAG : on garde la couleur de texte la plus contrastée (blanc sur orange ou rouge était peu lisible).
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.0545 ? "#ffffff" : "#111418";
 }

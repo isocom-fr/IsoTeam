@@ -112,6 +112,8 @@ export function NotificationPrefs({ initial, kinds, email, mailOff }: { initial:
           label="Pendant la période de tranquillité"
           help="Les e-mails sont mis en attente, puis envoyés en un seul récapitulatif à la fin de la période (heure de Paris)."
         />
+        {/* Réglage gardé quand la période est coupée : il s'effaçait sans qu'on y touche (audit du 28/12/2026). */}
+        {!p.quietEnabled && p.quietWeekend && <input type="hidden" name="quietWeekend" value="on" />}
         {p.quietEnabled && (
           <div className="ml-8 space-y-2">
             <div className="flex flex-wrap items-center gap-2 text-sm">

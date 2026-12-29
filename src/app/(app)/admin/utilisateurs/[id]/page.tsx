@@ -39,6 +39,7 @@ async function EditUser({ params, searchParams }: PageProps<"/admin/utilisateurs
           Compte supprimé le {u.deletedAt.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })}. Ses messages et fichiers restent visibles ; il ne peut plus se connecter ni être réactivé.
         </p>
       )}
+      {!u.deletedAt && <>
       <section className="card p-5">
         <h3 className="mb-3 font-semibold">Photo de profil</h3>
         <PhotoUpload kind="u" id={u.id} label="Changer la photo" preview={<Avatar id={u.id} name={u.name} color={u.avatarColor} size={64} />} />
@@ -76,6 +77,7 @@ async function EditUser({ params, searchParams }: PageProps<"/admin/utilisateurs
         <TeamAccessFields teams={teams} current={current} />
         <div className="flex justify-end"><SubmitButton pendingText="Enregistrement…">Enregistrer les accès</SubmitButton></div>
       </ActionForm>
+      </>}
 
       {/* Compte supprimé : plus de mot de passe à définir (audit du 23/12/2026). */}
       {!u.deletedAt && (

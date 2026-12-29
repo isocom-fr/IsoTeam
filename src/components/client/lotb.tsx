@@ -189,12 +189,15 @@ function NotifPause({ pausedUntil }: { pausedUntil: string | null }) {
 export function PresencePicker({ userId, chosen, current, until, pausedUntil }: { userId: string; chosen: string | null; current: PresenceKey; until?: string | null; pausedUntil?: string | null }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState<PresenceKey>(current);
+  const [auto, setAuto] = useState(!chosen);
   // « Aujourd'hui » par défaut (audit du 28/12/2026) : « Ne pas déranger » choisi en passant restait pour toujours.
   const [duration, setDuration] = useState<PresenceDuration>("today");
   const [pending, start] = useTransition();
   const pick = (p: PresenceKey | null) => {
     setOpen(false);
-    if (p) setValue(p);
+    // Retour à l'automatique : la personne est là, donc « Disponible » (l'ancien état restait affiché).
+    setValue(p ?? "available");
+    setAuto(!p);
     start(async () => {
       await setPresence(p, p && p !== "available" ? duration : "never");
       refreshPresence(userId);
@@ -207,8 +210,8 @@ export function PresencePicker({ userId, chosen, current, until, pausedUntil }: 
         <PresenceIcon presence={value} size={14} ring={false} />
         <span className="flex-1">
           {PRESENCES[value].label}
-          {!chosen && <span className="text-xs text-muted"> · automatique</span>}
-          {chosen && untilLabel && <span className="text-xs text-muted"> · jusqu’à {untilLabel}</span>}
+          {auto && <span className="text-xs text-muted"> · automatique</span>}
+          {!auto && chosen === value && untilLabel && <span className="text-xs text-muted"> · jusqu’à {untilLabel}</span>}
         </span>
         <ChevronDown size={16} className="text-muted" aria-hidden />
       </button>

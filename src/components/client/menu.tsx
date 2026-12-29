@@ -136,10 +136,14 @@ export function MoreMenu({
   useEffect(() => {
     shownRef.current = shown;
   });
+  // Premier élément sélectionné au clavier, sans faire défiler la page, une fois le menu placé (invisible avant : le
+  // navigateur refusait de le sélectionner à la première ouverture).
+  const placed = open && style.visibility !== "hidden";
+  useEffect(() => {
+    if (placed) list.current?.querySelector<HTMLElement>("[role^=menuitem]")?.focus({ preventScroll: true });
+  }, [placed]);
   useEffect(() => {
     if (!open) return;
-    // Premier élément sélectionné au clavier, sans faire défiler la page.
-    list.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") btn.current?.focus({ preventScroll: true });
       if ((e.target as HTMLElement).closest?.("input, textarea, [contenteditable=true]")) return;
@@ -165,6 +169,10 @@ export function MoreMenu({
           if (e.button !== 0) return;
           e.preventDefault();
           setOpen((o) => !o);
+        }}
+        // Clic sans pointeur (lecteur d'écran, commande vocale).
+        onClick={(e) => {
+          if (e.detail === 0) setOpen((o) => !o);
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
@@ -424,6 +432,8 @@ export function useLongPress(onLong: (at: { x: number; y: number }) => void) {
   return {
     onPointerDown: (e: React.PointerEvent) => {
       if (e.pointerType !== "touch") return;
+      // Appui long sur « … » ou dans un menu déjà ouvert : pas de second menu par-dessus.
+      if ((e.target as HTMLElement).closest("[aria-haspopup=menu], [role=menu]")) return;
       fired.current = false;
       start.current = { x: e.clientX, y: e.clientY };
       t.current = window.setTimeout(() => {
@@ -487,6 +497,7 @@ export function ContextArea({
         const target = e.target as HTMLElement;
         // Menu imbriqué (message dans une zone qui a déjà son menu) : le plus proche gagne.
         if (e.defaultPrevented) return;
+        if (target.closest("[aria-haspopup=menu], [role=menu]")) return e.preventDefault();
         if (target.closest(nativeOn) || window.getSelection()?.toString()) return;
         e.preventDefault();
         open({ x: e.clientX, y: e.clientY });

@@ -125,9 +125,9 @@ Aucun service payant n'est nécessaire.
 
 ## Hors périmètre pour l'instant
 - Temps réel (rafraîchissement périodique au lieu de websockets)
-- Réunions, appels, création d'événements (l'agenda Google est affiché en lecture seule)
-- Publications de type « Annonce », publier dans plusieurs canaux, canaux privés ou partagés dans une équipe
-- Invitations par e-mail, mot de passe oublié en libre-service, SSO Microsoft 365, journal d'audit de l'administration
+- Appels et visioconférence intégrés (les réunions passent par Google Meet)
+- Canaux partagés entre plusieurs équipes
+- Invitations par e-mail, mot de passe oublié en libre-service, SSO Microsoft 365
 - Versions de fichiers, dossiers et envoi direct dans la bibliothèque d'un canal, édition Office en ligne, antivirus
 - Émojis animés de Teams (non publiés en licence libre ; IsoTeams utilise les Fluent Emoji 3D de Microsoft, licence MIT)
 
@@ -186,7 +186,7 @@ Inventaire fait sur un compte d'une autre organisation, puis complété sur le c
 - Adresse e-mail par canal (réception d'e-mails entrants).
 - Sauvegardes automatiques de la base Cloud SQL (réglage payant à valider).
 - Planifier une réponse dans un fil.
-- Recherche très rapide sur de gros volumes : index trigrammes (`pg_trgm`), si le compte de l'application peut créer l'extension sur Cloud SQL (à vérifier avant).
+- Recherche très rapide sur de gros volumes : fait, index trigrammes (`pg_trgm`, migration du lot K).
 - Confirmations de lecture dans les canaux.
 
 **Écarté** : Loop, autocollants, clips vidéo ; réunion de canal (à revoir avec Google Meet).

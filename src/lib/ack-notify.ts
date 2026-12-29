@@ -68,8 +68,8 @@ export function notifyAckRequest(messageId: string) {
       if (!post) return;
       const { sendPush } = await import("@/lib/push");
       const { mails, pushes } = await notesFor(post, false);
-      await sendPush(pushes).catch((err) => console.error("[ack:push]", err));
       await enqueue(mails);
+      await sendPush(pushes).catch((err) => console.error("[ack:push]", err));
       await processOutbox();
     } catch (err) {
       console.error("[ack:notify]", err);

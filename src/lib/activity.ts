@@ -63,10 +63,11 @@ async function loadActivityUncached(user: { id: string; name: string; activityRe
   // Plafonds de chaque source proportionnels à la période.
   const scale = Math.ceil(days / SINCE_DAYS);
   const since = new Date(Date.now() - days * 86400000);
-  const [teamIds, myGroups, hidden] = await Promise.all([
+  const [teamIds, myGroups, hidden, prefs] = await Promise.all([
     db.membership.findMany({ where: { userId }, select: { teamId: true } }).then((r) => r.map((m) => m.teamId)),
     db.mentionGroup.findMany({ where: { members: { some: { userId } } }, select: { handle: true } }),
     hiddenHistory(userId),
+    db.user.findUniqueOrThrow({ where: { id: userId }, select: { followStarted: true, followReplied: true, followMentioned: true } }),
   ]);
   const alive = { deletedAt: null, kind: { not: "deleted" }, NOT: { parent: { is: { deletedAt: { not: null } } } } };
   // Canaux privés (lot C6) : rien d'un canal dont la personne n'est pas membre.
@@ -78,17 +79,26 @@ async function loadActivityUncached(user: { id: string; name: string; activityRe
   const inMyConversations = { conversation: { members: { some: { userId } } }, deletedAt: null, ...hidden };
   const conv = { conversation: { include: { members: { include: { user: { select: { id: true, name: true } } } } } } } as const;
   // Notifications du canal (lot C3) : « all » = publications et réponses, « posts » = publications, « off » = pas même @canal.
-  const levels = await db.channelState.findMany({ where: { userId, notifLevel: { in: ["all", "posts", "off"] }, channel: { teamId: { in: teamIds } } }, select: { channelId: true, notifLevel: true } });
+  const levels = await db.channelState.findMany({ where: { userId, notifLevel: { in: ["all", "posts", "off"] }, channel: { teamId: { in: teamIds } } }, select: { channelId: true, notifLevel: true, followedAt: true } });
   const follows = levels.filter((l) => l.notifLevel !== "off");
-  const allIds = levels.filter((l) => l.notifLevel === "all").map((l) => l.channelId);
   const offIds = new Set(levels.filter((l) => l.notifLevel === "off").map((l) => l.channelId));
+  // Mêmes règles que les notifications (notify.ts) : réglages de suivi de Mon compte, fil où l'on m'a mentionné,
+  // canal « Désactivé » (audit du 28/12/2026 : Activité et notifications se contredisaient).
+  const myName = { deletedAt: null, searchText: { contains: normSearch(`@${user.name}`) } };
+  const followedThread = [
+    { threadFollows: { some: { userId } } },
+    ...(prefs.followStarted ? [{ authorId: userId }] : []),
+    ...(prefs.followReplied ? [{ replies: { some: { authorId: userId } } }] : []),
+    ...(prefs.followMentioned ? [myName, { replies: { some: { ...myName, authorId: { not: userId } } } }] : []),
+  ];
   const [replies, mentionCandidates, reactions, chatMentionCandidates, chatReactions, posts, taskNotifs, reminders, asked, channelReads, chatReads] = await Promise.all([
     db.message.findMany({
       where: {
         ...inMyTeams,
         createdAt: { gte: since },
         authorId: { not: userId },
-        parent: { OR: [{ authorId: userId }, { replies: { some: { authorId: userId } } }, { threadFollows: { some: { userId } } }], threadMutes: { none: { userId } } },
+        ...(offIds.size ? { channelId: { notIn: [...offIds] } } : {}),
+        parent: { OR: followedThread, threadMutes: { none: { userId } } },
       },
       include: { ...loc, parent: { select: { authorId: true } } },
       orderBy: { createdAt: "desc" },
@@ -128,7 +138,7 @@ async function loadActivityUncached(user: { id: string; name: string; activityRe
             ...messageVisibleWhere(userId),
             authorId: { not: userId },
             createdAt: { gte: since },
-            OR: [{ channelId: { in: follows.map((f) => f.channelId) }, parentId: null }, ...(allIds.length ? [{ channelId: { in: allIds } }] : [])],
+            OR: follows.map((f) => ({ channelId: f.channelId, ...(f.notifLevel === "all" ? {} : { parentId: null }), ...(f.followedAt ? { createdAt: { gte: f.followedAt } } : {}) })),
           },
           include: loc,
           orderBy: { createdAt: "desc" },
@@ -177,16 +187,20 @@ async function loadActivityUncached(user: { id: string; name: string; activityRe
   // « Suivre la conversation » (pas les réponses antérieures des autres participants, lot F).
   // Auteur de la publication lu avec la réponse (plus de requête à part, audit du 23/12/2026).
   const startedByOthers = [...new Set(replies.filter((r) => r.parentId && r.parent?.authorId !== userId).map((r) => r.parentId!))];
-  const [firstMine, explicit] = startedByOthers.length
+  const [firstMine, explicit, named] = startedByOthers.length
     ? await Promise.all([
-        db.message.groupBy({ by: ["parentId"], where: { parentId: { in: startedByOthers }, authorId: userId }, _min: { createdAt: true } }),
+        prefs.followReplied ? db.message.groupBy({ by: ["parentId"], where: { parentId: { in: startedByOthers }, authorId: userId }, _min: { createdAt: true } }) : [],
         db.threadFollow.findMany({ where: { userId, messageId: { in: startedByOthers } }, select: { messageId: true, createdAt: true } }),
+        prefs.followMentioned
+          ? db.message.findMany({ where: { ...myName, authorId: { not: userId }, OR: [{ id: { in: startedByOthers } }, { parentId: { in: startedByOthers } }] }, select: { id: true, parentId: true, createdAt: true, body: true, html: true } })
+          : [],
       ])
-    : [[], []];
+    : [[], [], []];
   const joinedAt = new Map<string, Date>();
   const join = (id: string, at: Date) => { const cur = joinedAt.get(id); if (!cur || at < cur) joinedAt.set(id, at); };
   for (const f of firstMine) join(f.parentId!, f._min.createdAt!);
   for (const f of explicit) join(f.messageId, f.createdAt);
+  for (const m of named) if (findGroupMentions(ownText(m), [user.name]).size > 0) join(m.parentId ?? m.id, m.createdAt);
   const othersRoots = new Set(startedByOthers);
   const repliesAfterJoin = replies.filter((r) => !othersRoots.has(r.parentId!) || (joinedAt.has(r.parentId!) && r.createdAt > joinedAt.get(r.parentId!)!));
   const convLabel = (c: { title: string | null; members: { user: { id: string; name: string } }[] }) =>
@@ -314,7 +328,7 @@ async function loadActivityUncached(user: { id: string; name: string; activityRe
         at: n.createdAt,
         who,
         text: n.comment ? `${n.card.name} · ${plainText(n.comment.text)}` : n.card.name,
-        verb: taskNotificationText(n.type, who.name, n.card.name, (n.data ?? {}) as { toList?: string; item?: string }).verb,
+        verb: taskNotificationText(n.type, who.name, n.card.name, (n.data ?? {}) as { toList?: string; item?: string; due?: string }).verb,
         threadId: `t:${n.card.id}`,
         cardId: n.card.id,
         boardId: n.card.boardId,

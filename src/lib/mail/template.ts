@@ -5,9 +5,11 @@ export function appUrl() {
   return (process.env.APP_URL ?? process.env.AUTH_URL ?? "http://localhost:3000").replace(/\/+$/, "");
 }
 
-export type MailContent = { title: string; intro: string; quote?: string; cta: string; href: string };
+/** whole : citation gardée entière (résumé du lundi) au lieu des 600 premiers caractères. */
+export type MailContent = { title: string; intro: string; quote?: string; whole?: boolean; cta: string; href: string };
 
-const prefsUrl = () => appUrl() + "/compte#notifications";
+// Paramètre et non ancre : une ancre se perd quand il faut d'abord se connecter.
+const prefsUrl = () => appUrl() + "/compte?section=notifications";
 
 /** Bouton corail commun aux e-mails. */
 const button = (href: string, label: string) =>
@@ -29,23 +31,24 @@ ${content}
 /** Récapitulatif envoyé à la fin de la période de tranquillité. */
 export function renderDigest(items: { subject: string; href: string | null }[]) {
   const n = items.length;
+  const title = `${n} notification${n > 1 ? "s" : ""} pendant votre pause ou votre période de tranquillité`;
   const list = items
     .map((i) => `<li style="margin:0 0 10px">${i.href ? `<a href="${esc(appUrl() + i.href)}" style="color:#1e304f;font-weight:600">${esc(i.subject)}</a>` : esc(i.subject)}</li>`)
     .join("");
   const html = layout(
-    `<h1 style="margin:0 0 12px;font-size:18px">${n} notifications pendant votre période de tranquillité</h1>
+    `<h1 style="margin:0 0 12px;font-size:18px">${title}</h1>
 <ul style="margin:0 0 20px;padding-left:18px;font-size:14px;line-height:1.5">${list}</ul>
 ${button(appUrl() + "/activite", "Ouvrir IsoTeams")}`,
-    "Récapitulatif des notifications reçues pendant votre période de tranquillité.",
+    "Récapitulatif des notifications reçues pendant votre pause ou votre période de tranquillité.",
   );
-  const text = `${n} notifications pendant votre période de tranquillité\n\n${items.map((i) => `- ${i.subject}${i.href ? ` : ${appUrl() + i.href}` : ""}`).join("\n")}\n\n--\nGérer mes notifications : ${prefsUrl()}\n`;
-  return { subject: `IsoTeams : ${n} notifications en attente`, html, text };
+  const text = `${title}\n\n${items.map((i) => `- ${i.subject}${i.href ? ` : ${appUrl() + i.href}` : ""}`).join("\n")}\n\n--\nGérer mes notifications : ${prefsUrl()}\n`;
+  return { subject: `IsoTeams : ${n} notification${n > 1 ? "s" : ""} en attente`, html, text };
 }
 
 /** E-mail de notification : titre, contexte, citation du message (600 caractères max), bouton vers le contenu. */
 export function renderMail(c: MailContent) {
   const url = appUrl() + c.href;
-  const quote = c.quote ? c.quote.slice(0, 600) + (c.quote.length > 600 ? "…" : "") : "";
+  const quote = c.quote && c.whole ? c.quote.slice(0, 5000) : c.quote ? c.quote.slice(0, 600) + (c.quote.length > 600 ? "…" : "") : "";
   const html = layout(
     `<h1 style="margin:0 0 12px;font-size:18px">${esc(c.title)}</h1>
 <p style="margin:0 0 16px;font-size:14px;line-height:1.5">${esc(c.intro)}</p>

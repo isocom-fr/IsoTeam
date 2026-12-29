@@ -5,6 +5,7 @@ import { useTransition } from "@/components/client/use-safe-transition";
 import { useRouter } from "next/navigation";
 import { Bookmark, CircleHelp, Download, Keyboard, Settings, X } from "lucide-react";
 import { MoreMenu } from "@/components/client/menu";
+import { useOverlay } from "@/components/client/overlay";
 import { restartOnboarding } from "@/lib/lotb-actions";
 
 /** Raccourcis clavier d'IsoTeams (fenêtre « Raccourcis clavier »). */
@@ -28,12 +29,8 @@ type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{
 
 function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    ref.current?.focus();
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useOverlay(true, onClose);
+  useEffect(() => ref.current?.focus(), []); // à l'ouverture seulement
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 text-text shadow-2xl outline-none">

@@ -382,7 +382,7 @@ export async function mergeChannel(sourceId: string, _: FormState, formData: For
   const follows = await db.channelState.findMany({ where: { channelId: source.id, notifLevel: { in: ["all", "posts"] } }, select: { userId: true, notifLevel: true } });
   await db.$transaction([
     // Les personnes qui suivaient le canal fusionné suivent le canal cible (sans écraser un réglage existant).
-    db.channelState.createMany({ data: follows.map((f) => ({ userId: f.userId, channelId: target.id, notifLevel: f.notifLevel })), skipDuplicates: true }),
+    db.channelState.createMany({ data: follows.map((f) => ({ userId: f.userId, channelId: target.id, notifLevel: f.notifLevel, followedAt: new Date() })), skipDuplicates: true }),
     // Les publications gardent la trace de leur canal d'origine (sauf si elles avaient déjà été déplacées).
     db.message.updateMany({ where: { channelId: source.id, parentId: null, movedFrom: null }, data: { movedFrom: source.name } }),
     db.message.updateMany({ where: { channelId: source.id }, data: { channelId: target.id } }),
@@ -484,6 +484,7 @@ export async function editMessage(messageId: string, html: string, subject?: str
   for (const id of ids) {
     const updated = await db.message.update({ where: { id }, data });
     await indexLinks(updated);
+    notifyChannelMessage(id, { body: msg.body, html: msg.html }); // seulement les personnes ajoutées par la modification
   }
   refreshAll();
   return { ok: "saved" };

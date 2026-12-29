@@ -71,7 +71,7 @@ export async function sendPush(notes: PushNote[], opts: { force?: boolean; /** E
       [...eligible.values()].map(async (u) => [u.id, wantsDevice(u, "icon", policies) ? (await badgeCount(u)).total : undefined] as const),
     ),
   );
-  const jobs: Promise<void>[] = [];
+  const jobs: Promise<boolean>[] = [];
   for (const n of notes) {
     const u = eligible.get(n.userId);
     if (!u) continue;
@@ -80,8 +80,7 @@ export async function sendPush(notes: PushNote[], opts: { force?: boolean; /** E
     const payload: Payload = { title: clip(n.title, 120), body, url: n.url, tag: n.tag, badge: badges.get(u.id), read: n.read };
     for (const s of u.pushSubscriptions) jobs.push(deliver(s, payload));
   }
-  await Promise.all(jobs);
-  return jobs.length;
+  return (await Promise.all(jobs)).filter(Boolean).length; // réellement acceptées par le service du navigateur
 }
 
 /** Notifications retenues dont le délai est passé : envoyées si la personne n'est pas revenue et n'a pas lu le message. */
@@ -100,11 +99,11 @@ export async function flushPendingPush(now = new Date()) {
   return sendPush([...last.values()], { late: true });
 }
 
-async function deliver(s: { id: string; endpoint: string; p256dh: string; auth: string }, payload: Payload) {
+async function deliver(s: { id: string; endpoint: string; p256dh: string; auth: string }, payload: Payload): Promise<boolean> {
   // Abonnement enregistré avant la liste des services autorisés, ou altéré en base : on ne l'appelle pas.
   if (!isPushEndpointAllowed(s.endpoint)) {
     await db.pushSubscription.delete({ where: { id: s.id } }).catch(() => {});
-    return;
+    return false;
   }
   try {
     await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(payload), {
@@ -112,11 +111,13 @@ async function deliver(s: { id: string; endpoint: string; p256dh: string; auth: 
       urgency: "high",
       topic: payload.tag ? payload.tag.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) || undefined : undefined,
     });
-    await db.pushSubscription.update({ where: { id: s.id }, data: { lastSuccessAt: new Date() } });
+    await db.pushSubscription.updateMany({ where: { id: s.id }, data: { lastSuccessAt: new Date() } });
+    return true;
   } catch (err) {
     const status = (err as { statusCode?: number }).statusCode;
     // 404 / 410 : abonnement révoqué ou expiré (navigateur désinstallé, permission retirée).
     if (status === 404 || status === 410) await db.pushSubscription.delete({ where: { id: s.id } }).catch(() => {});
     else console.error("[push]", status ?? "", err instanceof Error ? err.message : err);
+    return false;
   }
 }

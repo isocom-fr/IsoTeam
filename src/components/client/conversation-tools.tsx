@@ -9,6 +9,7 @@ import { DRAFTS_EVENT, draftText } from "@/lib/drafts";
 import { normSearch, searchWords } from "@/lib/search-norm";
 import { MoreMenu, type MenuItem } from "@/components/client/menu";
 import { readJson } from "@/lib/read-json";
+import { useOverlay } from "@/components/client/overlay";
 import { batchTooHeavy } from "@/lib/upload-size";
 
 /** Nom d'une discussion de groupe, modifiable avec le crayon comme dans Teams. */
@@ -158,11 +159,12 @@ function ScopedSearch({ endpoint, label }: { endpoint: string; label: string }) 
         e.preventDefault();
         setOpen(true);
         setTimeout(() => panel.current?.querySelector("input")?.focus(), 0);
-      } else if (e.key === "Escape" && open && panel.current?.contains(document.activeElement)) setOpen(false);
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, []);
+  useOverlay(open, () => setOpen(false));
   useEffect(() => {
     if (!open || people.length) return;
     fetch(`${endpoint}?personnes=1`, { cache: "no-store" })

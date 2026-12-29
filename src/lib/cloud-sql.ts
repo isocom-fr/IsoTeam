@@ -25,11 +25,16 @@ export async function startCloudSqlProxy(instanceConnectionName: string) {
   await rm(socketPath, { force: true }); // socket orpheline d'un démarrage précédent
 
   const connector = new Connector();
-  await connector.startLocalProxy({
-    instanceConnectionName,
-    ipType: IpAddressTypes.PUBLIC,
-    listenOptions: { path: socketPath },
-  });
+  try {
+    await connector.startLocalProxy({
+      instanceConnectionName,
+      ipType: IpAddressTypes.PUBLIC,
+      listenOptions: { path: socketPath },
+    });
+  } catch (e) {
+    connector.close(); // essai suivant avec un connecteur neuf (voir instrumentation.ts)
+    throw e;
+  }
   globalForCloudSql.cloudSqlConnector = connector;
   console.log(`[cloud-sql] proxy local prêt vers ${instanceConnectionName}`);
 }

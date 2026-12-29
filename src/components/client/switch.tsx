@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 
 /**
  * Interrupteur des réglages, comme dans Teams (lot D5) : piste arrondie et état écrit (« Activé » / « Désactivé »).
@@ -22,17 +22,21 @@ export function Switch({
   /** Dans un formulaire : champ envoyé avec la valeur « on » quand l'interrupteur est activé (comme une case cochée). */
   name?: string;
 }) {
+  // Nom de l'interrupteur pour un lecteur d'écran : le libellé du réglage (il lisait « Activé », douze fois).
+  const id = useId();
   return (
     <div className="flex items-start justify-between gap-4 py-1.5">
       <span className="min-w-0 text-sm">
-        {label}
-        {description && <span className="mt-0.5 block text-xs text-muted">{description}</span>}
+        <span id={id}>{label}</span>
+        {description && <span id={`${id}-aide`} className="mt-0.5 block text-xs text-muted">{description}</span>}
       </span>
       {name && checked && <input type="hidden" name={name} value="on" />}
       <button
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-labelledby={id}
+        aria-describedby={description ? `${id}-aide` : undefined}
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className="flex shrink-0 items-center gap-2 text-xs text-muted disabled:opacity-50"

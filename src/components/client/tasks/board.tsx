@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { DragDropContext, Draggable, Droppable, type DropResult } from "@hello-pangea/dnd";
+import { DragDropContext, Draggable, Droppable, type DropResult, type ResponderProvided } from "@hello-pangea/dnd";
 import { archiveListCards, createCard, createList, deleteList, listContents, moveCard, moveList, updateList } from "@/lib/task-actions";
 import { StopwatchBadge } from "@/components/client/tasks/stopwatch";
 import { labelColor, labelText, LABEL_COLORS } from "@/lib/task-colors";
@@ -340,10 +340,16 @@ export function Board({
     });
   };
 
-  const onDragEnd = (r: DropResult) => {
+  /** Annonces aux lecteurs d'écran, en français (la bibliothèque parle anglais et lit ses identifiants internes). */
+  const place = (type: string, to: { droppableId: string; index: number } | null | undefined) =>
+    !to ? "Hors d’une liste." : type === "LIST" ? `Position ${to.index + 1} sur ${lists.length}.` : `Liste ${lists.find((l) => l.id === to.droppableId)?.name ?? ""}, position ${to.index + 1}.`;
+  const nameOf = (type: string, id: string) => (type === "LIST" ? `Liste ${lists.find((l) => l.id === id)?.name ?? ""}` : `Carte ${lists.flatMap((l) => l.cards).find((c) => c.id === id)?.name ?? ""}`);
+
+  const onDragEnd = (r: DropResult, provided: ResponderProvided) => {
     delete document.body.dataset.dragging;
     setDragging(false);
     const { source, destination, draggableId, type } = r;
+    provided.announce(r.reason === "CANCEL" || !destination ? "Déplacement annulé." : `${nameOf(type, draggableId)} déposée. ${place(type, destination)}`);
     if (!destination) return;
     if (source.droppableId === destination.droppableId && source.index === destination.index) return;
     if (type === "LIST") {
@@ -366,7 +372,13 @@ export function Board({
   };
 
   return (
-    <DragDropContext onBeforeCapture={() => { document.body.dataset.dragging = "1"; setDragging(true); }} onDragEnd={onDragEnd}>
+    <DragDropContext
+      dragHandleUsageInstructions="Appuyez sur Espace pour prendre l’élément, déplacez-le avec les flèches, Espace pour le déposer, Échap pour annuler."
+      onBeforeCapture={() => { document.body.dataset.dragging = "1"; setDragging(true); }}
+      onDragStart={(s, provided) => provided.announce(`${nameOf(s.type, s.draggableId)} prise. ${place(s.type, s.source)}`)}
+      onDragUpdate={(u, provided) => provided.announce(place(u.type, u.destination))}
+      onDragEnd={onDragEnd}
+    >
       {error && (
         <p role="alert" className="mx-3 mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}
