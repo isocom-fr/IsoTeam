@@ -25,8 +25,10 @@ import {
   today,
   viewDays,
   VIEWS,
+  whenText,
   type AgendaView,
 } from "@/lib/agenda";
+import { UserError } from "@/lib/user-error";
 import { AddCalendar, AgendaRefresh, EventDetails, NewMeetingButton, NowLine } from "@/components/client/agenda";
 import { ConfirmAction, SafeForm } from "@/components/client/forms";
 import { HOLIDAYS_FR, ICS_COLORS, loadSubscriptions, type SubscriptionInfo } from "@/lib/ics-subscriptions";
@@ -49,7 +51,7 @@ function tint(color: string) {
 function info(e: CalendarEvent) {
   return {
     title: e.title,
-    when: e.allDay ? "Toute la journée" : `${fmtDayLong.format(e.start)}, ${fmtTime.format(e.start)} – ${fmtTime.format(e.end)}`,
+    when: whenText(e),
     location: e.location,
     meetUrl: e.meetUrl,
     htmlLink: e.htmlLink,
@@ -117,7 +119,7 @@ function MiniMonth({ day, view, days }: { day: string; view: AgendaView; days: s
                 <td key={d} className="p-0.5">
                   <Link
                     href={href(d, view)}
-                    className={`block rounded-full py-1 ${d === t ? "bg-navy font-semibold text-white" : shown.has(d) ? "bg-navy-50 text-navy" : d.slice(0, 7) !== day.slice(0, 7) ? "text-black/30 hover:bg-black/5" : "hover:bg-black/5"}`}
+                    className={`block rounded-full py-1 ${d === t ? "bg-navy font-semibold text-white" : shown.has(d) ? "bg-navy-50 text-navy" : d.slice(0, 7) !== day.slice(0, 7) ? "text-muted hover:bg-black/5" : "hover:bg-black/5"}`}
                     aria-current={d === day ? "date" : undefined}
                   >
                     {Number(d.slice(8))}
@@ -263,7 +265,7 @@ function Grid({ days, events, writeOk }: { days: string[]; events: CalendarEvent
             <div
               key={d}
               className="relative border-l border-line"
-              style={{ height: hours.length * 48, background: "repeating-linear-gradient(to bottom, transparent 0 47px, #ececec 47px 48px)" }}
+              style={{ height: hours.length * 48, background: "repeating-linear-gradient(to bottom, transparent 0 47px, var(--color-line) 47px 48px)" }}
             >
               {placedByDay[i].map((e) => (
                 <EventBox
@@ -278,7 +280,7 @@ function Grid({ days, events, writeOk }: { days: string[]; events: CalendarEvent
                   }}
                 />
               ))}
-              {d === t && <NowLine dayStartMs={dayStart(d).getTime()} firstHour={first} pxPerMin={PX} />}
+              {d === t && <NowLine day={d} firstHour={first} pxPerMin={PX} />}
             </div>
           ))}
         </div>
@@ -311,13 +313,59 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
             data = d;
           },
           (e) => {
-            if (!(e instanceof CalendarAuthError)) error = e instanceof Error ? e.message : "Agenda indisponible.";
+            if (!(e instanceof CalendarAuthError)) error = e instanceof UserError ? e.message : "Agenda indisponible pour le moment. Réessayez dans quelques minutes.";
           },
         )
       : null,
     calendarWriteEnabled() && googleOn ? hasCalendarWrite(user.id) : false,
   ]);
   const google = data as Awaited<ReturnType<typeof loadCalendar>>;
+
+  // Actions de l'agenda : dans la colonne de gauche sur ordinateur, sous « Options » au téléphone (audit du 28/12/2026).
+  const absenceLink = (
+    <Link href="/absences" className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] font-semibold text-navy hover:bg-black/[0.04]">
+      <span aria-hidden>🌴</span> Indiquer une absence
+    </Link>
+  );
+  const addedCalendars = (
+    <section>
+      <h3 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Calendriers ajoutés</h3>
+      {ics.subscriptions.length > 0 && (
+        <ul className="mb-2 space-y-1 px-1 text-[13px]">
+          {ics.subscriptions.map((c) => (
+            <li key={c.id} className="group flex items-center gap-2">
+              <span className="h-3 w-3 shrink-0 rounded-[3px]" style={{ background: c.color }} aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate" title={c.error ? `Dernière lecture en erreur : ${c.error}` : undefined}>
+                {c.name}
+                {c.shared && <span className="text-xs text-muted"> · pour tous</span>}
+                {c.error && <span className="text-xs text-red-700"> ⚠</span>}
+              </span>
+              {(c.mine || (c.shared && user.role === "ADMIN")) && (
+                <ConfirmAction action={removeCalendarSubscription.bind(null, c.id)} confirmText={c.shared ? `Retirer « ${c.name} » pour tout le monde ?` : `Retirer « ${c.name} » ?`} className="shrink-0 rounded px-1 text-xs text-muted hover:bg-black/5 hover:text-text">
+                  Retirer
+                </ConfirmAction>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <AddCalendar colors={ICS_COLORS} isAdmin={user.role === "ADMIN"} holidays={null} />
+      {user.role === "ADMIN" && !ics.subscriptions.some((c) => c.shared && c.name === HOLIDAYS_FR.name) && (
+        <div className="mt-1">
+          <AddCalendar colors={ICS_COLORS} isAdmin holidays={HOLIDAYS_FR} label="+ Jours fériés France pour tout le monde" />
+        </div>
+      )}
+    </section>
+  );
+  const googleLink = google ? (
+    <SafeForm action={disconnectGoogleCalendar} className="mt-auto px-1">
+      <button className="text-xs text-muted underline hover:text-text">Déconnecter mon agenda Google</button>
+    </SafeForm>
+  ) : googleOn && !error ? (
+    <SafeForm action={connectGoogleCalendar} className="mt-auto px-1">
+      <button className="text-xs text-navy underline">Connecter mon agenda Google</button>
+    </SafeForm>
+  ) : null;
 
   // Ni agenda Google ni calendrier ICS : écran d'accueil (connexion Google si elle est possible, ajout d'un calendrier sinon).
   if (!google && !error && ics.subscriptions.length === 0) {
@@ -362,9 +410,7 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
       <aside className="hidden w-[250px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-line bg-panel p-3 lg:flex">
         <h2 className="screen-title px-1">Agenda</h2>
         <MiniMonth day={day} view={view} days={days} />
-        <Link href="/absences" className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] font-semibold text-navy hover:bg-black/[0.04]">
-          <span aria-hidden>🌴</span> Indiquer une absence
-        </Link>
+        {absenceLink}
         {upcoming.length > 0 && (
           <section>
             <h3 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">À venir</h3>
@@ -399,47 +445,27 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
             <p className="mt-1 px-1 text-xs text-muted">Lecture seule. Les agendas affichés sont ceux cochés dans Google Agenda.</p>
           </section>
         )}
-        <section>
-          <h3 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Calendriers ajoutés</h3>
-          {ics.subscriptions.length > 0 && (
-            <ul className="mb-2 space-y-1 px-1 text-[13px]">
-              {ics.subscriptions.map((c) => (
-                <li key={c.id} className="group flex items-center gap-2">
-                  <span className="h-3 w-3 shrink-0 rounded-[3px]" style={{ background: c.color }} aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate" title={c.error ? `Dernière lecture en erreur : ${c.error}` : undefined}>
-                    {c.name}
-                    {c.shared && <span className="text-xs text-muted"> · pour tous</span>}
-                    {c.error && <span className="text-xs text-red-700"> ⚠</span>}
-                  </span>
-                  {(c.mine || (c.shared && user.role === "ADMIN")) && (
-                    <ConfirmAction action={removeCalendarSubscription.bind(null, c.id)} confirmText={c.shared ? `Retirer « ${c.name} » pour tout le monde ?` : `Retirer « ${c.name} » ?`} className="shrink-0 rounded px-1 text-xs text-muted hover:bg-black/5 hover:text-text">
-                      Retirer
-                    </ConfirmAction>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          <AddCalendar colors={ICS_COLORS} isAdmin={user.role === "ADMIN"} holidays={null} />
-          {user.role === "ADMIN" && !ics.subscriptions.some((c) => c.shared && c.name === HOLIDAYS_FR.name) && (
-            <div className="mt-1">
-              <AddCalendar colors={ICS_COLORS} isAdmin holidays={HOLIDAYS_FR} label="+ Jours fériés France pour tout le monde" />
-            </div>
-          )}
-        </section>
-        {google && (
-          <SafeForm action={disconnectGoogleCalendar} className="mt-auto px-1">
-            <button className="text-xs text-muted underline hover:text-text">Déconnecter mon agenda Google</button>
-          </SafeForm>
-        )}
-        {googleOn && !google && !error && (
-          <SafeForm action={connectGoogleCalendar} className="mt-auto px-1">
-            <button className="text-xs text-navy underline">Connecter mon agenda Google</button>
-          </SafeForm>
-        )}
+        {addedCalendars}
+        {googleLink}
       </aside>
       <section className="flex min-w-0 flex-1 flex-col">
         <Header day={day} view={view} days={days} syncedAt={now.toISOString()} />
+        <details className="border-b border-line bg-panel px-4 py-1.5 lg:hidden">
+          <summary className="cursor-pointer py-1 text-[13px] font-semibold text-navy">Options de l’agenda</summary>
+          <div className="space-y-3 pb-3 pt-1">
+            {absenceLink}
+            {addedCalendars}
+            {googleLink}
+          </div>
+        </details>
+        {!!google?.failed.length && (
+          <p role="status" className="border-b border-line bg-amber-50 px-4 py-2 text-sm text-amber-900">
+            Agenda{google.failed.length > 1 ? "s" : ""} non lu{google.failed.length > 1 ? "s" : ""} pour le moment : {google.failed.join(", ")}. Les autres sont à jour.
+          </p>
+        )}
+        {error && ics.events.length > 0 && (
+          <p role="status" className="border-b border-line bg-amber-50 px-4 py-2 text-sm text-amber-900">Agenda Google indisponible : seuls les calendriers ajoutés sont affichés. {error}</p>
+        )}
         {writeOn && !writeOk && (
           <SafeForm action={connectGoogleCalendar} className="flex flex-wrap items-center gap-2 border-b border-line bg-navy-50 px-4 py-2 text-sm">
             <span className="flex-1">Répondez aux invitations et créez des réunions Google Meet depuis IsoTeams : Google vous demandera une nouvelle autorisation.</span>
@@ -451,7 +477,7 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
             <NewMeetingButton people={people} initialOpen={sp.nouvelle === "1"} preselected={preselected} defaultDay={day < today() ? today() : day} />
           </div>
         )}
-        {error ? (
+        {error && !ics.events.length ? (
           <div className="p-6">
             <EmptyState title="Agenda indisponible" action={<Link href={href(day, view)} className="btn btn-outline">Réessayer</Link>}>
               {error}

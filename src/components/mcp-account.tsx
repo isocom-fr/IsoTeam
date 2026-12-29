@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { formatParis } from "@/lib/utils";
 import { channelVisibleWhere } from "@/lib/channel-access-rules";
-import { visibleTokensWhere } from "@/lib/mcp/core";
+import { onePerGrant, visibleTokensWhere } from "@/lib/mcp/core";
 import { AI_WARNING, channelExcluded } from "@/lib/mcp/rules";
 import type { McpAccess, McpSettings } from "@prisma/client";
 import { AcceptWarningButton, CreateTokenForm, RevokeMyTokenButton, VisibilityForm } from "@/components/client/mcp-account";
@@ -27,7 +27,8 @@ export async function McpAccountSection({ userId, access, settings }: { userId: 
       take: 300,
       select: { id: true, title: true, members: { where: { userId: { not: userId } }, select: { user: { select: { name: true } } }, take: 5 } },
     }),
-    db.channel.findMany({ where: channelVisibleWhere(userId), orderBy: [{ team: { name: "asc" } }, { name: "asc" }], select: { id: true, teamId: true, name: true, team: { select: { name: true } } } }),
+    // Équipes dont la personne est membre, ou publiques : le nom d'un canal d'une équipe privée ne sort pas d'ici.
+    db.channel.findMany({ where: { AND: [channelVisibleWhere(userId), { team: { OR: [{ visibility: "PUBLIC" }, { memberships: { some: { userId } } }] } }] }, orderBy: [{ team: { name: "asc" } }, { name: "asc" }], select: { id: true, teamId: true, name: true, team: { select: { name: true } } } }),
   ]);
   const conversations = convs.map((c) => ({ id: c.id, label: c.title || c.members.map((m) => m.user.name).join(", ") || "Conversation" }));
   const chans = channels.filter((c) => !channelExcluded(c, settings)).map((c) => ({ id: c.id, label: `${c.team.name} › ${c.name}` }));
@@ -50,7 +51,7 @@ export async function McpAccountSection({ userId, access, settings }: { userId: 
         <CreateTokenForm />
         {tokens.length > 0 && (
           <ul className="divide-y divide-line rounded-md border border-line">
-            {tokens.map((t) => (
+            {onePerGrant(tokens).map((t) => (
               <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
                 <span>
                   {t.name}{" "}

@@ -10,7 +10,7 @@ export const ABSENCE_KINDS = {
 } as const;
 export type AbsenceKind = keyof typeof ABSENCE_KINDS;
 
-export const isAbsenceKind = (k: unknown): k is AbsenceKind => typeof k === "string" && k in ABSENCE_KINDS;
+export const isAbsenceKind = (k: unknown): k is AbsenceKind => typeof k === "string" && Object.hasOwn(ABSENCE_KINDS, k);
 /** Télétravail : la personne travaille (à distance), ce n'est pas une absence. */
 export const isAway = (kind: string) => kind !== "teletravail";
 

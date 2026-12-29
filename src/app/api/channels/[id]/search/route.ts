@@ -15,14 +15,14 @@ export async function GET(req: Request, ctx: RouteContext<"/api/channels/[id]/se
   const { id } = await ctx.params;
   const url = new URL(req.url);
   const q = (url.searchParams.get("q") ?? "").trim().slice(0, 100);
-  const channel = await db.channel.findUnique({ where: { id }, select: { id: true, slug: true, team: { select: { id: true, slug: true, visibility: true } } } });
+  const channel = await db.channel.findUnique({ where: { id }, select: { id: true, visibility: true, slug: true, team: { select: { id: true, slug: true, visibility: true } } } });
   if (!channel) return NextResponse.json({ error: "Canal introuvable." }, { status: 404 });
   const member = await db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: channel.team.id } }, select: { id: true } });
   if (!member && channel.team.visibility !== "PUBLIC") return NextResponse.json({ error: "Canal introuvable." }, { status: 404 });
   // Canal privé (lot C6) : membres du canal seulement.
   if (!(await canAccessChannel(id, user.id))) return NextResponse.json({ error: "Canal introuvable." }, { status: 404 });
   if (url.searchParams.get("personnes") === "1") {
-    const people = await db.membership.findMany({ where: { teamId: channel.team.id }, select: { user: { select: { id: true, name: true } } }, orderBy: { user: { name: "asc" } } });
+    const people = await db.membership.findMany({ where: { teamId: channel.team.id, ...(channel.visibility === "private" ? { user: { channelMemberships: { some: { channelId: id } } } } : {}) }, select: { user: { select: { id: true, name: true } } }, orderBy: { user: { name: "asc" } } });
     return NextResponse.json({ people: people.map((p) => p.user) }, { headers: { "Cache-Control": "no-store" } });
   }
   const f = scopedFilters(url, user);
@@ -34,6 +34,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/channels/[id]/se
     where: {
       channelId: id,
       deletedAt: null,
+      kind: { not: "deleted" },
       NOT: { parent: { is: { deletedAt: { not: null } } } },
       ...(cursor || f.from ? { createdAt: { ...(cursor ? { lt: cursor.createdAt } : {}), ...(f.from ? { gte: f.from } : {}) } } : {}),
       ...f.where,

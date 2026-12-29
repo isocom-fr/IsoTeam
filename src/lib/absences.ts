@@ -47,5 +47,6 @@ export async function todayAbsences(userIds: string[], day = parisDay()): Promis
 export function withAbsence(status: { message: string | null; locationLabel: string | null }, a: AbsenceRow | undefined, day = parisDay()) {
   if (!a) return { ...status, away: false, absenceLabel: null as string | null };
   if (!isAway(a.kind)) return { ...status, locationLabel: status.locationLabel ?? WORK_LOCATIONS.distance, away: false, absenceLabel: null };
-  return { message: status.message ?? a.message, locationLabel: absenceLabel(a, day), away: true, absenceLabel: absenceLabel(a, day) };
+  // Le message de l'absence en cours passe avant un ancien message de statut (audit du 28/12/2026).
+  return { message: a.message ?? status.message, locationLabel: absenceLabel(a, day), away: true, absenceLabel: absenceLabel(a, day) };
 }

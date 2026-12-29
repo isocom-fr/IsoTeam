@@ -71,7 +71,14 @@ const OPTIONS: sanitizeHtml.IOptions = {
 
 export function sanitizeRich(html: string) {
   // Les paragraphes vides en fin de message (Entrée en trop) sont retirés.
-  return sanitizeHtml(html, OPTIONS).trim().replace(/(?:<p>\s*(?:<br\s*\/?>)?\s*<\/p>)+$/, "");
+  // Boucle et non expression régulière : des milliers d'espaces ou de paragraphes vides bloquaient le serveur 2 s (audit du 28/12/2026).
+  let clean = sanitizeHtml(html, OPTIONS).trim();
+  while (clean.endsWith("</p>")) {
+    const at = clean.lastIndexOf("<p>");
+    if (at < 0 || !/^(?:<br\s*\/?>)?$/.test(clean.slice(at + 3, -4).trim())) break;
+    clean = clean.slice(0, at).trimEnd();
+  }
+  return clean;
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", nbsp: " " };
@@ -104,7 +111,9 @@ export function htmlToText(clean: string) {
     .replace(/<\/(p|li|h1|h2|h3|blockquote|pre)>/gi, "\n")
     .replace(/<[^>]+>/g, "");
   return decode(text)
-    .replace(/[ \t]+\n/g, "\n")
+    .split("\n")
+    .map((l) => l.trimEnd())
+    .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

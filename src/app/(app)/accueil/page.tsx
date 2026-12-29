@@ -5,14 +5,14 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { channelVisibleWhere } from "@/lib/channel-access-rules";
 import { channelSidebarState } from "@/lib/channel-state";
-import { conversationTitle, unreadByConversation } from "@/lib/chat";
+import { conversationTitle, lastMessages, unreadByConversation } from "@/lib/chat";
 import { loadActivity } from "@/lib/activity";
 import { pendingAcksFor } from "@/lib/acks";
 import { plainText } from "@/lib/emojis";
-import { upcomingAgenda } from "@/lib/agenda-feed";
+import { shownEvents, upcomingAgenda } from "@/lib/agenda-feed";
 import { addDays, dayStart, today, fmtDayLong } from "@/lib/agenda";
 import { calendarEnabled, gmailEnabled } from "@/lib/google-calendar";
-import { hasGmailScope, mailPreview, mailUnread } from "@/lib/gmail";
+import { hasGmailScope, mailDown, mailPreview, mailUnread } from "@/lib/gmail";
 import { connectGoogleCalendar, connectMailPreview } from "@/lib/calendar-actions";
 import { effectivePresence, PRESENCES } from "@/lib/presence";
 import { currentStatus } from "@/lib/status";
@@ -90,7 +90,7 @@ async function UpcomingEvents() {
   const raw = await upcomingAgenda(user.id);
   // Agendas masqués de l'Accueil (lot G).
   const hiddenCals = new Set(user.homeHiddenCalendars ?? []);
-  const feed = { ...raw, events: raw.events.filter((e) => !hiddenCals.has(e.calendarId)) };
+  const feed = { ...raw, events: shownEvents(raw, hiddenCals) };
   const now = new Date();
   const day0 = today();
   const tomorrow = addDays(day0, 1);
@@ -120,9 +120,16 @@ async function UpcomingEvents() {
           </SafeForm>
         </div>
       )}
+      {(feed.down || feed.failed.length > 0) && (
+        <p role="status" className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          {feed.down
+            ? `Google ne répond pas : votre agenda n’est peut-être pas à jour.${events.length ? "" : " Vérifiez dans Google Agenda."}`
+            : `Non lu pour le moment : ${feed.failed.join(", ")}.`}
+        </p>
+      )}
       {!feed.connected ? (
         calendarEnabled() ? null : <Empty>Aucun agenda configuré.</Empty>
-      ) : events.length === 0 ? (
+      ) : events.length === 0 && feed.down ? null : events.length === 0 ? (
         <Empty><CheckCircle2 size={16} className="text-green-700" aria-hidden />Aucun événement aujourd’hui ni {feed.next === tomorrow ? "demain" : dayHeading.format(new Date(`${feed.next}T12:00:00Z`))}.</Empty>
       ) : (
         <div className="space-y-2">
@@ -154,7 +161,7 @@ async function UpcomingEvents() {
               </ul>
             </div>
           ))}
-          {more > 0 && <p className="px-2 text-xs text-muted">+ {more} autres événements</p>}
+          {more > 0 && <p className="px-2 text-xs text-muted">+ {more} autre{more > 1 ? "s" : ""} événement{more > 1 ? "s" : ""}</p>}
         </div>
       )}
     </Block>
@@ -173,7 +180,7 @@ async function UnreadMessages() {
     }),
   ]);
   const channels = teams.flatMap((t) => t.channels.map((c) => ({ ...c, team: t })));
-  const [convs, { states, unread: unreadCh }] = await Promise.all([
+  const [convs, lastByConv, { states, unread: unreadCh }] = await Promise.all([
     unreadConv.size
       ? db.conversation.findMany({
           where: { id: { in: [...unreadConv.keys()] } },
@@ -181,10 +188,11 @@ async function UnreadMessages() {
           take: SHOWN,
           include: {
             members: { include: { user: { select: { id: true, name: true, avatarColor: true } } } },
-            messages: { where: { deletedAt: null, kind: "message" }, orderBy: { createdAt: "desc" }, take: 1, include: { author: { select: { name: true } } } },
           },
         })
       : Promise.resolve([]),
+    // Une ligne par conversation, sans charger tout l'historique ni ce qui précède l'arrivée de la personne.
+    lastMessages([...unreadConv.keys()], user.id, { withDeleted: false }),
     channelSidebarState(user.id, channels.map((c) => c.id), { excludeAck: true }),
   ]);
   const chRows = channels
@@ -199,7 +207,7 @@ async function UnreadMessages() {
       ) : (
         <ul className="space-y-0.5">
           {convs.map((c) => {
-            const last = c.messages[0];
+            const last = lastByConv.get(c.id);
             const others = c.members.map((m) => m.user).filter((u) => u.id !== user.id);
             const face = others[0] ?? c.members[0]?.user;
             return (
@@ -217,7 +225,7 @@ async function UnreadMessages() {
               </li>
             );
           })}
-          {unreadConv.size > convs.length && <li className="px-2 text-xs text-muted">+ {unreadConv.size - convs.length} autres conversations</li>}
+          {unreadConv.size > convs.length && <li className="px-2 text-xs text-muted">+ {unreadConv.size - convs.length} autre{unreadConv.size - convs.length > 1 ? "s" : ""} conversation{unreadConv.size - convs.length > 1 ? "s" : ""}</li>}
           {chRows.slice(0, SHOWN).map((c) => (
             <li key={c.id}>
               <Link href={`/t/${c.team.slug}/${c.slug}`} className={rowClass}>
@@ -230,7 +238,7 @@ async function UnreadMessages() {
               </Link>
             </li>
           ))}
-          {chRows.length > SHOWN && <li className="px-2 text-xs text-muted">+ {chRows.length - SHOWN} autres canaux</li>}
+          {chRows.length > SHOWN && <li className="px-2 text-xs text-muted">+ {chRows.length - SHOWN} {chRows.length - SHOWN > 1 ? "autres canaux" : "autre canal"}</li>}
         </ul>
       )}
     </Block>
@@ -270,7 +278,7 @@ async function MyCards() {
               </Link>
             </li>
           ))}
-          {total > cards.length && <li className="px-2 pt-1 text-xs text-muted">+ {total - cards.length} autres cartes</li>}
+          {total > cards.length && <li className="px-2 pt-1 text-xs text-muted">+ {total - cards.length} autre{total - cards.length > 1 ? "s" : ""} carte{total - cards.length > 1 ? "s" : ""}</li>}
         </ul>
       )}
     </Block>
@@ -306,7 +314,7 @@ async function Mentions() {
               </Link>
             </li>
           ))}
-          {items.length > SHOWN && <li className="px-2 pt-1 text-xs text-muted">+ {items.length - SHOWN} autres mentions</li>}
+          {items.length > SHOWN && <li className="px-2 pt-1 text-xs text-muted">+ {items.length - SHOWN} autre{items.length - SHOWN > 1 ? "s" : ""} mention{items.length - SHOWN > 1 ? "s" : ""}</li>}
         </ul>
       )}
     </Block>
@@ -324,6 +332,8 @@ async function MailBlock() {
     <Block title="Mails non lus" icon={<Mail size={18} />} count={n ?? undefined} href={on && counterOk ? gmail() : undefined} hrefLabel="Ouvrir Gmail" external>
       {!on ? (
         <Empty>Compteur Gmail non activé sur IsoTeams.</Empty>
+      ) : counterOk && n === null && mailDown(user.id) ? (
+        <Empty>Google ne répond pas pour le moment. Le compteur reviendra tout seul.</Empty>
       ) : !counterOk || n === null ? (
         <Empty>
           Compteur non autorisé. <Link href="/compte#mail" className="font-semibold text-navy underline">Activer le compteur Gmail</Link>
@@ -349,11 +359,12 @@ async function MailBlock() {
                       <span className="block truncate text-sm font-semibold">{m.from}</span>
                       <span className="block truncate text-xs text-muted">{m.subject}</span>
                     </span>
+                    {m.unread > 1 && <span className="shrink-0 rounded-full bg-navy-50 px-1.5 text-[11px] font-semibold text-navy" title={`${m.unread} mails non lus dans cette conversation`}>{m.unread}</span>}
                     {m.date && <span className="shrink-0 text-[11.5px] text-muted"><LocalTime iso={m.date.toISOString()} mode="list" /></span>}
                   </a>
                 </li>
               ))}
-              {n > preview.length && <li className="px-2 pt-1 text-xs text-muted">+ {n - preview.length} autres non lus</li>}
+              {n > preview.length && <li className="px-2 pt-1 text-xs text-muted">+ {n - preview.length} autre{n - preview.length > 1 ? "s" : ""} non lu{n - preview.length > 1 ? "s" : ""}</li>}
             </ul>
           )}
         </>
@@ -394,7 +405,7 @@ async function TeamToday() {
               <span className="flex items-center gap-1.5 truncate text-xs text-muted">
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: PRESENCES[r.state].color }} aria-hidden />
                 {PRESENCES[r.state].label}
-                {r.status.locationLabel && <span className={`truncate rounded px-1 text-[11px] ${r.status.away ? "bg-orange/15 text-[#8a3f0a] dark:text-amber-200" : "bg-navy-50 text-navy"}`}>{r.status.locationLabel}</span>}
+                {r.status.locationLabel && <span className={`truncate rounded px-1 text-[11px] ${r.status.away ? "bg-amber-50 text-amber-900" : "bg-navy-50 text-navy"}`}>{r.status.locationLabel}</span>}
               </span>
               {r.status.message && <span className="block truncate text-xs italic text-muted">« {r.status.message} »</span>}
             </span>
@@ -471,7 +482,7 @@ async function HomeBlocks() {
     return <p className="card p-6 text-center text-sm text-muted">Tous les blocs sont masqués. Rouvrez « … » puis « Personnaliser l’Accueil » pour en afficher.</p>;
   }
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
       {shown.map((id) => {
         const Block = BLOCKS[id];
         return <Suspense key={id} fallback={<BlockSkeleton />}><Block /></Suspense>;

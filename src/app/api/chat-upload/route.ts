@@ -1,4 +1,4 @@
-import { bodyTooLarge, maxUploadMb } from "@/lib/upload-limit";
+import { bodyTooLarge, maxUploadMb, uploadName } from "@/lib/upload-limit";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
@@ -55,7 +55,7 @@ export async function POST(req: Request) {
   }
 
   const now = new Date();
-  const names = stored.map((s) => s.file.name.slice(0, 200));
+  const names = stored.map((s) => uploadName(s.file.name));
   const body = content.body || `📎 ${names.join(", ")}`;
   const messageId = await db.$transaction(async (tx) => {
     const m = await tx.chatMessage.create({ data: { conversationId, authorId: user.id, body, html: content.body ? content.html : null, important, createdAt: now, clientKey } });
@@ -73,7 +73,12 @@ export async function POST(req: Request) {
     await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: now } });
     await tx.conversationMember.update({ where: { id: member.id }, data: { lastReadAt: now, seenAt: now, markedUnread: false, typingAt: null } });
     return m.id;
+  }).catch(async (err) => {
+    await Promise.all(stored.map((s) => storage.delete(s.key).catch(logStorageError)));
+    console.error("[chat-upload]", err);
+    return null;
   });
+  if (!messageId) return NextResponse.json({ error: "L’envoi a échoué. Réessayez." }, { status: 500 });
   notifyChatMessage(conversationId, user.id, { id: messageId, body }, important);
   revalidatePath("/", "layout");
   return NextResponse.json({ messageId, count: stored.length });

@@ -153,6 +153,8 @@ export async function adminSetActive(userId: string, active: boolean) {
   // Désactivation : appareils et agents IA coupés (lot E, principe 4) ; ses équipes, canaux et projets gardent un responsable.
   if (!active) {
     await closeOtherAccess(userId);
+    // Accès aux agents IA retiré pour de bon : réactiver le compte ne le rend pas, un administrateur doit le redonner.
+    await db.mcpAccess.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date(), canPropose: false, canManageTasks: false } });
     await ensureResponsibles();
   }
   if (target.active !== active) await audit({ actorId: admin.id, action: active ? "user.activate" : "user.deactivate", targetType: "user", targetId: userId, targetName: target.name });

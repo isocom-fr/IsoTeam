@@ -26,14 +26,14 @@ async function Consent({ searchParams }: { searchParams: PageProps<"/oauth/autor
   if (!(await getMcpSettings()).enabled) notFound();
   const err = checkAuthorize(p, mcpUrl());
   if (err) return <Problem>{err}</Problem>;
-  const client = await clientMetadata(p.client_id);
-  if (!client || !clientAllowsRedirect(client, p.redirect_uri)) return <Problem>Application non reconnue : seule l’identité publiée de Claude est acceptée.</Problem>;
-
+  // Connexion d'abord : une visite anonyme ne fait partir aucune requête vers l'extérieur.
   const id = (await currentAccount())?.id;
   if (!id) {
     const self = `/oauth/autoriser?${new URLSearchParams(AUTHORIZE_FIELDS.filter((k) => p[k]).map((k) => [k, p[k]]))}`;
     redirect(`/login?next=${encodeURIComponent(self)}`);
   }
+  const client = await clientMetadata(p.client_id);
+  if (!client || !clientAllowsRedirect(client, p.redirect_uri)) return <Problem>Application non reconnue : seule l’identité publiée de Claude est acceptée.</Problem>;
   const user = await db.user.findUnique({ where: { id } });
   if (!user?.active) redirect("/login");
   const access = await activeAccess(user.id);

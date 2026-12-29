@@ -5,7 +5,7 @@ import { signIn } from "@/auth";
 import { requireUser } from "@/lib/session";
 import { forgetMailUnread } from "@/lib/gmail";
 import { forgetAgendaFeed } from "@/lib/agenda-feed";
-import { calendarEnabled, calendarWriteEnabled, createMeeting, disconnectCalendar, gmailEnabled, offlineParams, respondToEvent } from "@/lib/google-calendar";
+import { CalendarAuthError, calendarEnabled, calendarWriteEnabled, createMeeting, disconnectCalendar, gmailEnabled, offlineParams, respondToEvent } from "@/lib/google-calendar";
 import { db } from "@/lib/db";
 import { zonedToUtc } from "@/lib/ics";
 import { UserError } from "@/lib/user-error";
@@ -47,6 +47,7 @@ export async function disconnectGmail() {
   const user = await requireUser();
   await disconnectCalendar(user.id);
   forgetMailUnread(user.id);
+  forgetAgendaFeed(user.id);
   revalidatePath("/compte");
 }
 
@@ -90,7 +91,7 @@ export async function createMeetingAction(_: { error?: string; ok?: string } | u
     revalidatePath("/agenda");
     return { ok: r.meetUrl ? `Réunion créée. Lien Meet : ${r.meetUrl}` : "Réunion créée dans votre agenda Google." };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Création impossible." };
+    return { error: e instanceof UserError || e instanceof CalendarAuthError ? e.message : "Création impossible. Réessayez." };
   }
 }
 

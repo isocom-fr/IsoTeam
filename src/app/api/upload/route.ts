@@ -1,4 +1,4 @@
-import { bodyTooLarge, maxUploadMb } from "@/lib/upload-limit";
+import { bodyTooLarge, maxUploadMb, uploadName } from "@/lib/upload-limit";
 import { randomUUID } from "node:crypto";
 import { canWrite, policyError } from "@/lib/channel-policy";
 import { announcementData, createCrossPosts, indexLinks } from "@/lib/post-extras";
@@ -44,8 +44,8 @@ export async function POST(req: Request) {
     const parent = await db.message.findUnique({ where: { id: parentId } });
     if (!parent || parent.channelId !== channelId || parent.parentId || parent.deletedAt) return NextResponse.json({ error: "Cette conversation n’existe plus." }, { status: 404 });
   }
-  // Canal modéré : les fichiers postés comme message suivent la même règle que les publications et réponses.
-  if ((asMessage || body) && !canWrite(channel, member.role, !!parentId)) return NextResponse.json({ error: policyError(!!parentId) }, { status: 403 });
+  // Canal modéré : tout envoi, même un simple dépôt de fichiers, suit la règle des publications et réponses.
+  if (!canWrite(channel, member.role, !!parentId)) return NextResponse.json({ error: policyError(!!parentId) }, { status: 403 });
   if (files.length === 0 && !body) return NextResponse.json({ error: "Rien à envoyer." }, { status: 400 });
   const ann = parentId || !(asMessage || body) ? { kind: "post" as const } : await announcementData(form, channelId, userId);
   if ("error" in ann) return NextResponse.json({ error: ann.error }, { status: 400 });
@@ -87,14 +87,20 @@ export async function POST(req: Request) {
         channelId,
         uploaderId: userId,
         messageId: message?.id ?? null,
-        name: file.name.slice(0, 200),
+        name: uploadName(file.name),
         mimeType: file.type || "application/octet-stream",
         size: file.size,
         storageKey: key,
       })),
     });
     return { messageId: message?.id ?? null, count: stored.length };
+  }).catch(async (err) => {
+    // Rien en base : les fichiers déjà déposés sont retirés du stockage, sinon ils y restent pour toujours.
+    await Promise.all(stored.map((s) => storage.delete(s.key).catch(logStorageError)));
+    console.error("[upload]", err);
+    return null;
   });
+  if (!result) return NextResponse.json({ error: "L’envoi a échoué. Réessayez." }, { status: 500 });
 
   if (result.messageId) {
     const created = await db.message.findUnique({ where: { id: result.messageId } });

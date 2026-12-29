@@ -227,3 +227,8 @@ export async function requireChatMessageAccess(msg: { conversationId: string; cr
   if (m.historyFrom && msg.createdAt < m.historyFrom) throw new UserError("Ce message n’existe plus.");
   return m;
 }
+
+/** Conversation masquée rouverte : elle revient dans ma liste, sauf si elle vient d'être masquée (page encore ouverte qui se recharge). */
+export async function unhideConversation(conversationId: string, userId: string) {
+  await db.conversationMember.updateMany({ where: { conversationId, userId, hiddenAt: { lt: new Date(Date.now() - 5000) } }, data: { hiddenAt: null } });
+}

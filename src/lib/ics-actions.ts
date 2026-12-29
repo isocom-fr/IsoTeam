@@ -8,6 +8,7 @@ import { audit } from "@/lib/audit";
 import { checkIcsUrl, fetchIcs, ICS_COLORS, MAX_SUBSCRIPTIONS, normalizeIcsUrl } from "@/lib/ics-subscriptions";
 import type { FormState } from "@/lib/actions";
 import { UserError } from "@/lib/user-error";
+import { forgetAgendaFeed, forgetAllAgendaFeeds } from "@/lib/agenda-feed";
 
 /**
  * Ajoute un calendrier ICS (lot C5). Personnel par défaut ; « pour tout le monde » réservé aux administrateurs.
@@ -38,6 +39,8 @@ export async function addCalendarSubscription(_: FormState, formData: FormData):
     data: { userId: shared ? null : user.id, name, color, url, events: events as unknown as Prisma.InputJsonValue, fetchedAt: new Date() },
   });
   if (shared) await audit({ actorId: user.id, action: "agenda.add", targetType: "calendar", targetId: sub.id, targetName: name, after: { url } });
+  if (shared) forgetAllAgendaFeeds();
+  else forgetAgendaFeed(user.id);
   revalidatePath("/agenda");
   return { ok: `« ${name} » ajouté (${events.length} événement${events.length > 1 ? "s" : ""}).` };
 }
@@ -50,5 +53,7 @@ export async function removeCalendarSubscription(id: string) {
   if (sub.userId ? sub.userId !== user.id : user.role !== "ADMIN") throw new UserError("Vous ne pouvez pas retirer ce calendrier.");
   await db.calendarSubscription.delete({ where: { id } });
   if (!sub.userId) await audit({ actorId: user.id, action: "agenda.delete", targetType: "calendar", targetId: id, targetName: sub.name, before: { url: sub.url } });
+  if (sub.userId) forgetAgendaFeed(user.id);
+  else forgetAllAgendaFeeds();
   revalidatePath("/agenda");
 }

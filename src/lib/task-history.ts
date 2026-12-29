@@ -6,6 +6,8 @@ export function actionText(type: string, raw: unknown): string {
   return via + baseText(type, d);
 }
 
+const before = (v: unknown) => (typeof v === "string" && v ? ` (avant : ${new Date(v).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" })})` : "");
+
 function baseText(type: string, d: Record<string, string | boolean | undefined>): string {
   const q = (s: unknown) => `« ${String(s ?? "")} »`;
   switch (type) {
@@ -18,9 +20,9 @@ function baseText(type: string, d: Record<string, string | boolean | undefined>)
     case "removeMember":
       return `a retiré ${d.name || "une personne"} de cette carte`;
     case "setDue":
-      return `a fixé l’échéance au ${d.due ? new Date(String(d.due)).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" }) : "?"}`;
+      return `a fixé l’échéance au ${d.due ? new Date(String(d.due)).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Paris" }) : "?"}${before(d.previous)}`;
     case "removeDue":
-      return "a retiré l’échéance";
+      return `a retiré l’échéance${before(d.previous)}`;
     case "completeDue":
       return "a marqué l’échéance comme terminée";
     case "uncompleteDue":
@@ -42,7 +44,8 @@ function baseText(type: string, d: Record<string, string | boolean | undefined>)
     case "addItem":
       return `a ajouté ${q(d.item)} à la checklist${d.checklist ? ` ${q(d.checklist)}` : ""}`;
     case "describe":
-      return "a modifié la description";
+      // Modification par un agent IA : le texte remplacé reste lisible ici (audit du 28/12/2026 : il était perdu).
+      return `a modifié la description${typeof d.previous === "string" ? (d.previous ? `. Texte précédent : ${q(d.previous)}` : " (vide avant)") : ""}`;
     default:
       return "a modifié cette carte";
   }

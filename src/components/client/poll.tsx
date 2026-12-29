@@ -10,8 +10,15 @@ import { useOverlay } from "@/components/client/overlay";
 import type { PollView } from "@/lib/poll-view";
 
 /** Carte d'un sondage : vote (choix unique ou multiple), résultats en barres, votants (sauf anonyme), clôture. */
-export function PollCard({ poll }: { poll: PollView }) {
+export function PollCard({ poll, canVote = true }: { poll: PollView; canVote?: boolean }) {
   const [mine, setMine] = useState<number[]>(poll.mine);
+  // Vote changé sur un autre appareil : la valeur du serveur remplace la mienne quand elle change.
+  const server = poll.mine.join();
+  const [seen, setSeen] = useState(server);
+  if (seen !== server) {
+    setSeen(server);
+    setMine(poll.mine);
+  }
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   // Résultats tenant compte de mon vote local (affichage immédiat, le serveur confirme au rechargement).
@@ -21,7 +28,7 @@ export function PollCard({ poll }: { poll: PollView }) {
   const max = Math.max(1, ...counts);
 
   function choose(i: number) {
-    if (poll.closed || pending) return;
+    if (poll.closed || pending || !canVote) return;
     const next = poll.multiple ? (mine.includes(i) ? mine.filter((x) => x !== i) : [...mine, i]) : mine.includes(i) ? [] : [i];
     const before = mine;
     setMine(next);
@@ -53,7 +60,7 @@ export function PollCard({ poll }: { poll: PollView }) {
                 type="button"
                 role={poll.multiple ? "checkbox" : "radio"}
                 aria-checked={on}
-                disabled={poll.closed}
+                disabled={poll.closed || !canVote}
                 onClick={() => choose(i)}
                 className={`relative w-full overflow-hidden rounded-md border px-3 py-1.5 text-left transition ${on ? "border-navy" : "border-line hover:border-navy/50"} disabled:cursor-default`}
                 title={shown && shown.length ? shown.join(", ") : undefined}

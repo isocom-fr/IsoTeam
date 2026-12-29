@@ -10,6 +10,14 @@ export const undoDeadline = (now = Date.now()) => new Date(now - UNDO_MS);
 /** Publication supprimée dont le fil reste lisible : texte fixe, plus aucun contenu d'origine. */
 export const DELETED_BODY = "Cette publication a été supprimée.";
 
+/** Pièces jointes de conversation dont le message a disparu avant l'audit du 28/12/2026 : plus personne ne pouvait les retirer. */
+async function purgeOrphanChatFiles() {
+  const files = await db.chatFile.findMany({ where: { messageId: null, createdAt: { lt: new Date(Date.now() - 86400_000) } }, select: { id: true, storageKey: true }, take: 200 });
+  if (!files.length) return;
+  await db.chatFile.deleteMany({ where: { id: { in: files.map((f) => f.id) } } });
+  await Promise.all(files.map((f) => getStorage().delete(f.storageKey).catch(logStorageError)));
+}
+
 /**
  * Efface définitivement les messages dont le délai d'annulation est passé, avec leurs pièces jointes (audit du 28/12/2026).
  * Une publication qui a reçu des réponses est vidée au lieu d'être effacée : les réponses des collègues restent.
@@ -20,6 +28,7 @@ export async function purgeDeleted() {
     db.message.findMany({ where: { deletedAt: { lt: before } }, select: { id: true, parentId: true, bannerFileId: true, _count: { select: { replies: { where: { deletedAt: null } } } } }, take: 500 }),
     db.chatMessage.findMany({ where: { deletedAt: { lt: before } }, select: { id: true }, take: 500 }),
   ]);
+  await purgeOrphanChatFiles();
   if (messages.length === 0 && chats.length === 0) return 0;
   const ids = messages.map((m) => m.id);
   const kept = messages.filter((m) => !m.parentId && m._count.replies > 0).map((m) => m.id);

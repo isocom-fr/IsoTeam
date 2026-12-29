@@ -12,11 +12,21 @@ import { IconBack, IconDownload, IconExternal } from "@/components/icons";
 import { ConfirmAction } from "@/components/client/forms";
 import { LocalTime } from "@/components/client/misc";
 import { plainText } from "@/lib/emojis";
+import { parseCsv } from "@/lib/csv";
 
 const TEXT_PREVIEW_LIMIT = 200_000;
 
+/** Texte en UTF-8, sinon en Windows-1252 (fichiers enregistrés par Excel en français). */
+function decodeText(data: Buffer) {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(data);
+  } catch {
+    return new TextDecoder("windows-1252").decode(data);
+  }
+}
+
 function CsvPreview({ text }: { text: string }) {
-  const rows = text.trim().split(/\r?\n/).slice(0, 101).map((r) => r.split(","));
+  const rows = parseCsv(text, 101);
   const [head, ...body] = rows;
   return (
     <div className="overflow-x-auto">
@@ -36,7 +46,7 @@ async function Preview({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser();
   const file = await db.file.findUnique({ where: { id }, include: { uploader: true, team: true, channel: true, message: true } });
-  if (!file) notFound();
+  if (!file || file.message?.deletedAt) notFound();
   const [membership, allowed] = await Promise.all([
     db.membership.findUnique({ where: { userId_teamId: { userId: user.id, teamId: file.teamId } } }),
     canAccessChannel(file.channelId, user.id), // canal privé (lot C6)
@@ -49,7 +59,8 @@ async function Preview({ params }: { params: Promise<{ id: string }> }) {
   const isTextual = file.mimeType.startsWith("text/") || ["md", "txt", "json", "csv", "log"].includes(ext ?? "");
   let text: string | null = null;
   if (isTextual && file.size <= TEXT_PREVIEW_LIMIT) {
-    text = (await getStorage().get(file.storageKey))?.toString("utf8") ?? null;
+    const data = await getStorage().get(file.storageKey);
+    text = data ? decodeText(data) : null;
   }
   const canDelete = file.uploaderId === user.id || membership?.role === "OWNER";
   const src = `/api/files/${file.id}`;
@@ -61,8 +72,8 @@ async function Preview({ params }: { params: Promise<{ id: string }> }) {
       </Link>
       <div className="mb-5 flex flex-wrap items-start gap-3">
         <FileIcon mime={file.mimeType} name={file.name} size={44} />
-        <div className="min-w-0 flex-1">
-          <h1 className="break-words font-display text-xl font-bold text-navy">{file.name}</h1>
+        <div className="min-w-[12rem] flex-1">
+          <h1 className="break-words [overflow-wrap:anywhere] font-display text-xl font-bold text-navy">{file.name}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
             <Avatar id={file.uploader.id} name={file.uploader.name} color={file.uploader.avatarColor} size={20} />
             {file.uploader.name} · <LocalTime iso={file.createdAt.toISOString()} mode="datetime" /> · {formatBytes(file.size)}

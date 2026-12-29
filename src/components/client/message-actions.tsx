@@ -37,6 +37,7 @@ export { MoreMenu, type MenuItem };
 import dynamic from "next/dynamic";
 import { messageHtml, FormatToggle, type MentionItem, type RichEditorHandle } from "@/components/client/rich-editor-bits";
 import { errorText } from "@/lib/user-error";
+import { keptUnread } from "@/components/client/kept-unread";
 
 // Sélecteur chargé à l'ouverture seulement : il embarque le catalogue des émojis (audit du 23/12/2026).
 const EmojiPanel = dynamic(() => import("@/components/client/emoji-panel").then((m) => m.EmojiPanel), { ssr: false, loading: () => <div className="h-[380px] w-[352px] max-w-full" aria-busy="true" /> });
@@ -65,8 +66,8 @@ function useEditLast(id: string, enabled: boolean, open: () => void) {
 
 /** Ouvre la modification de mon dernier message parmi les éléments du sélecteur (data-own = id du message). */
 export function editLastOwn(selector: string) {
-  const all = document.querySelectorAll<HTMLElement>(selector);
-  const id = all[all.length - 1]?.dataset.own;
+  // Les conversations déjà visitées restent dans la page, masquées : on ne garde que ce qui est affiché.
+  const id = [...document.querySelectorAll<HTMLElement>(selector)].filter((el) => el.getClientRects().length > 0).at(-1)?.dataset.own;
   if (id) window.dispatchEvent(new CustomEvent(EDIT_LAST_EVENT, { detail: { id } }));
 }
 
@@ -598,7 +599,10 @@ export function ChatBubble({
     remindCustom: () => { setCustomReminder(true); setReminding(true); },
     note: (t) => { setNote(t); setTimeout(() => setNote(null), typeof t === "string" ? 2500 : 6000); },
     run,
-    markUnread: () => markConversationUnread(conversationId, id),
+    markUnread: () => {
+      keptUnread.add(conversationId);
+      return markConversationUnread(conversationId, id);
+    },
     createTask: () => run(async () => router.push((await createTaskFromMessage("chat", id)).href)),
     extra: [
       { label: "Sélectionner", icon: CheckSquare, onSelect: () => startSelection("chat", id) },

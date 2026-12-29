@@ -179,9 +179,15 @@ export async function sendScheduledNow(id: string) {
   const now = new Date();
   const r = await db.scheduledMessage.updateMany({ where: { id, authorId: user.id, sentAt: null }, data: { sendAt: now, error: null } });
   if (r.count === 0) return { error: "Ce message a déjà été envoyé ou annulé." };
-  await runScheduled(now, id);
+  try {
+    await runScheduled(now, id);
+  } catch {
+    return { error: "L’envoi a échoué. Le message reste planifié : réessayez dans un instant." };
+  }
   refreshUi();
-  return {};
+  // Refusé (canal quitté, compte désactivé…) : le motif est affiché, le message ne disparaît pas comme s'il était parti.
+  const after = await db.scheduledMessage.findFirst({ where: { id, authorId: user.id }, select: { error: true } });
+  return after?.error ? { error: `Non envoyé : ${after.error}` } : {};
 }
 
 /** Annule un message planifié pas encore envoyé. */

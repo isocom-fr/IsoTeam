@@ -47,6 +47,25 @@ export function shift(day: string, view: AgendaView, dir: -1 | 1) {
   return addDays(mondayOf(day), 7 * dir);
 }
 
+const clockFmt = new Intl.DateTimeFormat("en-GB", { timeZone: STATUS_TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** Minutes lues sur l'horloge de Paris (14 h = 840), même un jour de changement d'heure. */
+export function clockMinutes(d: Date) {
+  const [h, m] = clockFmt.format(d).split(":").map(Number);
+  return h * 60 + m;
+}
+
+/** Événement avec horaire à annoncer : en cours (le dernier commencé), sinon le prochain. Un salon de 3 jours ne masque pas la réunion en cours. */
+export function pickNext<E extends { start: Date; end: Date; allDay: boolean }>(events: E[], now: Date): E | null {
+  const left = events.filter((e) => !e.allDay && e.end > now).sort((a, b) => a.start.getTime() - b.start.getTime());
+  const live = left.filter((e) => e.start <= now);
+  const next = left.find((e) => e.start > now);
+  const current = live.at(-1);
+  // Événement en cours commencé il y a plus de 12 h : la réunion suivante passe avant.
+  if (current && next && now.getTime() - current.start.getTime() > 12 * 3600_000) return next;
+  return current ?? next ?? null;
+}
+
 export type Timed = { id: string; start: Date; end: Date };
 export type Placed<T> = T & { top: number; height: number; col: number; cols: number };
 
@@ -60,10 +79,9 @@ export function layoutDay<T extends Timed>(events: T[], day: string): Placed<T>[
   const items = events
     .filter((e) => e.end.getTime() > from && e.start.getTime() < to)
     .map((e) => {
-      const s = Math.max(e.start.getTime(), from);
-      const f = Math.min(e.end.getTime(), to);
-      const top = (s - from) / 60_000;
-      return { ...e, top, height: Math.max((f - s) / 60_000, 15), col: 0, cols: 1 };
+      const top = e.start.getTime() <= from ? 0 : clockMinutes(e.start);
+      const bottom = e.end.getTime() >= to ? 24 * 60 : clockMinutes(e.end);
+      return { ...e, top, height: Math.max(bottom - top, 15), col: 0, cols: 1 };
     })
     .sort((a, b) => a.top - b.top || b.height - a.height);
   // Groupes d'événements qui se chevauchent : chaque groupe partage la largeur.
@@ -174,12 +192,40 @@ export function dedupeEvents<E extends { title: string; start: Date; end: Date; 
   return out;
 }
 
-/** Jour ouvré suivant (lundi à vendredi) : vendredi ou samedi → lundi. Jours fériés non pris en compte. */
+/** Dimanche de Pâques (calendrier grégorien, méthode de Meeus). */
+function easter(y: number) {
+  const a = y % 19;
+  const b = Math.floor(y / 100);
+  const c = y % 100;
+  const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const n = h + l - 7 * m + 114;
+  return `${y}-${String(Math.floor(n / 31)).padStart(2, "0")}-${String((n % 31) + 1).padStart(2, "0")}`;
+}
+
+/** Jour férié en France métropolitaine. */
+export function isHoliday(day: string) {
+  if (["01-01", "05-01", "05-08", "07-14", "08-15", "11-01", "11-11", "12-25"].includes(day.slice(5))) return true;
+  const paques = easter(Number(day.slice(0, 4)));
+  return [1, 39, 50].some((n) => addDays(paques, n) === day);
+}
+
+/** Dates d'un événement en toutes lettres, avec la date de fin s'il dure plusieurs jours. */
+export function whenText(e: { start: Date; end: Date; allDay: boolean }) {
+  const first = parisDay(e.start);
+  const last = parisDay(new Date(e.end.getTime() - 1));
+  if (e.allDay) return last > first ? `Du ${fmtDayLong.format(e.start)} au ${fmtDayLong.format(noon(last))}, toute la journée` : `${fmtDayLong.format(e.start)}, toute la journée`;
+  if (last > first) return `Du ${fmtDayLong.format(e.start)}, ${fmtTime.format(e.start)}, au ${fmtDayLong.format(e.end)}, ${fmtTime.format(e.end)}`;
+  return `${fmtDayLong.format(e.start)}, ${fmtTime.format(e.start)} – ${fmtTime.format(e.end)}`;
+}
+
+/** Jour ouvré suivant (lundi à vendredi, hors jours fériés) : vendredi ou samedi → lundi. */
 export function nextWorkday(day: string): string {
   let d = addDays(day, 1);
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 10; i++) {
     const wd = new Date(`${d}T12:00:00Z`).getUTCDay();
-    if (wd !== 0 && wd !== 6) return d;
+    if (wd !== 0 && wd !== 6 && !isHoliday(d)) return d;
     d = addDays(d, 1);
   }
   return d;

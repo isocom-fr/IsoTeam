@@ -1,4 +1,4 @@
-import { bodyTooLarge, maxUploadMb } from "@/lib/upload-limit";
+import { bodyTooLarge, maxUploadMb, uploadName } from "@/lib/upload-limit";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
@@ -49,10 +49,15 @@ export async function POST(req: Request) {
   const created = await db.$transaction(
     stored.map(({ key, file }) =>
       db.taskAttachment.create({
-        data: { cardId: access.card.id, creatorId: user.id, name: file.name.slice(0, 200), mimeType: file.type || "application/octet-stream", size: file.size, storageKey: key },
+        data: { cardId: access.card.id, creatorId: user.id, name: uploadName(file.name), mimeType: file.type || "application/octet-stream", size: file.size, storageKey: key },
       }),
     ),
-  );
+  ).catch(async (err) => {
+    await Promise.all(stored.map((s) => storage.delete(s.key).catch(logStorageError)));
+    console.error("[taches:pieces-jointes]", err);
+    return null;
+  });
+  if (!created) return NextResponse.json({ error: "L’envoi a échoué. Réessayez." }, { status: 500 });
   const image = created.find((a) => a.mimeType?.startsWith("image/") && !a.mimeType.includes("svg"));
   if (image && !access.card.coverAttachmentId) await db.taskCard.update({ where: { id: access.card.id }, data: { coverAttachmentId: image.id } });
   for (const a of created) await recordAction(access.card.id, user.id, "addAttachment", { name: a.name });

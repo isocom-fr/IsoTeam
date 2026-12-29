@@ -164,7 +164,8 @@ export function ChatComposer({ conversationId, mentions, placeholder, latestHref
       }
       setError(message);
       if (before.typed) {
-        editor.current?.setContent(before.typed);
+        // Suite tapée pendant l'envoi : gardée à la suite du texte qui revient.
+        editor.current.setContent(before.typed + editor.current.getHTML());
         setEmpty(false);
       }
       setGif(before.gif);
@@ -259,7 +260,14 @@ export function NewConversationForm({ people, initial, selfId }: { people: Perso
   const [files, setFiles] = useState<File[]>([]);
   const [scheduleAt, setScheduleAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  // Hors transition : pendant un long envoi de fichiers, le reste de l'application répond (audit du 28/12/2026).
+  const [pending, setPending] = useState(false);
+  const start = (fn: () => Promise<void>) => {
+    setPending(true);
+    void fn()
+      .catch((e) => setError(errorText(e, "L’envoi a échoué. Vérifiez la connexion et réessayez.")))
+      .finally(() => setPending(false));
+  };
   const editor = useRef<RichEditorHandle>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const drop = useFileDrop((added) => setFiles((cur) => [...cur, ...added].slice(0, 10)));

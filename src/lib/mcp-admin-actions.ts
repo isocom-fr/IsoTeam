@@ -6,11 +6,18 @@ import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/session";
 import { getMcpSettings, revokeAllMcp, revokeGrant } from "@/lib/mcp/core";
 import { UserError } from "@/lib/user-error";
+import { notifyInfo } from "@/lib/notify";
 
 /**
  * Lot E1 : administration des agents IA (MCP). Seul un administrateur ouvre l'accès, personne par personne.
  * Toutes les actions sont tracées dans le journal d'audit (familles mcp.*).
  */
+
+/** Les autres administrateurs sont prévenus de tout élargissement : personne n'ouvre l'accès en silence (audit du 28/12/2026). */
+async function tellAdmins(actor: { id: string; name: string }, what: string) {
+  const others = await db.user.findMany({ where: { role: "ADMIN", active: true, id: { not: actor.id } }, select: { id: true } });
+  notifyInfo(others.map((u) => u.id), { title: "Agents IA : réglage modifié", intro: `${actor.name} ${what}`, cta: "Voir les réglages", href: "/admin/agents" });
+}
 
 const done = () => {
   revalidatePath("/admin/agents", "layout");
@@ -22,6 +29,7 @@ export async function mcpSetEnabled(on: boolean) {
   const before = await getMcpSettings();
   await db.mcpSettings.upsert({ where: { id: 1 }, create: { id: 1, enabled: on }, update: { enabled: on } });
   if (before.enabled !== on) await audit({ actorId: admin.id, action: "mcp.enable", targetType: "mcp", before: { activé: before.enabled }, after: { activé: on } });
+  if (before.enabled !== on) await tellAdmins(admin, on ? "a ouvert l’accès des agents IA aux personnes autorisées." : "a coupé l’accès des agents IA.");
   done();
 }
 
@@ -37,6 +45,7 @@ export async function mcpGrant(userId: string) {
     update: { revokedAt: null, grantedById: admin.id, grantedAt: now, canPropose: false, canManageTasks: false, warningAcceptedAt: null, visibility: "none", selectedConversationIds: [], selectedChannelIds: [] },
   });
   await audit({ actorId: admin.id, action: "mcp.grant", targetType: "user", targetId: userId, targetName: target.name });
+  await tellAdmins(admin, `a autorisé ${target.id === admin.id ? "son propre compte" : target.name} à connecter un agent IA.`);
   done();
 }
 
@@ -67,6 +76,7 @@ export async function mcpSetRights(userId: string, rights: { canPropose?: boolea
     before: { propose: access.canPropose, tâches: access.canManageTasks },
     after: { propose: data.canPropose ?? access.canPropose, tâches: data.canManageTasks ?? access.canManageTasks },
   });
+  if (data.canPropose || data.canManageTasks) await tellAdmins(admin, `a permis à l’agent IA de ${access.user.name} de ${data.canPropose ? "proposer des messages" : "créer et modifier des tâches"}.`);
   done();
 }
 
@@ -90,6 +100,8 @@ export async function mcpSetExclusions(fd: FormData) {
     before: { équipes: before.excludedTeamIds.length, canaux: before.excludedChannelIds.length },
     after: { équipes: excludedTeamIds.length, canaux: excludedChannelIds.length },
   });
+  const opened = before.excludedTeamIds.filter((id) => !excludedTeamIds.includes(id)).length + before.excludedChannelIds.filter((id) => !excludedChannelIds.includes(id)).length;
+  if (opened) await tellAdmins(admin, `a retiré ${opened} équipe${opened > 1 ? "s" : ""} ou ${opened > 1 ? "canaux" : "canal"} de la liste des exclusions : les agents IA peuvent les lire.`);
   done();
 }
 
@@ -97,7 +109,7 @@ export async function mcpAdminRevokeToken(tokenId: string) {
   const admin = await requireAdmin();
   const token = await db.mcpToken.findUnique({ where: { id: tokenId }, include: { user: { select: { name: true } } } });
   if (!token) return;
-  await revokeGrant(token.grantId);
+  await revokeGrant(token.userId, token.grantId);
   await audit({ actorId: admin.id, action: "mcp.token.revoke", targetType: "user", targetId: token.userId, targetName: token.user.name, before: { jeton: token.name } });
   done();
 }

@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   const limited = await db.conversationMember.findMany({ where: { userId: user.id, historyFrom: { not: null } }, select: { conversationId: true, historyFrom: true } });
   const [posts, chats] = await Promise.all([
     db.message.findMany({
-      where: { deletedAt: null, channel: { team: { memberships: { some: { userId: user.id } } }, ...channelVisibleWhere(user.id) }, AND: and },
+      where: { deletedAt: null, kind: { not: "deleted" }, channel: { team: { memberships: { some: { userId: user.id } } }, ...channelVisibleWhere(user.id) }, AND: and },
       select: { id: true, parentId: true, body: true, createdAt: true, author: { select: { name: true } }, channel: { select: { name: true, slug: true, team: { select: { slug: true, name: true } } } } },
       orderBy: { createdAt: "desc" },
       take: 5,

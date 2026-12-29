@@ -183,13 +183,13 @@ export function MessageItem({
       >
         {m.important && <p className="mt-0.5 text-[11px] font-bold uppercase tracking-wide text-red-700">Important !</p>}
         {root && m.subject && <h2 className="mb-1.5 mt-1 font-display text-[17px] font-semibold leading-snug text-text">{m.subject}</h2>}
-        {m.poll ? <PollCard poll={pollView(m.poll, viewerId)} /> : m.body && (root ? <FoldLong lines={8}><RichBody body={m.body} html={m.html} names={names} /></FoldLong> : <RichBody body={m.body} html={m.html} names={names} />)}
+        {m.poll ? <PollCard poll={pollView(m.poll, viewerId)} canVote={isMember} /> : m.body && (root ? <FoldLong lines={8}><RichBody body={m.body} html={m.html} names={names} /></FoldLong> : <RichBody body={m.body} html={m.html} names={names} />)}
         {m.files.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-2">
             {m.files.map((f) => <FileChip key={f.id} file={f} />)}
           </div>
         )}
-        {root && ack && <AckBox messageId={m.id} ack={ack} />}
+        {root && ack && <AckBox messageId={m.id} ack={ack} canConfirm={isMember} />}
         <Reactions messageId={m.id} reactions={summarize(m.reactions, viewerId)} canReact={isMember} />
       </EditableMessage>
     </div>

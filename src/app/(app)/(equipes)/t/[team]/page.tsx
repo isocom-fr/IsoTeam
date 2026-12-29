@@ -8,6 +8,8 @@ import { IconBack, IconChat, IconLock, IconPlus, IconSettings } from "@/componen
 import { JoinBanner } from "@/components/team-bits";
 import { channelLabel } from "@/components/channel-header";
 import { LocalTime } from "@/components/client/misc";
+import { channelTotals, lastPosts } from "@/lib/channel-overview";
+import { plainText } from "@/lib/emojis";
 
 async function Overview({ params }: { params: Promise<{ team: string }> }) {
   const { team: slug } = await params;
@@ -17,14 +19,12 @@ async function Overview({ params }: { params: Promise<{ team: string }> }) {
     db.channel.findMany({
       where: { teamId: team.id, ...channelVisibleWhere(user.id) },
       orderBy: [{ isDefault: "desc" }, { name: "asc" }],
-      include: {
-        _count: { select: { messages: true, files: true } },
-        messages: { where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 1, include: { author: true } },
-      },
     }),
-    db.membership.findMany({ where: { teamId: team.id }, include: { user: true }, orderBy: [{ role: "asc" }, { joinedAt: "asc" }] }),
+    db.membership.findMany({ where: { teamId: team.id, user: { active: true } }, include: { user: true }, orderBy: [{ role: "asc" }, { joinedAt: "asc" }] }),
   ]);
   const base = `/t/${team.slug}`;
+  const ids = channels.map((c) => c.id);
+  const [lastBy, totals] = await Promise.all([lastPosts(ids), channelTotals(ids)]);
 
   return (
     <>
@@ -54,7 +54,9 @@ async function Overview({ params }: { params: Promise<{ team: string }> }) {
             </div>
             <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
               {channels.map((c) => {
-                const last = c.messages[0];
+                const last = lastBy.get(c.id);
+                const messages = totals.messages.get(c.id) ?? 0;
+                const files = totals.files.get(c.id) ?? 0;
                 return (
                   <li key={c.id}>
                     <Link href={`${base}/${c.slug}`} className="flex items-start gap-3 p-3.5 transition hover:bg-paper">
@@ -64,9 +66,9 @@ async function Overview({ params }: { params: Promise<{ team: string }> }) {
                           {last && <span className="shrink-0 text-xs text-muted"><LocalTime iso={last.createdAt.toISOString()} mode="list" /></span>}
                         </div>
                         <p className="truncate text-[13px] text-muted">
-                          {last ? <><span className="font-medium text-text/80">{last.author.name.split(" ")[0]} :</span> {last.subject || last.body || "a partagé un fichier"}</> : c.description || "Aucune publication."}
+                          {last ? <><span className="font-medium text-text/80">{last.author.split(" ")[0]} :</span> {last.headline || last.subject || plainText(last.body) || "a partagé un fichier"}</> : c.description || "Aucune publication."}
                         </p>
-                        <p className="mt-0.5 text-xs text-muted">{c._count.messages} messages · {c._count.files} fichiers</p>
+                        <p className="mt-0.5 text-xs text-muted">{messages} message{messages > 1 ? "s" : ""} · {files} fichier{files > 1 ? "s" : ""}</p>
                       </div>
                     </Link>
                   </li>
@@ -94,7 +96,7 @@ async function Overview({ params }: { params: Promise<{ team: string }> }) {
                     )}
                   </li>
                 ))}
-                {members.length > 8 && (
+                {members.length > 8 && membership && (
                   <li className="px-4 py-2.5 text-sm"><Link href={`${base}/settings`} className="text-navy hover:underline">Voir les {members.length} membres</Link></li>
                 )}
               </ul>

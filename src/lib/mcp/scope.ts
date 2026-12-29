@@ -53,7 +53,31 @@ export async function readableChatMessageWhere(ctx: McpContext, conversationId?:
 
 /** Messages de canal lisibles (publications et réponses), hors publications supprimées. */
 export function readableChannelMessageWhere(ctx: McpContext): Prisma.MessageWhereInput {
-  return { channel: readableChannelWhere(ctx), deletedAt: null, NOT: { parent: { is: { deletedAt: { not: null } } } } };
+  return { channel: readableChannelWhere(ctx), deletedAt: null, kind: { not: "deleted" }, NOT: { parent: { is: { deletedAt: { not: null } } } } };
+}
+
+/** Conversation d'où vient une carte créée depuis un message (« /conversations/<id>?m=… »). */
+const conversationOf = (url: string | null) => (url ? /\/conversations\/([a-z0-9]{6,40})/.exec(url)?.[1] : null) ?? null;
+
+type Sourced = { sourceChannelId: string | null; sourceUrl?: string | null };
+
+/**
+ * Copies d'un message hors de portée (audit du 28/12/2026) : une carte créée depuis un message, ou un transfert, garde la
+ * trace de son canal d'origine. Si ce canal est exclu ou non choisi, la copie n'est pas transmise non plus.
+ */
+export async function hiddenCopies<T extends Sourced>(ctx: McpContext, rows: T[]): Promise<(row: T) => boolean> {
+  const ids = [...new Set(rows.map((r) => r.sourceChannelId).filter((x): x is string => !!x))];
+  const channels = ids.length ? await db.channel.findMany({ where: { id: { in: ids } }, select: { id: true, teamId: true } }) : [];
+  const known = new Map(channels.map((c) => [c.id, c]));
+  return (r) => {
+    if (r.sourceChannelId) {
+      if (ctx.settings.excludedChannelIds.includes(r.sourceChannelId)) return true;
+      const c = known.get(r.sourceChannelId);
+      if (c && !channelInScope(c, ctx.settings, ctx.access)) return true;
+    }
+    const conv = conversationOf(r.sourceUrl ?? null);
+    return !!conv && !conversationInScope(conv, ctx.access);
+  };
 }
 
 const REFUSED = "Introuvable, inaccessible ou exclu des agents IA.";

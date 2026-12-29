@@ -23,7 +23,7 @@ export function registerTaskTools(tool: ToolFn) {
       const card = await createCardAsAgent(ctx, { listId: a.list_id, name: a.name, description: a.description, due: a.due ?? undefined, sourceUrl: a.source_url, sourceLabel: a.source_label });
       return { text: `Carte créée : [${card.id}] ${card.name}`, target: { type: "card", id: card.id } };
     },
-    { readOnly: false },
+    { title: "Créer une carte", readOnly: false, destructive: true },
   );
 
   tool(
@@ -34,7 +34,7 @@ export function registerTaskTools(tool: ToolFn) {
       const changes = await updateCardAsAgent(ctx, a.card_id, { name: a.name, description: a.description, due: a.due, done: a.done, listId: a.list_id });
       return { text: changes.length ? `Carte modifiée : ${changes.join(", ")}.` : "Aucun changement.", target: { type: "card", id: a.card_id } };
     },
-    { readOnly: false },
+    { title: "Modifier une carte", readOnly: false, destructive: true },
   );
 
   tool(
@@ -45,7 +45,7 @@ export function registerTaskTools(tool: ToolFn) {
       const item = await addChecklistItemAsAgent(ctx, a.card_id, a.text, a.checklist_id);
       return { text: `Élément ajouté : [${item.id}] ${item.name}`, target: { type: "card", id: a.card_id } };
     },
-    { readOnly: false },
+    { title: "Ajouter à une checklist", readOnly: false, destructive: true },
   );
 
   tool(
@@ -56,7 +56,7 @@ export function registerTaskTools(tool: ToolFn) {
       const { card, item } = await toggleChecklistItemAsAgent(ctx, a.item_id, a.done);
       return { text: `« ${item.name} » ${a.done ? "coché" : "décoché"}.`, target: { type: "card", id: card.id } };
     },
-    { readOnly: false },
+    { title: "Cocher un élément", readOnly: false, destructive: true },
   );
 
   const room = async (userId: string) => {
@@ -82,7 +82,7 @@ export function registerTaskTools(tool: ToolFn) {
       });
       return { text: `Proposition ${p.id} créée : la personne la validera sur la carte ou dans Activité.`, target: { type: "card", id: card.id } };
     },
-    { readOnly: false },
+    { title: "Proposer des membres pour une carte", readOnly: false },
   );
 
   tool(
@@ -95,6 +95,6 @@ export function registerTaskTools(tool: ToolFn) {
       const p = await db.mcpProposal.create({ data: { userId: ctx.user.id, tokenId: ctx.token.id, tokenName: ctx.token.name, kind: "comment", cardId: card.id, content: a.text.trim() } });
       return { text: `Proposition ${p.id} créée : la personne la validera sur la carte ou dans Activité.`, target: { type: "card", id: card.id } };
     },
-    { readOnly: false },
+    { title: "Proposer un commentaire", readOnly: false },
   );
 }

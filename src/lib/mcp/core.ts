@@ -1,6 +1,7 @@
 import "server-only";
 import type { McpAccess, McpSettings, McpToken, User } from "@prisma/client";
 import { db } from "@/lib/db";
+import { withLock } from "@/lib/lock";
 import { appUrl } from "@/lib/mail/template";
 import { LOG_MONTHS, RATE_PER_MINUTE, bearer, hashToken } from "@/lib/mcp/rules";
 
@@ -27,6 +28,8 @@ export type McpContext = {
   token: Pick<McpToken, "id" | "name" | "kind" | "grantId">;
   access: McpAccess;
   settings: McpSettings;
+  /** Un outil a été exécuté pendant cette requête (sinon : outil inconnu ou paramètres invalides, tracés à part) */
+  called?: boolean;
 };
 
 /**
@@ -54,38 +57,57 @@ export async function authenticate(authorization: string | null, settings: McpSe
   return { user: plainUser, token: { id: token.id, name: token.name, kind: token.kind, grantId: token.grantId }, access, settings };
 }
 
-/** Plus de 60 appels d'outil dans la dernière minute pour ce jeton (ou cette connexion OAuth). */
-export async function overRate(ctx: McpContext) {
-  const since = new Date(Date.now() - 60_000);
-  const ids = ctx.token.kind === "oauth_access"
-    ? (await db.mcpToken.findMany({ where: { grantId: ctx.token.grantId, kind: "oauth_access" }, select: { id: true } })).map((t) => t.id)
-    : [ctx.token.id];
-  const n = await db.mcpAuditLog.count({ where: { tokenId: { in: ids }, createdAt: { gte: since } } });
-  return n >= RATE_PER_MINUTE;
+type LogTarget = { type?: string; id?: string | null } | null | undefined;
+
+/**
+ * Inscrit l'appel au journal (personne, jeton, outil, cible, date ; jamais de contenu) avant de le servir, et compte en même
+ * temps la limite de 60 par minute : 200 appels simultanés passaient tous (audit du 28/12/2026). « over » : limite atteinte.
+ */
+export async function startCall(ctx: McpContext, tool: string, target: LogTarget): Promise<string | "over"> {
+  return withLock(`mcp-appels:${ctx.token.grantId}`, async (tx) => {
+    const since = new Date(Date.now() - 60_000);
+    const ids = ctx.token.kind === "oauth_access"
+      ? (await tx.mcpToken.findMany({ where: { grantId: ctx.token.grantId, kind: "oauth_access" }, select: { id: true } })).map((t) => t.id)
+      : [ctx.token.id];
+    const n = await tx.mcpAuditLog.count({ where: { tokenId: { in: ids }, createdAt: { gte: since } } });
+    // Une ligne « refusé » au premier dépassement seulement : le journal ne grossit pas avec un agent emballé.
+    if (n > RATE_PER_MINUTE) return "over";
+    const row = await tx.mcpAuditLog.create({ data: { userId: ctx.user.id, tokenId: ctx.token.id, tokenName: ctx.token.name, tool: tool.slice(0, 60), targetType: target?.type ?? null, targetId: target?.id?.slice(0, 64) ?? null, ok: false } });
+    return n >= RATE_PER_MINUTE ? "over" : row.id;
+  });
 }
 
-/** Journal d'un appel : personne, outil, cible, date, résultat. Jamais de contenu. */
-export async function logCall(ctx: McpContext, tool: string, target: { type?: string; id?: string | null } | null, ok: boolean) {
-  try {
-    await db.mcpAuditLog.create({ data: { userId: ctx.user.id, tokenId: ctx.token.id, tool, targetType: target?.type ?? null, targetId: target?.id ?? null, ok } });
-  } catch (err) {
-    console.error("[mcp] journal", tool, err);
-  }
+/** Appel servi : la ligne du journal passe à « réussi », avec la cible réelle. */
+export async function endCall(id: string, target: LogTarget) {
+  await db.mcpAuditLog
+    .update({ where: { id }, data: { ok: true, ...(target ? { targetType: target.type ?? null, targetId: target.id ?? null } : {}) } })
+    .catch((err: unknown) => console.error("[mcp] journal", err));
 }
 
 /** Révoque tous les jetons d'une personne (retrait d'accès, désactivation, suppression) et périme ses propositions. */
 export async function revokeAllMcp(userId: string) {
   const now = new Date();
-  await db.$transaction([
-    db.mcpToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } }),
-    db.mcpOAuthCode.updateMany({ where: { userId, usedAt: null }, data: { usedAt: now } }),
-    db.mcpProposal.updateMany({ where: { userId, status: "pending" }, data: { status: "expired", decidedAt: now } }),
-  ]);
+  // Même verrou que le renouvellement : une révocation lancée au même instant gagne toujours.
+  await withLock(`mcp:${userId}`, async (tx) => {
+    await tx.mcpToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now, rotatedAt: null } });
+    await tx.mcpToken.updateMany({ where: { userId, rotatedAt: { not: null } }, data: { rotatedAt: null } });
+    await tx.mcpOAuthCode.updateMany({ where: { userId, usedAt: null }, data: { usedAt: now } });
+    await tx.mcpProposal.updateMany({ where: { userId, status: "pending" }, data: { status: "expired", decidedAt: now } });
+  });
 }
 
 /** Révoque une connexion (jeton personnel, ou jetons d'accès et de rafraîchissement OAuth liés). */
-export async function revokeGrant(grantId: string) {
-  await db.mcpToken.updateMany({ where: { grantId, revokedAt: null }, data: { revokedAt: new Date() } });
+export async function revokeGrant(userId: string, grantId: string) {
+  await withLock(`mcp:${userId}`, async (tx) => {
+    await tx.mcpToken.updateMany({ where: { grantId, revokedAt: null }, data: { revokedAt: new Date() } });
+    await tx.mcpToken.updateMany({ where: { grantId, rotatedAt: { not: null } }, data: { rotatedAt: null } });
+  });
+}
+
+/** Une ligne par connexion : pendant un renouvellement, deux jetons de la même connexion peuvent être valables. */
+export function onePerGrant<T extends { grantId: string }>(tokens: T[]): T[] {
+  const seen = new Set<string>();
+  return tokens.filter((t) => !seen.has(t.grantId) && !!seen.add(t.grantId));
 }
 
 /** Jetons affichés : personnels et connexions OAuth (une ligne par connexion), actifs. */

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
-import { conversationTitle, getConversationForUser, otherMembers } from "@/lib/chat";
+import { conversationTitle, getConversationForUser, otherMembers, unhideConversation } from "@/lib/chat";
 import { dayLabel } from "@/lib/utils";
 import { Avatar, FileChip } from "@/components/ui";
 import { RichBody } from "@/components/rich-body";
@@ -68,7 +68,8 @@ export async function ConversationView({
   const user = await requireUser();
   const conv = await getConversationForUser(id, user.id);
   // Conversation masquée rouverte (recherche, Ctrl+K, lien) : elle revient dans la liste.
-  if (conv.members.some((m) => m.userId === user.id && m.hiddenAt)) await db.conversationMember.updateMany({ where: { conversationId: id, userId: user.id }, data: { hiddenAt: null } });
+  // Sauf dans les secondes qui suivent « Masquer » : la page encore ouverte se recharge une dernière fois.
+  if (conv.members.some((m) => m.userId === user.id && m.hiddenAt)) await unhideConversation(id, user.id);
   const me = conv.members.find((m) => m.userId === user.id);
   // Historique partagé à l'ajout (lot C3) : rien avant historyFrom pour cette personne.
   const visible = { conversationId: id, OR: [{ deletedAt: null }, { deletedById: user.id }], ...(me?.historyFrom ? { AND: [{ createdAt: { gte: me.historyFrom } }] } : {}) };
@@ -105,7 +106,7 @@ export async function ConversationView({
   const otherAbsence = otherUser && otherUser.id !== user.id ? (await todayAbsences([otherUser.id])).get(otherUser.id) : undefined;
   const otherStatus = otherUser ? withAbsence(currentStatus(otherUser), otherAbsence) : null;
   const subtitle = conv.isGroup
-    ? `${conv.members.length} participants`
+    ? `${conv.members.filter((m) => m.user.active).length} participants`
     : [otherUser && otherUser.id !== user.id ? PRESENCES[effectivePresence(otherUser)].label : null, otherStatus?.locationLabel, otherStatus?.message ? `« ${otherStatus.message} »` : null, others[0]?.title].filter(Boolean).join(" · ");
   const typing = typingNames(conv.members, user.id);
   // Statuts que leurs auteurs veulent montrer à qui leur écrit (lot C4, « Afficher quand des personnes m'écrivent »).
@@ -114,7 +115,8 @@ export async function ConversationView({
     .map((m) => ({ name: m.user.name, message: currentStatus(m.user).message }))
     .filter((s): s is { name: string; message: string } => !!s.message);
   // Confirmations de lecture : qui a vu jusqu'où (seenAt ne recule jamais, même après « marquer comme non lu »).
-  const readers = conv.members.filter((m) => m.userId !== user.id).map((m) => ({ name: m.user.name, seenAt: m.seenAt }));
+  // Comptes désactivés écartés : ils ne liront plus, et « Vu » par tous n'arrivait jamais.
+  const readers = conv.members.filter((m) => m.userId !== user.id && m.user.active).map((m) => ({ name: m.user.name, seenAt: m.seenAt }));
   const seenBy = (at: Date) => readers.filter((r) => r.seenAt >= at);
   // Épinglés lus dans la base (audit du 23/12/2026) : un épinglé plus ancien que les messages affichés reste dans la barre.
   const pinned = await db.chatMessage.findMany({
@@ -127,7 +129,7 @@ export async function ConversationView({
   const toPerson = (u: { id: string; name: string; avatarColor: string; title: string | null }) => ({ id: u.id, name: u.name, color: u.avatarColor, title: u.title });
   const members = conv.members.map((m) => toPerson(m.user));
   const names = conv.members.map((m) => m.user.name);
-  const mentions = conv.members.filter((x) => x.userId !== user.id).map((x) => ({ id: x.user.id, label: x.user.name, color: x.user.avatarColor }));
+  const mentions = conv.members.filter((x) => x.userId !== user.id && x.user.active).map((x) => ({ id: x.user.id, label: x.user.name, color: x.user.avatarColor }));
   const days = messages.map((m) => dayLabel(m.createdAt));
   // Panneau Détails : 5 derniers fichiers (dans l'historique visible par la personne).
   const recentFiles = details
@@ -316,10 +318,10 @@ export async function ConversationView({
           ))}
           <ScheduledList items={scheduled.map((x) => ({ id: x.id, sendAt: x.sendAt.toISOString(), text: plainText(htmlToText(sanitizeRich(x.html))), error: x.error, html: sanitizeRich(x.html), important: x.important, subject: null, conversationId: conv.id, channelId: null }))} />
           {otherUser && otherUser.active && otherStatus?.away && (
-            <p className="mx-auto mb-2 flex max-w-[750px] items-start gap-2 rounded-md bg-orange/10 px-3 py-2 text-[13px] text-[#7a3a0c] dark:text-amber-200" role="status">
+            <p className="mx-auto mb-2 flex max-w-[750px] items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-[13px] text-amber-900" role="status">
               <span aria-hidden>🌴</span>
               <span>
-                <b>{otherUser.name.split(" ")[0]}</b> : {otherStatus.absenceLabel}.{otherAbsence?.message ? <> « {otherAbsence.message} »</> : null}
+                <b>{otherUser.name.split(" ")[0]}</b> : {otherStatus.absenceLabel?.replace(/\.$/, "")}.{otherAbsence?.message ? <> « {otherAbsence.message} »</> : null}
               </span>
             </p>
           )}
@@ -346,7 +348,7 @@ export async function ConversationView({
         />
       )}
       </div>
-      <MarkRead conversationId={conv.id} lastId={last?.id ?? null} upTo={newerHref ? (last?.createdAt.toISOString() ?? null) : null} />
+      <MarkRead conversationId={conv.id} lastId={last?.id ?? null} upTo={last?.createdAt.toISOString() ?? null} />
       </>
       )}
       <AutoRefresh scope={`c:${conv.id}`} />

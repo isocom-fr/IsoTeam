@@ -42,7 +42,7 @@ export async function mcpSetVisibility(fd: FormData) {
     const chIds = [...new Set(fd.getAll("channels").map(String))].slice(0, 1000);
     const [convs, channels] = await Promise.all([
       db.conversation.findMany({ where: { id: { in: convIds }, members: { some: { userId: user.id } } }, select: { id: true } }),
-      db.channel.findMany({ where: { id: { in: chIds }, AND: [channelVisibleWhere(user.id)] }, select: { id: true, teamId: true } }),
+      db.channel.findMany({ where: { id: { in: chIds }, AND: [channelVisibleWhere(user.id), { team: { OR: [{ visibility: "PUBLIC" }, { memberships: { some: { userId: user.id } } }] } }] }, select: { id: true, teamId: true } }),
     ]);
     selectedConversationIds = convs.map((c) => c.id);
     selectedChannelIds = channels.filter((c) => !channelExcluded(c, settings)).map((c) => c.id);
@@ -64,12 +64,13 @@ export async function mcpCreateToken(_: TokenState, fd: FormData): Promise<Token
   if (!ctx.access.warningAcceptedAt) return { error: "Acceptez d’abord l’avertissement ci-dessus." };
   const name = String(fd.get("name") ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
   if (name.length < 2) return { error: "Donnez un nom au jeton (par exemple « Claude Code bureau »)." };
-  const active = await db.mcpToken.count({ where: { userId: ctx.user.id, kind: { in: ["personal", "oauth_refresh"] }, revokedAt: null, expiresAt: { gt: new Date() } } });
+  const active = await db.mcpToken.count({ where: { userId: ctx.user.id, kind: "personal", revokedAt: null, expiresAt: { gt: new Date() } } });
   if (active >= MAX_ACTIVE_TOKENS) return { error: `${MAX_ACTIVE_TOKENS} jetons actifs au plus : révoquez-en un.` };
   const secret = newSecret(PERSONAL_PREFIX);
   await db.mcpToken.create({
     data: { userId: ctx.user.id, name, kind: "personal", tokenHash: hashToken(secret), grantId: randomUUID(), expiresAt: new Date(Date.now() + TOKEN_DAYS * DAY_MS) },
   });
+  await audit({ actorId: ctx.user.id, action: "mcp.token.create", targetType: "user", targetId: ctx.user.id, targetName: ctx.user.name, after: { jeton: name } });
   done();
   return { secret, name, command: claudeCodeCommand(mcpUrl(), secret) };
 }
@@ -79,7 +80,7 @@ export async function mcpRevokeMyToken(tokenId: string) {
   const user = await requireUser();
   const token = await db.mcpToken.findFirst({ where: { id: tokenId, userId: user.id } });
   if (!token) return;
-  await revokeGrant(token.grantId);
+  await revokeGrant(token.userId, token.grantId);
   await audit({ actorId: user.id, action: "mcp.token.revoke", targetType: "user", targetId: user.id, targetName: user.name, before: { jeton: token.name } });
   done();
 }

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { addChannelMembers, deleteChannel, mergeChannel, updateChannel } from "@/lib/actions";
 import { ChannelMemberRow } from "@/components/client/private-channel";
 import { getChannelForUser, requireUser } from "@/lib/session";
+import { liveFile } from "@/lib/channel-overview";
 import { PageSkeleton } from "@/components/ui";
 import { ChannelHeader } from "@/components/channel-header";
 import { ActionForm, ConfirmAction, SubmitButton } from "@/components/client/forms";
@@ -24,7 +25,7 @@ async function About({ params }: { params: Promise<{ team: string; channel: stri
       ? db.membership.findMany({ where: { teamId: team.id, user: { active: true } }, select: { user: { select: { id: true, name: true } } }, orderBy: { user: { name: "asc" } } })
       : Promise.resolve([]),
     db.message.count({ where: { channelId: channel.id, deletedAt: null } }),
-    db.file.count({ where: { channelId: channel.id } }),
+    db.file.count({ where: { channelId: channel.id, ...liveFile } }),
     db.message.groupBy({ by: ["authorId"], where: { channelId: channel.id, deletedAt: null } }),
     canMerge
       ? db.team.findMany({

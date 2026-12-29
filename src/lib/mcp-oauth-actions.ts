@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { db } from "@/lib/db";
+import { audit } from "@/lib/audit";
 import { appUrl } from "@/lib/mail/template";
 import { activeAccess, getMcpSettings, mcpUrl } from "@/lib/mcp/core";
 import { clientAllowsRedirect, clientMetadata, createCode } from "@/lib/mcp/oauth";
@@ -30,5 +31,6 @@ export async function oauthDecide(fd: FormData) {
   // Consentir vaut acceptation de l'avertissement (affiché sur l'écran).
   if (!access!.warningAcceptedAt) await db.mcpAccess.update({ where: { userId: user.id }, data: { warningAcceptedAt: new Date() } });
   const code = await createCode({ userId: user.id, clientId: client.clientId, clientName: client.name, redirectUri: p.redirect_uri, codeChallenge: p.code_challenge });
+  await audit({ actorId: user.id, action: "mcp.connect", targetType: "user", targetId: user.id, targetName: user.name, after: { application: `${client.name} (${client.host})` } });
   back({ code });
 }

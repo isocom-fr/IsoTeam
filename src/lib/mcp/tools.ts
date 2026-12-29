@@ -17,7 +17,7 @@ export function registerTools(ctx: McpContext) {
       `Créer et modifier des tâches : ${c.access.canManageTasks ? "oui" : "non"}`,
     ].join("\n"),
     target: { type: "user", id: c.user.id },
-  }));
+  }), { title: "Qui suis-je" });
   registerReadTools(tool);
   if (ctx.access.canPropose) registerProposeTools(tool);
   if (ctx.access.canManageTasks) registerTaskTools(tool);

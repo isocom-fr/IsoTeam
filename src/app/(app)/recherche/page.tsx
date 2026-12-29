@@ -11,6 +11,7 @@ import { LocalTime } from "@/components/client/misc";
 import { plainText } from "@/lib/emojis";
 import { readableBoardsWhere } from "@/lib/tasks";
 import { normSearch, searchWords } from "@/lib/search-norm";
+import { liveFile } from "@/lib/channel-overview";
 import { parisDayStart, parisMidnight } from "@/lib/status";
 import { SearchFilters } from "@/components/search-filters";
 
@@ -129,6 +130,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
             ...dateWhere,
             ...mentionWhere,
             deletedAt: null,
+            kind: { not: "deleted" },
             NOT: { parent: { is: { deletedAt: { not: null } } } }, // réponses d'une publication supprimée
             AND: all(),
           },
@@ -142,6 +144,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/recherche">
             channel: channelVisibleWhere(user.id),
             ...(dansType === "c" ? { channelId: dansId } : {}),
             ...(f.de ? { uploaderId: f.de } : {}),
+            ...liveFile,
             ...dateWhere,
             AND: all(),
           },

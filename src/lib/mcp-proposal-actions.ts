@@ -8,6 +8,8 @@ import { postMessage, sendChatMessage, toggleChatReaction, toggleReaction } from
 import { toggleCardMember } from "@/lib/task-actions";
 import { addComment } from "@/lib/task-card-actions";
 import { freshPending } from "@/lib/mcp/proposals";
+import { activeAccess, getMcpSettings } from "@/lib/mcp/core";
+import { splitPost } from "@/lib/mcp/split-post";
 import { UserError } from "@/lib/user-error";
 
 /**
@@ -19,6 +21,8 @@ async function claim(id: string, status: "sent" | "edited" | "discarded") {
   const user = await requireUser();
   const p = await db.mcpProposal.findFirst({ where: { id, userId: user.id } });
   if (!p || p.status !== "pending") throw new UserError("Cette proposition n’est plus disponible.");
+  // Agents coupés ou accès retiré : plus rien ne part, même proposé avant. Jeter reste possible.
+  if (status !== "discarded" && (!(await getMcpSettings()).enabled || !(await activeAccess(user.id)))) throw new UserError("Les agents IA sont coupés : cette proposition ne peut plus être envoyée.");
   if (!(await freshPending([p])).length) throw new UserError("Cette proposition est périmée.");
   // Une seule décision, même en cas de double clic.
   const r = await db.mcpProposal.updateMany({ where: { id, status: "pending" }, data: { status, decidedAt: new Date() } });
@@ -48,7 +52,8 @@ export async function sendProposal(id: string, text?: string) {
       const body = (edited ? text : p.content ?? "").trim().slice(0, 8000);
       if (!body) throw new UserError("Le message est vide.");
       if (edited) await db.mcpProposal.update({ where: { id }, data: { content: body } });
-      const html = textToHtml(body);
+      const post = p.channelId && !p.parentId ? splitPost(body) : null;
+      const html = textToHtml(post ? post.text : body);
       if (p.conversationId) {
         const res = await sendChatMessage(p.conversationId, html);
         if (res?.error) throw new UserError(res.error);
@@ -56,8 +61,8 @@ export async function sendProposal(id: string, text?: string) {
         const fd = new FormData();
         fd.set("html", html);
         if (p.parentId) fd.set("parentId", p.parentId);
-        // Nouvelle publication : objet obligatoire ; la première ligne de la proposition sert d'objet.
-        else fd.set("subject", body.split("\n")[0].trim().slice(0, 120));
+        // Nouvelle publication : objet obligatoire ; la première ligne sert d'objet et n'est pas répétée dans le texte.
+        else fd.set("subject", post!.subject);
         const res = await postMessage(p.channelId, undefined, fd);
         if (res?.error) throw new UserError(res.error);
       } else throw new UserError("Destination inconnue.");

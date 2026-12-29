@@ -10,21 +10,23 @@ import { EmptyState, PageSkeleton } from "@/components/ui";
 export const metadata = { title: "Journal des agents IA · Administration" };
 
 const PAGE = 100;
+const TARGET_LABELS: Record<string, string> = { channel: "canal", board: "tableau", card: "carte", user: "compte", conversation: "conversation", list: "liste", message: "message", all: "toutes les conversations et tous les canaux choisis" };
 
 /** Noms lisibles des cibles (conversation, canal, tableau, carte, personne), sans aucun contenu de message. */
 async function targetNames(rows: { targetType: string | null; targetId: string | null }[]) {
   const ids = (t: string) => [...new Set(rows.filter((r) => r.targetType === t && r.targetId).map((r) => r.targetId!))];
   const [channels, boards, cards, users, convs] = await Promise.all([
     db.channel.findMany({ where: { id: { in: ids("channel") } }, select: { id: true, name: true, team: { select: { name: true } } } }),
-    db.taskBoard.findMany({ where: { id: { in: ids("board") } }, select: { id: true, name: true } }),
-    db.taskCard.findMany({ where: { id: { in: ids("card") } }, select: { id: true, name: true } }),
+    db.taskBoard.findMany({ where: { id: { in: ids("board") } }, select: { id: true, name: true, project: { select: { ownerId: true } } } }),
+    db.taskCard.findMany({ where: { id: { in: ids("card") } }, select: { id: true, name: true, board: { select: { project: { select: { ownerId: true } } } } } }),
     db.user.findMany({ where: { id: { in: ids("user") } }, select: { id: true, name: true } }),
     db.conversation.findMany({ where: { id: { in: ids("conversation") } }, select: { id: true, title: true, members: { select: { user: { select: { name: true } } }, take: 4 } } }),
   ]);
   const m = new Map<string, string>();
   for (const c of channels) m.set(`channel:${c.id}`, `Canal ${c.team.name} › ${c.name}`);
-  for (const b of boards) m.set(`board:${b.id}`, `Tableau ${b.name}`);
-  for (const c of cards) m.set(`card:${c.id}`, `Carte « ${c.name} »`);
+  // « Mes tâches » : visibles du seul propriétaire, même ici.
+  for (const b of boards) m.set(`board:${b.id}`, b.project.ownerId ? "Tableau personnel" : `Tableau ${b.name}`);
+  for (const c of cards) m.set(`card:${c.id}`, c.board.project.ownerId ? "Carte personnelle" : `Carte « ${c.name} »`);
   for (const u of users) m.set(`user:${u.id}`, u.name);
   for (const c of convs) m.set(`conversation:${c.id}`, `Conversation ${c.title ?? c.members.map((x) => x.user.name).join(", ")}`);
   return m;
@@ -104,9 +106,9 @@ async function Journal({ searchParams }: { searchParams: PageProps<"/admin/agent
                 <tr key={r.id}>
                   <td className="whitespace-nowrap px-3 py-1.5 text-muted">{formatParis(r.createdAt, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</td>
                   <td className="px-3 py-1.5">{nameOf.get(r.userId) ?? "Compte supprimé"}</td>
-                  <td className="px-3 py-1.5 text-muted">{r.tokenId ? tokenOf.get(r.tokenId) ?? "jeton purgé" : ""}</td>
+                  <td className="px-3 py-1.5 text-muted">{r.tokenId ? tokenOf.get(r.tokenId) ?? r.tokenName ?? "jeton purgé" : ""}</td>
                   <td className="px-3 py-1.5"><code className="text-xs">{r.tool}</code></td>
-                  <td className="px-3 py-1.5 text-muted">{r.targetType && r.targetId ? targets.get(`${r.targetType}:${r.targetId}`) ?? `${r.targetType} supprimé` : ""}</td>
+                  <td className="px-3 py-1.5 text-muted">{r.targetType && r.targetId ? targets.get(`${r.targetType}:${r.targetId}`) ?? `${TARGET_LABELS[r.targetType] ?? "élément"} introuvable` : r.targetType ? (TARGET_LABELS[r.targetType] ?? "") : ""}</td>
                   <td className="px-3 py-1.5">{r.ok ? <span className="text-brand">Réussi</span> : <span className="text-red-700">Refusé ou échoué</span>}</td>
                 </tr>
               ))}

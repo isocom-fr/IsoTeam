@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/session";
 import { formatParis } from "@/lib/utils";
-import { getMcpSettings, mcpUrl, visibleTokensWhere } from "@/lib/mcp/core";
+import { getMcpSettings, mcpUrl, onePerGrant, visibleTokensWhere } from "@/lib/mcp/core";
 import { mcpSetExclusions } from "@/lib/mcp-admin-actions";
 import { McpAccessControls, McpRevokeTokenButton, McpSwitch } from "@/components/client/mcp-admin";
 import { SubmitButton, SafeForm } from "@/components/client/forms";
@@ -17,7 +17,7 @@ async function Agents() {
   const [settings, users, tokens, teams] = await Promise.all([
     getMcpSettings(),
     db.user.findMany({ where: { active: true, deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, title: true, mcpAccess: true } }),
-    db.mcpToken.findMany({ where: visibleTokensWhere(), orderBy: { createdAt: "desc" }, select: { id: true, userId: true, name: true, kind: true, lastUsedAt: true, expiresAt: true, createdAt: true } }),
+    db.mcpToken.findMany({ where: visibleTokensWhere(), orderBy: { createdAt: "desc" }, select: { id: true, userId: true, grantId: true, name: true, kind: true, lastUsedAt: true, expiresAt: true, createdAt: true } }),
     db.team.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, channels: { orderBy: { name: "asc" }, select: { id: true, name: true } } } }),
   ]);
   const byUser = new Map<string, typeof tokens>();
@@ -59,7 +59,7 @@ async function Agents() {
               </div>
               {(byUser.get(u.id) ?? []).length > 0 && (
                 <ul className="space-y-1 rounded-md bg-panel p-2 text-sm">
-                  {byUser.get(u.id)!.map((t) => (
+                  {onePerGrant(byUser.get(u.id)!).map((t) => (
                     <li key={t.id} className="flex flex-wrap items-center justify-between gap-2">
                       <span>
                         {t.name} <span className="text-xs text-muted">({t.kind === "personal" ? "jeton personnel" : "connexion Claude"} · créé le {day(t.createdAt)} · expire le {day(t.expiresAt)} · {t.lastUsedAt ? `utilisé le ${day(t.lastUsedAt)}` : "jamais utilisé"})</span>

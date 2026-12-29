@@ -2,6 +2,9 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { MAX_BATCH_MB } from "@/lib/upload-size";
 
+/** Nom d'un fichier reçu : 200 caractères au plus, sans couper un émoji en deux (la base refusait le nom, l'envoi échouait). */
+export const uploadName = (name: string) => (Array.from(name.toWellFormed().replace(/\u0000/g, "")).slice(0, 200).join("").slice(0, 200).replace(/[\uD800-\uDBFF]$/, "") || "fichier");
+
 /** Taille maximale d'un fichier envoyé (Mo), réglée par MAX_UPLOAD_MB. Valeur illisible : 25 Mo (et non « sans limite »). */
 export const maxUploadMb = () => {
   const n = Number(process.env.MAX_UPLOAD_MB);

@@ -58,7 +58,7 @@ const KIND_STYLE: Record<FileKind, { label: string; bg: string; fg: string }> = 
   sheet: { label: "XLS", bg: "#dff3e4", fg: "#1f7a3a" },
   slides: { label: "PPT", bg: "#fdebd8", fg: "#b45309" },
   archive: { label: "ZIP", bg: "#ece9e2", fg: "#57534e" },
-  other: { label: "FILE", bg: "#ece9e2", fg: "#57534e" },
+  other: { label: "Fich.", bg: "#ece9e2", fg: "#57534e" },
 };
 
 export function FileIcon({ mime, name, size = 36 }: { mime: string; name: string; size?: number }) {

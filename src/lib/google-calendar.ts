@@ -5,6 +5,28 @@ import { db } from "@/lib/db";
 import { parisMidnight } from "@/lib/status";
 import { UserError } from "@/lib/user-error";
 
+/** Google injoignable, trop lent ou en limite d'usage : à ne pas confondre avec « agenda non connecté ». */
+export class GoogleDownError extends UserError {}
+const DOWN = "Google ne répond pas pour le moment. Réessayez dans quelques minutes.";
+
+/** Appel à Google avec un délai maximal (5 s en lecture) : une page ne l'attend jamais plus longtemps (audit du 28/12/2026). */
+export async function googleFetch(url: string, init: RequestInit = {}, ms = 5000): Promise<Response> {
+  try {
+    return await fetch(url, { ...init, cache: "no-store", signal: AbortSignal.timeout(ms) });
+  } catch (e) {
+    console.error("[google]", e instanceof Error ? e.name : e);
+    throw new GoogleDownError(DOWN);
+  }
+}
+
+const GError = z.object({ error: z.object({ errors: z.array(z.object({ reason: z.string().optional() })).optional() }) });
+
+/** Un refus 403 veut dire « droit manquant » ou « trop de demandes » : le motif renvoyé par Google tranche. */
+async function overQuota(res: Response) {
+  const parsed = GError.safeParse(await res.json().catch(() => null));
+  return parsed.success && !!parsed.data.error.errors?.some((e) => /rateLimitExceeded|quotaExceeded|dailyLimitExceeded/i.test(e.reason ?? ""));
+}
+
 /** Agenda Google en lecture seule (actif si GOOGLE_CALENDAR=true et SSO Google configuré). */
 export const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
 export const calendarEnabled = () =>
@@ -86,11 +108,11 @@ export async function storeGoogleToken(userId: string, account: GoogleAccount) {
   const expiresAt = account.expires_at ? new Date(account.expires_at * 1000) : null;
   const existing = await db.googleToken.findUnique({ where: { userId } });
   if (account.refresh_token) {
-    const data = { refreshEnc: encrypt(account.refresh_token), accessToken: account.access_token ?? null, expiresAt, scope };
+    const data = { refreshEnc: encrypt(account.refresh_token), accessToken: account.access_token ? encrypt(account.access_token) : null, expiresAt, scope };
     await db.googleToken.upsert({ where: { userId }, create: { userId, ...data }, update: data });
   } else if (existing) {
     // Google ne renvoie le jeton de rafraîchissement qu'au premier consentement : on garde l'ancien.
-    await db.googleToken.update({ where: { userId }, data: { accessToken: account.access_token ?? null, expiresAt, scope } });
+    await db.googleToken.update({ where: { userId }, data: { accessToken: account.access_token ? encrypt(account.access_token) : null, expiresAt, scope } });
   }
 }
 
@@ -99,13 +121,15 @@ export class CalendarAuthError extends Error {}
 export async function accessToken(userId: string): Promise<string | null> {
   const t = await db.googleToken.findUnique({ where: { userId } });
   if (!t) return null;
-  if (t.accessToken && t.expiresAt && t.expiresAt.getTime() > Date.now() + 60_000) return t.accessToken;
+  // Jeton d'accès chiffré lui aussi (audit du 28/12/2026) ; une ancienne valeur en clair ne se déchiffre pas et est renouvelée.
+  const current = t.accessToken && t.expiresAt && t.expiresAt.getTime() > Date.now() + 60_000 ? decrypt(t.accessToken) : null;
+  if (current) return current;
   const refresh = decrypt(t.refreshEnc);
   if (!refresh) {
-    await db.googleToken.delete({ where: { userId } });
+    await db.googleToken.deleteMany({ where: { userId } });
     return null;
   }
-  const res = await fetch(TOKEN_URL(), {
+  const res = await googleFetch(TOKEN_URL(), {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -114,21 +138,21 @@ export async function accessToken(userId: string): Promise<string | null> {
       refresh_token: refresh,
       grant_type: "refresh_token",
     }),
-    cache: "no-store",
   });
   const parsed = TokenResponse.safeParse(await res.json().catch(() => ({})));
   const body = parsed.success ? parsed.data : {};
   if (!res.ok || !body.access_token) {
     // invalid_grant : accès révoqué par la personne ou par l'administrateur Workspace.
     if (body.error === "invalid_grant") {
-      await db.googleToken.delete({ where: { userId } });
+      // deleteMany : plusieurs lectures simultanées peuvent constater la révocation en même temps.
+      await db.googleToken.deleteMany({ where: { userId, refreshEnc: t.refreshEnc } });
       return null;
     }
-    throw new UserError("Google ne répond pas pour le moment.");
+    throw new GoogleDownError(DOWN);
   }
-  await db.googleToken.update({
+  await db.googleToken.updateMany({
     where: { userId },
-    data: { accessToken: body.access_token, expiresAt: new Date(Date.now() + (body.expires_in ?? 3600) * 1000) },
+    data: { accessToken: encrypt(body.access_token), expiresAt: new Date(Date.now() + (body.expires_in ?? 3600) * 1000) },
   });
   return body.access_token;
 }
@@ -137,17 +161,12 @@ export async function accessToken(userId: string): Promise<string | null> {
 const TokenResponse = z.object({ access_token: z.string().optional(), expires_in: z.number().optional(), error: z.string().optional() });
 
 async function gget<S extends z.ZodType>(userId: string, token: string, path: string, params: Record<string, string>, schema: S): Promise<z.infer<S>> {
-  const res = await fetch(`${API()}${path}?${new URLSearchParams(params)}`, {
-    headers: { authorization: `Bearer ${token}` },
-    cache: "no-store",
-  });
-  if (res.status === 401 || res.status === 403) {
-    await db.googleToken.update({ where: { userId }, data: { accessToken: null, expiresAt: null } }).catch(() => {});
-    throw new CalendarAuthError("Accès à l'agenda refusé par Google.");
-  }
-  if (!res.ok) throw new UserError("Google ne répond pas pour le moment.");
+  const res = await googleFetch(`${API()}${path}?${new URLSearchParams(params)}`, { headers: { authorization: `Bearer ${token}` } });
+  if (res.status === 401) await db.googleToken.updateMany({ where: { userId }, data: { accessToken: null, expiresAt: null } });
+  if (res.status === 401 || (res.status === 403 && !(await overQuota(res)))) throw new CalendarAuthError("Accès à l'agenda refusé par Google.");
+  if (!res.ok) throw new GoogleDownError(DOWN);
   const parsed = schema.safeParse(await res.json().catch(() => null));
-  if (!parsed.success) throw new UserError("Réponse inattendue de Google.");
+  if (!parsed.success) throw new GoogleDownError("Réponse inattendue de Google. Réessayez dans quelques minutes.");
   return parsed.data;
 }
 
@@ -227,6 +246,7 @@ export async function loadCalendar(userId: string, from: Date, to: Date) {
     .sort((a, b) => Number(Boolean(b.primary)) - Number(Boolean(a.primary)))
     .slice(0, MAX_CALENDARS)
     .map((c) => ({ id: c.id, name: c.summaryOverride || c.summary || c.id, color: c.backgroundColor || "#3d5a99", primary: Boolean(c.primary) }));
+  const failed: string[] = []; // agendas secondaires illisibles : signalés à l'écran
   const results = await Promise.all(
     calendars.map(async (cal) => {
       const data = await gget(userId, token, `/calendar/v3/calendars/${encodeURIComponent(cal.id)}/events`, {
@@ -237,7 +257,9 @@ export async function loadCalendar(userId: string, from: Date, to: Date) {
         maxResults: "250",
         timeZone: "Europe/Paris",
       }, GEvents).catch((e) => {
-        if (e instanceof CalendarAuthError) throw e;
+        // Agenda principal illisible : l'erreur est montrée. Un agenda vide ferait croire à une journée libre.
+        if (cal.primary) throw e;
+        failed.push(cal.name);
         return { items: [] } as GEvents; // un agenda secondaire en erreur n'empêche pas l'affichage des autres
       });
       return (data.items ?? [])
@@ -267,17 +289,17 @@ export async function loadCalendar(userId: string, from: Date, to: Date) {
         .filter((e): e is CalendarEvent => e !== null);
     }),
   );
-  return { calendars, events: results.flat().sort((a, b) => a.start.getTime() - b.start.getTime()) };
+  return { calendars, failed, events: results.flat().sort((a, b) => a.start.getTime() - b.start.getTime()) };
 }
 
 export async function disconnectCalendar(userId: string) {
   const t = await db.googleToken.findUnique({ where: { userId } });
   if (!t) return;
   const refresh = decrypt(t.refreshEnc);
-  await db.googleToken.delete({ where: { userId } });
+  await db.googleToken.deleteMany({ where: { userId } });
   if (refresh && !process.env.GOOGLE_TOKEN_URL) {
     // Révocation côté Google (best effort).
-    await fetch("https://oauth2.googleapis.com/revoke", {
+    await googleFetch("https://oauth2.googleapis.com/revoke", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ token: refresh }),
@@ -294,12 +316,12 @@ export async function hasCalendarWrite(userId: string) {
 async function gsend(userId: string, method: "POST" | "PATCH", path: string, params: Record<string, string>, body: unknown): Promise<unknown> {
   const token = await accessToken(userId);
   if (!token) throw new CalendarAuthError("Agenda Google non connecté.");
-  const res = await fetch(`${API()}${path}?${new URLSearchParams(params)}`, {
+  const res = await googleFetch(`${API()}${path}?${new URLSearchParams(params)}`, {
     method,
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify(body),
-    cache: "no-store",
-  });
+  }, 15_000);
+  if (res.status === 403 && (await overQuota(res))) throw new UserError("Google reçoit trop de demandes pour le moment. Réessayez dans quelques minutes.");
   if (res.status === 401 || res.status === 403) throw new CalendarAuthError("Google refuse cette action : autorisez IsoTeams à modifier votre agenda.");
   if (!res.ok) throw new UserError("Google n’a pas accepté la demande. Réessayez.");
   return (await res.json().catch(() => ({}))) as unknown;

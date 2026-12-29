@@ -15,7 +15,7 @@ const day = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit",
  * Bandeau des messages épinglés, comme dans Teams (lot G) : une ligne avec l'icône d'épingle, le prénom de l'auteur,
  * le message en gras et sa date ; flèches pour passer d'un épinglé à l'autre, « … » pour tout afficher ou désépingler.
  */
-export function PinnedBar({ items }: { items: PinnedItem[] }) {
+export function PinnedBar({ items, canUnpin = true }: { items: PinnedItem[]; canUnpin?: boolean }) {
   const [index, setIndex] = useState(0);
   const [all, setAll] = useState(false);
   const [, start] = useTransition();
@@ -23,13 +23,7 @@ export function PinnedBar({ items }: { items: PinnedItem[] }) {
   const i = Math.min(index, items.length - 1);
   const p = items[i];
   const unpin = (x: PinnedItem) =>
-    start(async () => {
-      try {
-        await (x.kind === "chat" ? pinChatMessage(x.id, false) : pinMessage(x.id, false));
-      } catch {
-        /* droit refusé (pas membre) : le bandeau reste tel quel */
-      }
-    });
+    start(() => (x.kind === "chat" ? pinChatMessage(x.id, false) : pinMessage(x.id, false)));
   const first = (name: string) => name.split(" ")[0];
   return (
     <div className="shrink-0 border-b border-line bg-white">
@@ -57,7 +51,7 @@ export function PinnedBar({ items }: { items: PinnedItem[] }) {
           label="Options du message épinglé"
           items={[
             { label: all ? "Masquer la liste des épinglés" : "Afficher tous les messages épinglés", icon: List, hidden: items.length < 2, onSelect: () => setAll(!all) },
-            { label: "Désépingler", icon: PinOff, onSelect: () => unpin(p) },
+            { label: "Désépingler", icon: PinOff, hidden: !canUnpin, onSelect: () => unpin(p) },
           ]}
         />
       </div>

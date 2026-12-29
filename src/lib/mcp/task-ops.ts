@@ -5,6 +5,7 @@ import { ACTIVE_CARD, POSITION_GAP, positionAt, requireBoardEdit, requireCard } 
 import { notifyCard, recordAction, subscribe } from "@/lib/task-events";
 import type { McpContext } from "@/lib/mcp/core";
 import { ToolRefusal } from "@/lib/mcp/server";
+import { hiddenCopies, refused } from "@/lib/mcp/scope";
 import { safeInternalPath } from "@/lib/utils";
 
 /**
@@ -22,6 +23,7 @@ export async function editableCard(ctx: McpContext, cardId: string) {
   const access = await requireCard(cardId, ctx.user, true).catch((e: unknown) => {
     throw new ToolRefusal(e instanceof Error && /lecture/.test(e.message) ? "Accès en lecture seule à ce tableau : modification impossible." : "Carte introuvable ou inaccessible.");
   });
+  if ((await hiddenCopies(ctx, [access.card]))(access.card)) throw refused();
   if (access.card.archivedAt || access.card.trashedAt) throw new ToolRefusal("Carte archivée ou à la corbeille : modification impossible.");
   return access;
 }
@@ -120,11 +122,11 @@ export async function updateCardAsAgent(ctx: McpContext, cardId: string, data: {
     changes.push("titre");
   }
   if (patch.description !== undefined && patch.description !== card.description) {
-    await recordAction(card.id, ctx.user.id, "describe", { via });
+    await recordAction(card.id, ctx.user.id, "describe", { via, previous: card.description ?? "" });
     changes.push("description");
   }
   if (patch.dueDate !== undefined && patch.dueDate?.getTime() !== card.dueDate?.getTime()) {
-    await recordAction(card.id, ctx.user.id, patch.dueDate ? "setDue" : "removeDue", patch.dueDate ? { due: patch.dueDate.toISOString(), via } : { via });
+    await recordAction(card.id, ctx.user.id, patch.dueDate ? "setDue" : "removeDue", { ...(patch.dueDate ? { due: patch.dueDate.toISOString() } : {}), ...(card.dueDate ? { previous: card.dueDate.toISOString() } : {}), via });
     changes.push("échéance");
   }
   if (patch.dueCompleted !== undefined && patch.dueCompleted !== card.dueCompleted && (patch.dueDate ?? card.dueDate)) {

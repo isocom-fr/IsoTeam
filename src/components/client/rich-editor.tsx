@@ -264,7 +264,10 @@ export function RichEditor({
       const key = draftRef.current;
       if (!key) return;
       if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(() => saveDraft(key, { html: editor.isEmpty ? "" : editor.getHTML() }), 400);
+      saveTimer.current = setTimeout(() => {
+        saveTimer.current = null;
+        saveDraft(key, { html: editor.isEmpty ? "" : editor.getHTML() });
+      }, 400);
     },
   });
 
@@ -285,6 +288,17 @@ export function RichEditor({
     emptyRef.current?.(editor.isEmpty);
   }, [editor, draftKey]);
 
+  // Conversation quittée moins de 400 ms après la dernière frappe : le brouillon est enregistré tout de suite.
+  useEffect(() => {
+    if (!editor) return;
+    return () => {
+      if (!saveTimer.current) return;
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+      if (draftRef.current && !editor.isDestroyed) saveDraft(draftRef.current, { html: editor.isEmpty ? "" : editor.getHTML() });
+    };
+  }, [editor]);
+
   useEffect(() => {
     if (!handleRef || !editor) return;
     handleRef.current = {
@@ -293,6 +307,7 @@ export function RichEditor({
       clear: () => {
         editor.commands.clearContent(true);
         if (saveTimer.current) clearTimeout(saveTimer.current);
+        saveTimer.current = null;
         if (draftRef.current) clearDraft(draftRef.current);
       },
       focus: () => editor.commands.focus("end"),

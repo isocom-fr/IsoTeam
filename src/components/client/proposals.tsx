@@ -7,8 +7,9 @@ import Link from "next/link";
 import { Bot } from "lucide-react";
 import { discardProposal, sendProposal } from "@/lib/mcp-proposal-actions";
 import { errorText } from "@/lib/user-error";
+import { splitPost } from "@/lib/mcp/split-post";
 
-export type ProposalItem = { id: string; tokenName: string; kind: string; content: string; context: string | null; href?: string | null };
+export type ProposalItem = { id: string; tokenName: string; kind: string; content: string; /** Nouvelle publication de canal : la première ligne sera l'objet */ post?: boolean; context: string | null; href?: string | null };
 
 function Card({ p }: { p: ProposalItem }) {
   const router = useRouter();
@@ -37,7 +38,12 @@ function Card({ p }: { p: ProposalItem }) {
       ) : p.kind === "card_members" ? (
         <p>Affecter : {p.content}</p>
       ) : editing ? (
-        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={Math.min(12, Math.max(3, text.split("\n").length + 1))} className="input w-full text-sm" maxLength={8000} autoFocus />
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={Math.min(12, Math.max(3, text.split("\n").length + 1))} className="input w-full text-sm" maxLength={p.kind === "comment" ? 10000 : 4000} aria-label="Texte de la proposition" autoFocus />
+      ) : p.post ? (
+        <>
+          <p className="font-semibold"><span className="font-normal text-muted">Objet : </span>{splitPost(p.content).subject}</p>
+          {splitPost(p.content).text && <p className="mt-1 whitespace-pre-wrap">{splitPost(p.content).text}</p>}
+        </>
       ) : (
         <p className="whitespace-pre-wrap">{p.content}</p>
       )}

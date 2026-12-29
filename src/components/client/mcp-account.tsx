@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useTransition } from "@/components/client/use-safe-transition";
 import { mcpAcceptWarning, mcpCreateToken, mcpRevokeMyToken, mcpSetVisibility, type TokenState } from "@/lib/mcp-account-actions";
 import { guarded } from "@/components/client/use-safe-transition";
@@ -92,9 +92,16 @@ function Copy({ text }: { text: string }) {
 
 export function CreateTokenForm() {
   const [state, action] = useActionState<TokenState, FormData>(guarded(mcpCreateToken, (error) => ({ error })), undefined);
+  // Next garde la page en mémoire quand on la quitte : le jeton réapparaissait au retour arrière (audit du 28/12/2026).
+  const [gone, setGone] = useState<string | undefined>();
+  const secret = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    secret.current = state?.secret;
+  });
+  useEffect(() => () => setGone(secret.current), []);
   return (
     <div className="space-y-3">
-      <form action={action} className="flex flex-wrap items-end gap-2">
+      <form action={action} key={state?.secret ? "cree" : "saisie"} onReset={keepValues} className="flex flex-wrap items-end gap-2">
         <div className="min-w-0 flex-1">
           <label className="label" htmlFor="mcp-token-name">Nom du jeton</label>
           <input id="mcp-token-name" name="name" className="input" placeholder="Claude Code bureau" maxLength={60} required />
@@ -102,7 +109,7 @@ export function CreateTokenForm() {
         <SubmitButton pendingText="Création…">Créer un jeton</SubmitButton>
       </form>
       {state?.error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>}
-      {state?.secret && (
+      {state?.secret && state.secret !== gone && (
         <div className="space-y-2 rounded-md border border-coral/40 bg-coral/5 p-3 text-sm">
           <p className="font-semibold">Jeton « {state.name} » : copiez-le maintenant, il ne sera plus jamais affiché.</p>
           <div className="flex items-center gap-2">

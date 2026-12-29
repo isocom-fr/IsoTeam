@@ -5,6 +5,7 @@ import { useTransition } from "@/components/client/use-safe-transition";
 import { Hash, MessageCircle, User } from "lucide-react";
 import { forwardMessage, forwardTargets, type ForwardSource, type ForwardTarget } from "@/lib/forward-actions";
 import { errorText } from "@/lib/user-error";
+import { useOverlay } from "@/components/client/overlay";
 
 const ICON = { channel: Hash, conversation: MessageCircle, user: User };
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -22,10 +23,8 @@ export function ForwardDialog({ source, onClose }: { source: ForwardSource | For
 
   useEffect(() => {
     forwardTargets().then(setTargets).catch(() => setError("La liste des destinataires n’a pas pu être chargée."));
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
+  useOverlay(true, onClose);
 
   const list = useMemo(() => {
     const n = norm(q.trim());
@@ -33,7 +32,7 @@ export function ForwardDialog({ source, onClose }: { source: ForwardSource | For
   }, [targets, q]);
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-start justify-center bg-black/40 p-4 pt-[12vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-[60] flex items-start justify-center bg-black/40 p-4 pt-[12vh]" onMouseDown={(e) => e.target === e.currentTarget && !comment.trim() && onClose()}>
       <div role="dialog" aria-modal="true" aria-label={count > 1 ? `Transférer ${count} messages` : "Transférer le message"} className="w-full max-w-md overflow-hidden rounded-xl border border-line bg-white shadow-2xl">
         <div className="border-b border-line px-4 py-3">
           <h2 className="font-display text-base font-semibold text-navy">{count > 1 ? `Transférer ${count} messages` : "Transférer le message"}</h2>

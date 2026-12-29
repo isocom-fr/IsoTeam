@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { channelMentionItems } from "@/lib/channel-data";
+import { liveFile } from "@/lib/channel-overview";
 import { plainText } from "@/lib/emojis";
 import { getChannelForUser, requireUser } from "@/lib/session";
 import { channelVisibleWhere } from "@/lib/channel-access";
@@ -44,7 +45,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
   const isMember = !!membership;
   const include = messageInclude(user.id);
   const [{ members, groups, items: mentions }, roots, pinned, state, scheduled] = await Promise.all([
-    channelMentionItems(team.id),
+    channelMentionItems(team.id, channel),
     // Triées par date de publication, comme dans Teams : une réponse ne fait pas remonter la publication (lot F).
     db.message.findMany({
       where: { channelId: channel.id, parentId: null, ...visibleTo(user.id), ...(since ? { createdAt: { gte: since } } : {}) },
@@ -88,7 +89,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
             include: { user: true },
             orderBy: [{ role: "asc" }, { user: { name: "asc" } }],
           }),
-          db.file.findMany({ where: { channelId: channel.id }, orderBy: { createdAt: "desc" }, take: 5 }),
+          db.file.findMany({ where: { channelId: channel.id, ...liveFile }, orderBy: { createdAt: "desc" }, take: 5 }),
         ])
       : Promise.resolve([[], []] as const),
     // Publications dans plusieurs canaux : « Publié aussi dans … ».
@@ -165,6 +166,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
       <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
       <PinnedBar
+        canUnpin={isMember}
         items={pinned.map((p) => ({ id: p.id, href: `${base}/fil/${p.id}`, author: p.author.name, text: p.subject || plainText(p.body).slice(0, 140), at: p.createdAt.toISOString(), kind: "message" as const }))}
       />
       <div data-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-paper">

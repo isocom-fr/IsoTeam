@@ -42,7 +42,7 @@ export async function ProposalSlot({ userId, where, cards = false }: { userId: s
             : parent && !where.parentId
               ? `réponse au fil « ${excerpt(("subject" in parent && typeof parent.subject === "string" && parent.subject) || parent.body)} »`
               : null;
-        return { id: p.id, tokenName: p.tokenName, kind: p.kind, content: p.content ?? "", context, href: card ? `/taches/b/${card.boardId}?carte=${card.id}` : null };
+        return { id: p.id, tokenName: p.tokenName, kind: p.kind, content: p.content ?? "", post: p.kind === "message" && !!p.channelId && !p.parentId, context, href: card ? `/taches/b/${card.boardId}?carte=${card.id}` : null };
       })}
     />
   );

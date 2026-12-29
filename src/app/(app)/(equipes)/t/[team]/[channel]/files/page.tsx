@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { searchWords } from "@/lib/search-norm";
+import { liveFile } from "@/lib/channel-overview";
 import { deleteFile } from "@/lib/actions";
 import { getChannelForUser, requireUser } from "@/lib/session";
 import { formatBytes } from "@/lib/utils";
@@ -30,7 +31,7 @@ async function Files({ params, searchParams }: PageProps<"/t/[team]/[channel]/fi
     type === "liens"
       ? Promise.resolve([])
       : db.file.findMany({
-          where: { channelId: channel.id, ...(q ? { AND: searchWords(q).map((w) => ({ searchText: { contains: w } })) } : {}) },
+          where: { channelId: channel.id, ...liveFile, ...(q ? { AND: searchWords(q).map((w) => ({ searchText: { contains: w } })) } : {}) },
           orderBy: byName ? [{ name: "asc" }] : [{ createdAt: "desc" }],
           take: 500,
           include: { uploader: { select: { id: true, name: true } }, message: { select: { id: true, parentId: true, deletedAt: true } } },

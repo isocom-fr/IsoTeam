@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { joinTeam } from "@/lib/actions";
 import { requireUser } from "@/lib/session";
+import { channelVisibleWhere } from "@/lib/channel-access-rules";
+import { channelTotals, lastPosts } from "@/lib/channel-overview";
 import { EmptyState, PageSkeleton, TeamBadge } from "@/components/ui";
 import { IconLock, IconPlus } from "@/components/icons";
 import { SubmitButton, SafeForm } from "@/components/client/forms";
@@ -18,9 +20,9 @@ async function TeamsContent() {
       where: { memberships: { some: { userId: user.id } } },
       orderBy: { name: "asc" },
       include: {
-        _count: { select: { memberships: true, channels: true, files: true } },
-        memberships: { take: 5, orderBy: { joinedAt: "asc" }, include: { user: true } },
-        channels: { select: { messages: { where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } } } },
+        memberships: { where: { user: { active: true } }, take: 5, orderBy: { joinedAt: "asc" }, include: { user: true } },
+        // Seulement les canaux visibles : compteurs et heure d'activité ne trahissent pas un canal privé.
+        channels: { where: channelVisibleWhere(user.id), select: { id: true } },
       },
     }),
     db.team.findMany({
@@ -29,6 +31,8 @@ async function TeamsContent() {
       include: { _count: { select: { memberships: true } } },
     }),
   ]);
+  const channelIds = mine.flatMap((t) => t.channels.map((c) => c.id));
+  const [lastBy, totals] = await Promise.all([lastPosts(channelIds), channelTotals(channelIds)]);
 
   return (
     <div className="mx-auto w-full max-w-6xl p-4 sm:p-8">
@@ -47,7 +51,8 @@ async function TeamsContent() {
       ) : (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {mine.map((t) => {
-            const last = t.channels.flatMap((c) => c.messages).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+            const last = t.channels.flatMap((c) => lastBy.get(c.id) ?? []).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+            const files = t.channels.reduce((n, c) => n + (totals.files.get(c.id) ?? 0), 0);
             return (
               <li key={t.id}>
                 <Link href={`/t/${t.slug}`} className="card group flex h-full flex-col p-4 transition hover:border-navy/30 hover:shadow-md">
@@ -70,7 +75,7 @@ async function TeamsContent() {
                       ))}
                     </div>
                     <span className="text-right">
-                      {t._count.channels} canaux · {t._count.files} fichiers
+                      {t.channels.length} {t.channels.length > 1 ? "canaux" : "canal"} · {files} fichier{files > 1 ? "s" : ""}
                       {last && <span className="block">Activité : <LocalTime iso={last.createdAt.toISOString()} mode="list" /></span>}
                     </span>
                   </div>

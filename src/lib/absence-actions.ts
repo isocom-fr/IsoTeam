@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { parisDay } from "@/lib/status";
-import { validateAbsence } from "@/lib/absence-rules";
+import { absenceLabel, validateAbsence } from "@/lib/absence-rules";
 import { UserError } from "@/lib/user-error";
 
 type State = { error?: string; ok?: string } | undefined;
@@ -29,6 +29,13 @@ export async function addAbsence(_: State, formData: FormData): Promise<State> {
     if (!(await db.user.findFirst({ where: { id: forId, active: true }, select: { id: true } }))) return { error: "Cette personne n’a plus de compte actif." };
   }
   const message = String(formData.get("message") ?? "").trim().slice(0, 300) || null;
+  // Déjà saisi (double clic, oubli) : refusé si la période est identique, signalé si elle en chevauche une autre.
+  const others = await db.absence.findMany({ where: { userId: forId, startDay: { lte: input.endDay }, endDay: { gte: input.startDay } } });
+  const time = (v: string | null) => v ?? "";
+  if (others.some((o) => o.kind === input.kind && o.startDay === input.startDay && o.endDay === input.endDay && time(o.startTime) === input.startTime && time(o.endTime) === input.endTime)) {
+    return { error: "Cette période est déjà enregistrée." };
+  }
+  const clash = others.find((o) => !o.startTime || !input.startTime || (time(o.startTime) < input.endTime && input.startTime < time(o.endTime)));
   await db.absence.create({
     data: {
       userId: forId,
@@ -43,7 +50,7 @@ export async function addAbsence(_: State, formData: FormData): Promise<State> {
     },
   });
   revalidatePath("/", "layout");
-  return { ok: "Période enregistrée." };
+  return { ok: clash ? `Période enregistrée. Attention, elle en chevauche une autre : ${absenceLabel(clash, parisDay())}.` : "Période enregistrée." };
 }
 
 /** Supprime une période (la sienne, ou n'importe laquelle pour un administrateur). */

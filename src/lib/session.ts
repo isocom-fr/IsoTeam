@@ -4,7 +4,7 @@ import { io } from "next/cache";
 import { redirect, notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
-import { channelVisibleWhere } from "@/lib/channel-access-rules";
+import { canSeeChannel, channelVisibleWhere } from "@/lib/channel-access-rules";
 import { UserError } from "@/lib/user-error";
 
 /**
@@ -76,9 +76,11 @@ export async function getChannelForUser(teamSlug: string, channelSlug: string, u
     // Canal fusionné dans un autre : l'ancienne adresse redirige vers le canal cible.
     const alias = await db.channelAlias.findUnique({
       where: { teamId_slug: { teamId: team.id, slug } },
-      include: { channel: { include: { team: { select: { slug: true } } } } },
+      include: { channel: { include: { team: { select: { slug: true, visibility: true, memberships: { where: { userId }, select: { id: true } } } }, channelMembers: { where: { userId }, select: { userId: true } } } } },
     });
-    if (alias) redirect(`/t/${alias.channel.team.slug}/${alias.channel.slug}`);
+    // Équipe ou canal d'arrivée privé : son nom ne sort pas dans l'adresse.
+    const open = alias && (alias.channel.team.visibility !== "PRIVATE" || alias.channel.team.memberships.length > 0) && canSeeChannel(alias.channel, alias.channel.channelMembers.length > 0);
+    if (alias && open) redirect(`/t/${alias.channel.team.slug}/${alias.channel.slug}`);
     notFound();
   }
   return { team, channel, membership };

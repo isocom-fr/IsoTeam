@@ -129,3 +129,19 @@ BEGIN
   RETURN NULL;
 END $$;
 CREATE TRIGGER "MessageAck_bump" AFTER INSERT ON "MessageAck" FOR EACH ROW EXECUTE FUNCTION "iso_bump_ack"();
+
+-- Recherche : le titre d'une annonce n'était pas cherché (seuls l'objet et le texte l'étaient). La colonne est calculée
+-- par la base : elle est recréée, avec son index quand pg_trgm est présent.
+DROP INDEX IF EXISTS "Message_searchText_trgm";
+ALTER TABLE "Message" DROP COLUMN "searchText";
+ALTER TABLE "Message" ADD COLUMN "searchText" TEXT GENERATED ALWAYS AS (isoteams_norm(COALESCE("headline", '') || ' ' || COALESCE("subheadline", '') || ' ' || COALESCE("subject", '') || ' ' || "body")) STORED;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm') THEN
+    CREATE INDEX IF NOT EXISTS "Message_searchText_trgm" ON "Message" USING GIN ("searchText" gin_trgm_ops);
+  END IF;
+END $$;
+
+-- Journal des agents IA : nom du jeton gardé avec l'appel (le jeton est purgé après 30 jours, le journal après 12 mois).
+ALTER TABLE "McpAuditLog" ADD COLUMN "tokenName" TEXT;
+UPDATE "McpAuditLog" l SET "tokenName" = t."name" FROM "McpToken" t WHERE t."id" = l."tokenId";

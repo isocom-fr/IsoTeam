@@ -72,6 +72,8 @@ type Fetched = { status: number; location: string | null; body: Buffer | null };
 /** Une requête GET https (10 s, 5 Mo), sans suivre les redirections, connectée via checkedLookup. */
 function get(url: string): Promise<Fetched> {
   return new Promise((resolve, reject) => {
+    // Délai total (et non d'inactivité) : un serveur qui envoie un octet toutes les 3 s est coupé aussi.
+    const total = setTimeout(() => req.destroy(new Error("Le serveur du calendrier est trop lent.")), 20_000);
     const req = request(url, { method: "GET", lookup: checkedLookup, timeout: 10_000, headers: { Accept: "text/calendar, text/plain;q=0.5", "User-Agent": "IsoTeams-agenda" } }, (res) => {
       const status = res.statusCode ?? 0;
       if (status >= 300 && status < 400) {
@@ -97,6 +99,7 @@ function get(url: string): Promise<Fetched> {
     });
     req.on("timeout", () => req.destroy(new Error("Le serveur du calendrier ne répond pas.")));
     req.on("error", reject);
+    req.on("close", () => clearTimeout(total));
     req.end();
   });
 }
@@ -177,8 +180,17 @@ export async function loadSubscriptions(userId: string, from: Date, to: Date) {
   // Lecture pendant l'affichage seulement pour un calendrier jamais lu ; sinon les événements enregistrés
   // (la tâche planifiée les relit toutes les 6 h).
   const lists = await Promise.all(subs.map((s) => (s.fetchedAt ? Promise.resolve(cachedEvents(s)) : refresh(s, now).catch(() => [] as IcsEvent[]))));
+  // Un calendrier illisible n'enlève que ses propres événements (audit du 28/12/2026).
+  const expand = (s: { id: string }, list: IcsEvent[]) => {
+    try {
+      return expandIcs(list, from, to);
+    } catch (e) {
+      console.error("[ics:expand]", s.id, e);
+      return [];
+    }
+  };
   const events: CalendarEvent[] = subs.flatMap((s, i) =>
-    expandIcs(lists[i], from, to).map((o) => ({
+    expand(s, lists[i]).map((o) => ({
       id: `ics:${s.id}:${o.uid}`,
       calendarId: `ics:${s.id}`,
       title: o.title,

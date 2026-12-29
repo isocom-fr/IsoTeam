@@ -20,12 +20,13 @@ const fmt = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", day: "n
  * Bloc « À lire et confirmer » sous une publication : bouton « J'ai lu » pour les destinataires,
  * compteur pour tous, détail (qui a lu, qui n'a pas encore lu) pour l'auteur et les propriétaires.
  */
-export function AckBox({ messageId, ack }: { messageId: string; ack: AckView }) {
+export function AckBox({ messageId, ack, canConfirm = true }: { messageId: string; ack: AckView; canConfirm?: boolean }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const [mine, setMine] = useState(ack.mine);
-  const done = ack.done + (mine && !ack.mine ? 1 : 0);
+  const [confirmed, setMine] = useState(false);
+  const mine = ack.mine || confirmed;
+  const done = ack.done + (confirmed && !ack.mine ? 1 : 0);
   return (
     <div className="mt-2 rounded-md border border-line bg-paper px-3 py-2 text-[13px]">
       <div className="flex flex-wrap items-center gap-2">
@@ -40,7 +41,7 @@ export function AckBox({ messageId, ack }: { messageId: string; ack: AckView }) 
           </button>
         )}
         <span className="ml-auto">
-          {ack.isAuthor ? null : mine ? (
+          {ack.isAuthor || (!mine && !canConfirm) ? null : mine ? (
             <span className="flex items-center gap-1 text-green-800">
               <CheckCircle2 size={16} aria-hidden /> Vous avez confirmé la lecture
             </span>

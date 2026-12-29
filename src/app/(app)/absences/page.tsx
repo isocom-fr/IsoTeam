@@ -29,7 +29,7 @@ async function Absences() {
 
         <section className="card space-y-4 p-5">
           <h2 className="font-semibold">Indiquer une période</h2>
-          <ActionForm action={addAbsence} resetOnOk className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr] lg:grid-cols-[repeat(4,1fr)] lg:items-end">
+          <ActionForm action={addAbsence} resetOnOk memory="absence" className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr] lg:grid-cols-[repeat(4,1fr)] lg:items-end">
             {isAdmin && (
               <div>
                 <label className="label" htmlFor="abs-user">Personne</label>

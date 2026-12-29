@@ -213,8 +213,8 @@ export async function leaveTeam(teamId: string) {
   const user = await requireUser();
   const m = await requireMember(teamId, user.id);
   if (m.role === "OWNER") {
-    const owners = await db.membership.count({ where: { teamId, role: "OWNER" } });
-    if (owners <= 1) throw new UserError("Nommez un autre propriétaire avant de quitter l’équipe.");
+    const others = await db.membership.count({ where: { teamId, role: "OWNER", userId: { not: user.id }, user: { active: true } } });
+    if (others === 0) throw new UserError("Nommez un autre propriétaire avant de quitter l’équipe.");
   }
   await db.membership.delete({ where: { id: m.id } });
   // Quitter l'équipe retire aussi de ses canaux privés (lot C6).
@@ -245,8 +245,8 @@ export async function setMemberRole(membershipId: string, role: "OWNER" | "MEMBE
   const m = await db.membership.findUniqueOrThrow({ where: { id: membershipId } });
   const actor = await requireOwner(m.teamId);
   if (role === "MEMBER" && m.role === "OWNER") {
-    const owners = await db.membership.count({ where: { teamId: m.teamId, role: "OWNER" } });
-    if (owners <= 1) throw new UserError("Une équipe doit garder au moins un propriétaire.");
+    const others = await db.membership.count({ where: { teamId: m.teamId, role: "OWNER", id: { not: m.id }, user: { active: true } } });
+    if (others === 0) throw new UserError("Une équipe doit garder au moins un propriétaire.");
   }
   await db.membership.update({ where: { id: membershipId }, data: { role } });
   if (role !== m.role) await logTeamEvents([{ teamId: m.teamId, actorId: actor.id, targetId: m.userId, kind: role === "OWNER" ? "owner" : "member" }]);
@@ -496,25 +496,31 @@ export async function deleteMessage(messageId: string, applyToCopies = false) {
   const m = await requireMember(msg.channel.teamId, user.id);
   await assertChannelAccess(msg.channelId, user.id);
   if (msg.authorId !== user.id && m.role !== "OWNER") throw new UserError("Vous ne pouvez pas supprimer ce message.");
-  if (!msg.deletedAt) await db.message.update({ where: { id: messageId }, data: { deletedAt: new Date(), deletedById: user.id, pinnedAt: null, pinnedById: null } });
+  // Même date pour le message et ses copies : « Annuler » ne rétablit que ce qui a été supprimé ensemble.
+  const at = new Date();
+  if (!msg.deletedAt) await db.message.update({ where: { id: messageId }, data: { deletedAt: at, deletedById: user.id, pinnedAt: null, pinnedById: null } });
   // Copies d'une publication dans plusieurs canaux : seulement celles de l'auteur.
   if (applyToCopies && msg.crossPostId && msg.authorId === user.id)
-    await db.message.updateMany({ where: { crossPostId: msg.crossPostId, authorId: user.id, deletedAt: null, id: { not: messageId } }, data: { deletedAt: new Date(), deletedById: user.id, pinnedAt: null, pinnedById: null } });
+    await db.message.updateMany({ where: { crossPostId: msg.crossPostId, authorId: user.id, deletedAt: null, id: { not: messageId } }, data: { deletedAt: at, deletedById: user.id, pinnedAt: null, pinnedById: null } });
   await purgeDeleted();
   refreshAll();
 }
 
 export async function undoDeleteMessage(messageId: string) {
   const user = await requireUser();
+  const msg = await db.message.findUnique({ where: { id: messageId }, select: { crossPostId: true, deletedAt: true, channelId: true, channel: { select: { teamId: true } } } });
+  if (!msg) throw new UserError("Le délai d’annulation est dépassé.");
+  // Droits relus : une personne retirée entre-temps ne fait plus rien réapparaître.
+  await requireMember(msg.channel.teamId, user.id);
+  await assertChannelAccess(msg.channelId, user.id);
   const res = await db.message.updateMany({
     where: { id: messageId, deletedById: user.id, deletedAt: { gt: undoDeadline() } },
     data: { deletedAt: null, deletedById: null },
   });
   if (res.count === 0) throw new UserError("Le délai d’annulation est dépassé.");
-  // Copies supprimées en même temps (publication dans plusieurs canaux).
-  const msg = await db.message.findUnique({ where: { id: messageId }, select: { crossPostId: true } });
-  if (msg?.crossPostId)
-    await db.message.updateMany({ where: { crossPostId: msg.crossPostId, deletedById: user.id, deletedAt: { gt: undoDeadline() } }, data: { deletedAt: null, deletedById: null } });
+  // Copies supprimées au même instant (publication dans plusieurs canaux).
+  if (msg.crossPostId && msg.deletedAt)
+    await db.message.updateMany({ where: { crossPostId: msg.crossPostId, deletedById: user.id, deletedAt: msg.deletedAt }, data: { deletedAt: null, deletedById: null } });
   refreshAll();
 }
 
@@ -666,6 +672,7 @@ export async function deleteChatMessage(messageId: string) {
   const user = await requireUser();
   const msg = await db.chatMessage.findUniqueOrThrow({ where: { id: messageId } });
   if (msg.authorId !== user.id) throw new UserError("Vous ne pouvez supprimer que vos propres messages.");
+  await requireConversationMember(msg.conversationId, user.id);
   if (!msg.deletedAt) await db.chatMessage.update({ where: { id: messageId }, data: { deletedAt: new Date(), deletedById: user.id, pinnedAt: null, pinnedById: null } });
   await purgeDeleted();
   refreshAll();
@@ -673,6 +680,9 @@ export async function deleteChatMessage(messageId: string) {
 
 export async function undoDeleteChatMessage(messageId: string) {
   const user = await requireUser();
+  const msg = await db.chatMessage.findUnique({ where: { id: messageId }, select: { conversationId: true } });
+  if (!msg) throw new UserError("Le délai d’annulation est dépassé.");
+  await requireConversationMember(msg.conversationId, user.id);
   const res = await db.chatMessage.updateMany({
     where: { id: messageId, deletedById: user.id, deletedAt: { gt: undoDeadline() } },
     data: { deletedAt: null, deletedById: null },
@@ -736,7 +746,7 @@ export async function markConversationUnread(conversationId: string, messageId?:
   const m = await requireConversationMember(conversationId, user.id);
   const from = messageId
     ? await db.chatMessage.findFirst({ where: { id: messageId, conversationId, deletedAt: null, ...(m.historyFrom ? { createdAt: { gte: m.historyFrom } } : {}) } })
-    : await db.chatMessage.findFirst({ where: { conversationId, deletedAt: null, authorId: { not: user.id } }, orderBy: { createdAt: "desc" } });
+    : await db.chatMessage.findFirst({ where: { conversationId, deletedAt: null, kind: "message", authorId: { not: user.id } }, orderBy: { createdAt: "desc" } });
   await db.conversationMember.update({
     where: { id: m.id },
     // Message d'autrui : non lu à partir de lui. Mon propre message (lot D2) : même position de lecture, plus la marque « non lu ».
@@ -926,10 +936,10 @@ export async function addChannelMembers(channelId: string, _: FormState, formDat
 
 export async function removeChannelMember(channelId: string, userId: string) {
   const { user } = await requirePrivateChannelManager(channelId);
-  const owners = await db.channelMember.count({ where: { channelId, role: "owner" } });
+  const others = await db.channelMember.count({ where: { channelId, role: "owner", userId: { not: userId }, user: { active: true } } });
   const target = await db.channelMember.findUnique({ where: { channelId_userId: { channelId, userId } } });
   if (!target) return;
-  if (target.role === "owner" && owners <= 1) throw new UserError("Nommez un autre propriétaire du canal avant.");
+  if (target.role === "owner" && others === 0) throw new UserError("Nommez un autre propriétaire du canal avant.");
   await db.channelMember.delete({ where: { channelId_userId: { channelId, userId } } });
   await forgetChannelsFor(userId, { channelId });
   void user;
@@ -938,7 +948,8 @@ export async function removeChannelMember(channelId: string, userId: string) {
 
 export async function setChannelMemberRole(channelId: string, userId: string, role: "owner" | "member") {
   await requirePrivateChannelManager(channelId);
-  if (role === "member" && (await db.channelMember.count({ where: { channelId, role: "owner" } })) <= 1) {
+  if (role !== "owner" && role !== "member") throw new UserError("Rôle inconnu.");
+  if (role === "member" && (await db.channelMember.count({ where: { channelId, role: "owner", userId: { not: userId }, user: { active: true } } })) === 0) {
     const t = await db.channelMember.findUnique({ where: { channelId_userId: { channelId, userId } } });
     if (t?.role === "owner") throw new UserError("Le canal doit garder au moins un propriétaire.");
   }
@@ -953,7 +964,7 @@ export async function leaveChannel(channelId: string) {
   const user = await requireUser();
   const cm = await db.channelMember.findUnique({ where: { channelId_userId: { channelId, userId: user.id } }, include: { channel: { include: { team: true } } } });
   if (!cm) return;
-  if (cm.role === "owner" && (await db.channelMember.count({ where: { channelId, role: "owner" } })) <= 1) throw new UserError("Nommez un autre propriétaire du canal avant de le quitter.");
+  if (cm.role === "owner" && (await db.channelMember.count({ where: { channelId, role: "owner", userId: { not: user.id }, user: { active: true } } })) === 0) throw new UserError("Nommez un autre propriétaire du canal avant de le quitter.");
   await db.channelMember.delete({ where: { channelId_userId: { channelId, userId: user.id } } });
   await forgetChannelsFor(user.id, { channelId });
   refreshAll();

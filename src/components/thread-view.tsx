@@ -32,7 +32,7 @@ export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { 
   const [membership, allowed, { members, groups, items: mentions }] = await Promise.all([
     db.membership.findUnique({ where: { userId_teamId: { userId: viewerId, teamId: team.id } } }),
     canAccessChannel(root.channelId, viewerId),
-    channelMentionItems(team.id),
+    channelMentionItems(team.id, root.channel),
   ]);
   if (!membership && team.visibility === "PRIVATE") notFound();
   // Canal privé (lot C6) : fil introuvable pour qui n'en est pas membre.

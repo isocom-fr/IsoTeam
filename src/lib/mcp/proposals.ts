@@ -10,22 +10,26 @@ import { proposalExpired } from "@/lib/mcp/rules";
 
 export const MAX_PENDING = 20;
 
-/** Dernier message de la personne à l'endroit visé par la proposition (conversation, fil ou canal). */
+/** Dernier message écrit par la personne elle-même à l'endroit visé (conversation, fil ou canal), hors propositions envoyées. */
 async function lastOwnMessageAt(p: McpProposal): Promise<Date | null> {
   if (p.kind !== "message") return null;
-  if (p.conversationId) {
-    const m = await db.chatMessage.findFirst({ where: { conversationId: p.conversationId, authorId: p.userId, createdAt: { gt: p.createdAt } }, select: { createdAt: true }, orderBy: { createdAt: "desc" } });
-    return m?.createdAt ?? null;
-  }
-  if (p.channelId) {
-    const m = await db.message.findFirst({
-      where: { channelId: p.channelId, authorId: p.userId, createdAt: { gt: p.createdAt }, ...(p.parentId ? { OR: [{ parentId: p.parentId }, { id: p.parentId }] } : { parentId: null }) },
-      select: { createdAt: true },
-      orderBy: { createdAt: "desc" },
-    });
-    return m?.createdAt ?? null;
-  }
-  return null;
+  const query = { select: { createdAt: true }, orderBy: { createdAt: "desc" as const }, take: 20 };
+  const own = p.conversationId
+    ? await db.chatMessage.findMany({ where: { conversationId: p.conversationId, authorId: p.userId, createdAt: { gt: p.createdAt } }, ...query })
+    : p.channelId
+      ? await db.message.findMany({
+          where: { channelId: p.channelId, authorId: p.userId, createdAt: { gt: p.createdAt }, ...(p.parentId ? { OR: [{ parentId: p.parentId }, { id: p.parentId }] } : { parentId: null }) },
+          ...query,
+        })
+      : [];
+  if (!own.length) return null;
+  // Une autre proposition envoyée au même endroit ne périme pas celle-ci : elle disparaissait sans un mot (audit du 28/12/2026).
+  const sent = await db.mcpProposal.findMany({
+    where: { userId: p.userId, id: { not: p.id }, kind: "message", status: { in: ["sent", "edited"] }, conversationId: p.conversationId, channelId: p.channelId, decidedAt: { gt: p.createdAt } },
+    select: { decidedAt: true },
+  });
+  const fromProposal = (at: Date) => sent.some((s) => at.getTime() >= s.decidedAt!.getTime() - 1000 && at.getTime() <= s.decidedAt!.getTime() + 15_000);
+  return own.find((m) => !fromProposal(m.createdAt))?.createdAt ?? null;
 }
 
 /** Marque périmées les propositions qui le sont devenues ; renvoie celles qui restent en attente. */

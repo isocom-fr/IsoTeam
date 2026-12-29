@@ -40,6 +40,7 @@ import { ListSearch, useDomFilter } from "@/components/client/list-filter";
 import { safely } from "@/components/client/toast";
 import { guarded } from "@/components/client/use-safe-transition";
 import { keepValues } from "@/components/client/forms";
+import { keptUnread } from "@/components/client/kept-unread";
 import { PeoplePicker, type Person } from "@/components/client/people-picker";
 /** Sur mobile : liste OU conversation ouverte. Sur ordinateur : les deux côte à côte. */
 export function ConversationShell({ panel, children }: { panel: React.ReactNode; children: React.ReactNode }) {
@@ -68,10 +69,11 @@ export function ConversationShell({ panel, children }: { panel: React.ReactNode;
  * Marque la conversation comme lue à l'affichage et à chaque nouveau message,
  * seulement quand l'onglet est visible : les confirmations de lecture (« Vu ») restent exactes.
  */
-export function MarkRead({ conversationId, lastId, upTo = null }: { conversationId: string; lastId: string | null; /** Page ancienne affichée : lu jusqu'à ce message seulement (date ISO) */ upTo?: string | null }) {
+export function MarkRead({ conversationId, lastId, upTo = null }: { conversationId: string; lastId: string | null; /** Lu jusqu'au dernier message affiché (date ISO) : un message arrivé entre-temps et pas encore à l'écran reste non lu */ upTo?: string | null }) {
   useEffect(() => {
     if (!lastId) return;
-    const mark = () => { if (document.visibilityState === "visible") markConversationRead(conversationId, upTo).catch(() => {}); };
+    keptUnread.delete(conversationId);
+    const mark = () => { if (document.visibilityState === "visible" && !keptUnread.has(conversationId)) markConversationRead(conversationId, upTo).catch(() => {}); };
     mark();
     document.addEventListener("visibilitychange", mark);
     return () => document.removeEventListener("visibilitychange", mark);
@@ -357,6 +359,8 @@ type ConvMenuOpts = {
   sectionId?: string | null;
   isGroup?: boolean;
   sections: ListSection[];
+  /** Quitter la page de la conversation avant de la masquer : encore affichée, elle revenait aussitôt dans la liste */
+  leave: () => void;
   start: (fn: () => Promise<unknown>) => void;
 };
 
@@ -391,14 +395,14 @@ function conversationRowItems(o: ConvMenuOpts): MenuItem[] {
   return [
     o.unread
       ? { label: "Marquer comme lu", icon: Eye, onSelect: () => o.start(() => markConversationRead(o.conversationId)) }
-      : { label: "Marquer comme non lu", icon: EyeOff, onSelect: () => o.start(() => markConversationUnread(o.conversationId)) },
+      : { label: "Marquer comme non lu", icon: EyeOff, onSelect: () => { keptUnread.add(o.conversationId); o.start(() => markConversationUnread(o.conversationId)); } },
     // Vocabulaire de Teams (lot G) : « Favoris » plutôt qu'« Épinglées ».
     { label: o.pinned ? "Retirer des favoris" : "Ajouter aux favoris", icon: o.pinned ? StarOff : Star, onSelect: () => o.start(() => setConversationPinned(o.conversationId, !o.pinned)) },
     sectionItems(o),
     { label: o.muted ? "Activer le son" : "Désactiver le son", icon: o.muted ? Bell : BellOff, onSelect: () => o.start(() => setConversationMuted(o.conversationId, !o.muted)) },
     { label: "Copier le lien", icon: Link2, onSelect: () => copyConversationLink(o.conversationId) },
     leaveItem(o),
-    { label: "Masquer", icon: EyeOff, sep: !o.isGroup, onSelect: () => o.start(() => hideConversation(o.conversationId)) },
+    { label: "Masquer", icon: EyeOff, sep: !o.isGroup, onSelect: () => o.start(async () => { if (location.pathname.startsWith(`/conversations/${o.conversationId}`)) o.leave(); await hideConversation(o.conversationId); }) },
   ];
 }
 
@@ -423,7 +427,8 @@ export function ConversationRowMenu({
   const [, startT] = useTransition();
   const start = (fn: () => Promise<unknown>) => startT(async () => { await safely(fn); });
   const sections = useContext(SectionsContext);
-  const items = conversationRowItems({ conversationId, unread, pinned, muted, sectionId, isGroup, sections, start });
+  const router = useRouter();
+  const items = conversationRowItems({ conversationId, unread, pinned, muted, sectionId, isGroup, sections, leave: () => router.push("/conversations"), start });
   return (
     <ContextArea items={items} label="Options de la conversation">
       {children}
@@ -457,7 +462,7 @@ export function ConversationHeaderMenu({
   const [, startT] = useTransition();
   const start = (fn: () => Promise<unknown>) => startT(async () => { await safely(fn); });
   const router = useRouter();
-  const o: ConvMenuOpts = { conversationId, unread: false, muted, sectionId, isGroup, sections, start };
+  const o: ConvMenuOpts = { conversationId, unread: false, muted, sectionId, isGroup, sections, leave: () => router.push("/conversations"), start };
   const items: MenuItem[] = [
     {
       label: "Participants",

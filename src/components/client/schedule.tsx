@@ -5,6 +5,7 @@ import { useTransition } from "@/components/client/use-safe-transition";
 import { X } from "lucide-react";
 import { cancelScheduled, sendScheduledNow } from "@/lib/lotb-actions";
 import { safely } from "@/components/client/toast";
+import { useOverlay } from "@/components/client/overlay";
 
 /** Pictogramme « Planifier un message » de Teams : avion en papier et petite horloge. */
 export function ScheduleIcon({ size = 18, className = "" }: { size?: number; className?: string }) {
@@ -32,12 +33,11 @@ export function ScheduleDialog({ onPick, onClose }: { onPick: (at: Date) => void
   });
   const [time, setTime] = useState("08:00");
   const [error, setError] = useState<string | null>(null);
+  useOverlay(true, onClose);
   useEffect(() => {
     const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+    return () => document.removeEventListener("mousedown", onDown);
   }, [onClose]);
   const go = () => {
     const at = new Date(`${day}T${time}:00`);
@@ -134,6 +134,7 @@ export function ScheduledList({ items }: { items: ScheduledItem[] }) {
                 disabled={pending}
                 onClick={() =>
                   start(async () => {
+                    setError(null);
                     const r = await sendScheduledNow(i.id);
                     if (r.error) setError(r.error);
                     else setGone((g) => [...g, i.id]);
@@ -149,7 +150,7 @@ export function ScheduledList({ items }: { items: ScheduledItem[] }) {
           </button>
         </div>
       ))}
-      {error && <p className="text-xs text-red-700">{error}</p>}
+      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
     </div>
   );
 }

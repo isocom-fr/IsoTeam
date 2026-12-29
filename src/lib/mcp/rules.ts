@@ -17,6 +17,12 @@ export const ACCESS_TOKEN_SECONDS = 3600;
 export const CODE_SECONDS = 300;
 export const RATE_PER_MINUTE = 60;
 export const MAX_MESSAGES = 200;
+/** Taille maximale d'une réponse (caractères) : au-delà, Claude la refuse ou la tronque sans le dire. */
+export const MAX_REPLY = 90_000;
+/** Connexions Claude actives par personne : au-delà, la plus ancienne est fermée. */
+export const MAX_CONNECTIONS = 10;
+/** Un jeton de rafraîchissement remplacé reste accepté ce temps-là : les clients de Claude en envoient parfois deux à la fois. */
+export const ROTATION_GRACE_MS = 5 * 60_000;
 export const PROPOSAL_HOURS = 24;
 export const LOG_MONTHS = 12;
 export const MAX_ACTIVE_TOKENS = 10;

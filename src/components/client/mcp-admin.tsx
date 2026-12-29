@@ -24,8 +24,8 @@ export function McpSwitch({ enabled }: { enabled: boolean }) {
       aria-checked={enabled}
       disabled={pending}
       onClick={() => {
-        if (!enabled && !confirm("Ouvrir les agents IA ? Seules les personnes que vous autorisez ensuite pourront s’en servir.")) return;
-        if (enabled && !confirm("Couper les agents IA pour tout le monde ? Les agents connectés seront refusés immédiatement.")) return;
+        if (!enabled && !confirm("Ouvrir les agents IA ? Les personnes déjà autorisées retrouvent leur accès et leurs connexions tout de suite ; les autres administrateurs seront prévenus.")) return;
+        if (enabled && !confirm("Couper les agents IA pour tout le monde ? Les agents connectés seront refusés immédiatement. C’est une pause : pour fermer un accès pour de bon, retirez la personne.")) return;
         run(start, () => mcpSetEnabled(!enabled));
       }}
       className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition ${enabled ? "bg-brand" : "bg-line"} disabled:opacity-60`}

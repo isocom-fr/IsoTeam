@@ -45,6 +45,11 @@ export function ConversationScroller({ firstId, lastId, focusId, unreadId }: { f
   /** État de lecture : en bas de la conversation ou non, position gardée, dernier message vu. */
   const st = useRef<{ first: string; last: string; atBottom: boolean; top: number; fromBottom: number; adjustedAt: number } | null>(null);
   const [fresh, setFresh] = useState(false);
+  /** Retour dans une conversation gardée en mémoire par Next : on rejoint le premier non-lu, comme à la première ouverture. */
+  const returnedAt = useRef(0);
+  useLayoutEffect(() => {
+    if (st.current) returnedAt.current = Date.now();
+  }, []);
 
   // Ouverture, ajout des plus anciens en haut, arrivée d'un nouveau message.
   useLayoutEffect(() => {
@@ -63,7 +68,10 @@ export function ConversationScroller({ firstId, lastId, focusId, unreadId }: { f
       // l'arrivée passait pour un ajout d'anciens et n'était pas signalée (audit du 28/12/2026).
       // Nouveau message : on descend si la personne était déjà en bas ou vient d'écrire ; sinon repère « Nouveaux messages ».
       const mineNow = document.getElementById(`msg-${lastId}`)?.hasAttribute("data-own");
-      if (p.atBottom || mineNow) el.scrollTop = el.scrollHeight;
+      const unread = Date.now() - returnedAt.current < 10_000 && unreadId ? document.getElementById(`msg-${unreadId}`) : null;
+      returnedAt.current = 0;
+      if (unread && !mineNow) unread.scrollIntoView({ block: "start" });
+      else if (p.atBottom || mineNow) el.scrollTop = el.scrollHeight;
       else {
         el.scrollTop = p.top;
         setFresh(true);
@@ -128,8 +136,15 @@ export function ConversationScroller({ firstId, lastId, focusId, unreadId }: { f
  * ou chaque élément concerné reçoit data-new (canal). Le style vient de globals.css.
  */
 export function UnreadMarks({ readAt, mode }: { readAt: string | null; mode: "first" | "all" }) {
-  const [since] = useState(() => (readAt ? new Date(readAt).getTime() : 0));
+  const [since, setSince] = useState(() => (readAt ? new Date(readAt).getTime() : 0));
   const ref = useRef<HTMLSpanElement>(null);
+  // Retour dans une conversation gardée en mémoire : le repère repart de la dernière lecture, pas de la première visite.
+  const shown = useRef(false);
+  useEffect(() => {
+    if (shown.current) setSince(readAt ? new Date(readAt).getTime() : 0);
+    shown.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     if (!since) return;
     const root = ref.current?.closest("[data-scroll]");
