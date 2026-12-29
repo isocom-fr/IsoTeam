@@ -147,8 +147,8 @@ export function MessageItem({
         source={src}
         mentions={mentions}
         subject={root ? m.subject ?? null : undefined}
-        canEdit={m.authorId === viewerId && !m.poll}
-        canDelete={m.authorId === viewerId || isOwner}
+        canEdit={isMember && m.authorId === viewerId && !m.poll}
+        canDelete={isMember && (m.authorId === viewerId || isOwner)}
         hasCopies={root && !!m.crossPostId && m.authorId === viewerId}
         canPin={root && isMember}
         pinned={!!m.pinnedAt}

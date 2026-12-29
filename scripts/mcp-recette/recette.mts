@@ -138,7 +138,7 @@ try {
   // 4. Journal, débit, révocation
   const logs = await db.mcpAuditLog.findMany({ where: { tokenId: token.id } });
   ok("journal : chaque appel d'outil tracé", logs.length >= 20 && logs.some((l) => !l.ok) && logs.some((l) => l.ok), String(logs.length));
-  ok("journal : aucune colonne de contenu", logs.every((l) => Object.keys(l).sort().join() === "createdAt,id,ok,targetId,targetType,tokenId,tool,userId"));
+  ok("journal : aucune colonne de contenu", logs.every((l) => Object.keys(l).sort().join() === "createdAt,id,ok,targetId,targetType,tokenId,tokenName,tool,userId"));
   await db.mcpAuditLog.createMany({ data: Array.from({ length: 60 }, () => ({ userId: alice.id, tokenId: token.id, tool: "whoami", ok: true })) });
   const limited = await call(secret, "whoami");
   ok("61e appel dans la minute : refusé", limited.error && limited.text.includes("60"), limited.text);
@@ -195,10 +195,14 @@ try {
   const r1 = await tokenPOST(form({ grant_type: "refresh_token", refresh_token: t2j.refresh_token, client_id: cid }));
   const r1j = await r1.json();
   ok("rafraîchissement : nouveaux jetons (rotation)", r1.status === 200 && r1j.refresh_token && r1j.refresh_token !== t2j.refresh_token, JSON.stringify(r1j));
-  ok("ancien jeton d'accès remplacé", (await rpc(t2j.access_token, "tools/list", {})).status === 401);
+  const oldAccess = await db.mcpToken.findUniqueOrThrow({ where: { tokenHash: hashToken(t2j.access_token) } });
+  ok("ancien jeton d'accès : valable 5 minutes au plus", oldAccess.expiresAt.getTime() - Date.now() <= 5 * 60_000);
   ok("nouveau jeton d'accès accepté", !(await call(r1j.access_token, "whoami")).error);
+  const twin = await tokenPOST(form({ grant_type: "refresh_token", refresh_token: t2j.refresh_token, client_id: cid }));
+  ok("ancien jeton de rafraîchissement répété aussitôt : accepté, connexion gardée", twin.status === 200 && (await rpc(r1j.access_token, "tools/list", {})).status === 200);
+  await db.mcpToken.updateMany({ where: { tokenHash: hashToken(t2j.refresh_token) }, data: { rotatedAt: new Date(Date.now() - 10 * 60_000) } });
   const reuse = await tokenPOST(form({ grant_type: "refresh_token", refresh_token: t2j.refresh_token, client_id: cid }));
-  ok("ancien jeton de rafraîchissement rejoué : invalid_grant", reuse.status === 400 && (await reuse.json()).error === "invalid_grant");
+  ok("ancien jeton de rafraîchissement rejoué plus tard : invalid_grant", reuse.status === 400 && (await reuse.json()).error === "invalid_grant");
   ok("rejeu : toute la connexion révoquée", (await rpc(r1j.access_token, "tools/list", {})).status === 401);
   const code3 = await createCode({ userId: alice.id, clientId: cid, clientName: "Claude", redirectUri, codeChallenge: challenge });
   const t3j = await (await tokenPOST(form({ grant_type: "authorization_code", code: code3, redirect_uri: redirectUri, client_id: cid, code_verifier: verifier }))).json();
