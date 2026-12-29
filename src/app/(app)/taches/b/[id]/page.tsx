@@ -170,7 +170,7 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
       orderBy: { updatedAt: "desc" },
       select: { id: true, name: true, archivedAt: true, trashedAt: true, updatedAt: true, list: { select: { name: true } } },
     }),
-    db.user.findMany({ where: { id: { in: project.managers.map((m) => m.userId) } }, select: { id: true, name: true, avatarColor: true } }),
+    db.user.findMany({ where: { active: true, id: { in: project.managers.map((m) => m.userId) } }, select: { id: true, name: true, avatarColor: true } }),
     cardId
       ? db.taskCard.findFirst({
         where: { id: cardId, boardId: board.id },
@@ -220,7 +220,7 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
       })(),
       comments: c._count.comments,
       attachments: c._count.attachments,
-      cover: c.cover ? `/api/taches/pieces-jointes/${c.cover.id}` : null,
+      cover: c.cover ? `/api/taches/pieces-jointes/${c.cover.id}?largeur=480` : null,
       stopwatch: c.stopwatchTotal > 0 || c.stopwatchStartedAt ? { total: c.stopwatchTotal, startedAt: c.stopwatchStartedAt?.toISOString() ?? null } : null,
       fields: c.fieldValues.filter((v) => fieldName.get(v.fieldId)?.showOnCard).sort((a, b) => fieldName.get(a.fieldId)!.position - fieldName.get(b.fieldId)!.position).map((v) => ({ name: fieldName.get(v.fieldId)!.name, value: v.content })),
       dueAt: c.dueDate?.toISOString() ?? null,
@@ -230,7 +230,8 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
 
   // Personnes affectables à une carte : membres du tableau et gestionnaires du projet.
   const assignable = new Map<string, ReturnType<typeof person>>();
-  for (const m of board.members) assignable.set(m.userId, person(m.user));
+  // Comptes actifs seulement : on n'affecte pas une carte à une personne partie (audit du 28/12/2026).
+  for (const m of board.members) if (m.user.active) assignable.set(m.userId, person(m.user));
   for (const m of managers) assignable.set(m.id, person(m));
 
   let detail: CardDetail | null = null;
@@ -354,7 +355,7 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
           <aside aria-label={panneau === "archives" ? "Cartes archivées" : "Corbeille"} className="scrollbar-thin absolute inset-x-0 bottom-0 top-auto z-20 max-h-[70vh] overflow-y-auto border-t border-line bg-white p-4 shadow-2xl sm:static sm:max-h-none sm:w-80 sm:shrink-0 sm:border-l sm:border-t-0">
             <div className="mb-3 flex items-center gap-2">
               <h2 className="font-display font-bold text-navy">{panneau === "archives" ? `Archives (${archived.length})` : `Corbeille (${trashed.length})`}</h2>
-              {panneau === "corbeille" && canEdit && <span className="ml-auto"><EmptyTrashButton boardId={board.id} count={trashed.length} /></span>}
+              {panneau === "corbeille" && canEdit && <span className="ml-auto"><EmptyTrashButton boardId={board.id} count={trashed.length} upTo={new Date(Math.max(0, ...trashed.map((c) => c.trashedAt!.getTime()))).toISOString()} /></span>}
               <Link href={(() => { const n = new URLSearchParams(keep); n.delete("panneau"); return n.size ? `${base}?${n}` : base; })()} aria-label="Fermer le panneau" className={`${panneau === "corbeille" && canEdit ? "" : "ml-auto"} rounded p-1 text-muted hover:bg-black/5`}>✕</Link>
             </div>
             {(panneau === "archives" ? archived : trashed).length === 0 ? (
@@ -375,6 +376,7 @@ async function BoardPage({ params, searchParams }: PageProps<"/taches/b/[id]">) 
       </div>
       {detail && (
         <CardModal
+          key={detail.id}
           card={detail}
           boardId={board.id}
           closeHref={closeHref}

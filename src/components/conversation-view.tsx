@@ -157,7 +157,8 @@ export async function ConversationView({
           </Link>
         )}
         <ConversationSearch conversationId={conv.id} />
-        <MuteToggle kind="conversation" id={conv.id} muted={!!me?.mutedAt} />
+        {/* Téléphone : sourdine et Détails passent dans « … », pour laisser la place au nom de la conversation. */}
+        <span className="hidden sm:block"><MuteToggle kind="conversation" id={conv.id} muted={!!me?.mutedAt} /></span>
         <ParticipantsMenu conversationId={conv.id} isGroup={conv.isGroup} title={conv.title} hasPhoto={!!conv.photoAt} members={members} people={users.filter((u) => u.id !== user.id).map(toPerson)} />
         <ConversationHeaderMenu
           conversationId={conv.id}
@@ -167,8 +168,9 @@ export async function ConversationView({
           sections={sections}
           members={conv.members.map((m) => ({ id: m.userId, name: m.user.name }))}
           meId={user.id}
+          detailsHref={linkBase ? null : `/conversations/${conv.id}?details=1`}
         />
-        {!linkBase && <DetailsButton href={details ? `/conversations/${conv.id}` : `/conversations/${conv.id}?details=1`} open={details} />}
+        {!linkBase && <span className="hidden sm:block"><DetailsButton href={details ? `/conversations/${conv.id}` : `/conversations/${conv.id}?details=1`} open={details} /></span>}
       </div>
       {!linkBase && (
         <nav className="flex shrink-0 gap-5 border-b border-line bg-canvas px-3 text-[14px] sm:px-5" aria-label="Onglets de la conversation">
@@ -193,9 +195,10 @@ export async function ConversationView({
       <div className="flex min-w-0 flex-1 flex-col">
       <PinnedBar items={pinned.map((p) => ({ id: p.id, href: shownIds.has(p.id) ? `#msg-${p.id}` : `/conversations/${conv.id}?m=${p.id}`, author: p.author.name, text: plainText(p.body).slice(0, 140), at: p.createdAt.toISOString(), kind: "chat" as const }))} />
       <div data-scroll className="scrollbar-thin min-h-0 flex-1 overflow-y-auto bg-canvas">
-        <div className="mx-auto flex max-w-[798px] flex-col px-3 py-4 sm:px-6">
+        {/* Journal : un lecteur d'écran annonce les nouveaux messages. */}
+        <div role="log" aria-live="polite" aria-relevant="additions" aria-label="Messages" className="mx-auto flex max-w-[798px] flex-col px-3 py-4 sm:px-6">
           {olderHref ? (
-            <LoadMore href={olderHref} label="Messages plus anciens" className="mb-2" />
+            <LoadMore key={olderHref} href={olderHref} label="Messages plus anciens" className="mb-2" />
           ) : (
             messages.length > 0 && <p className="py-2 text-center text-xs text-muted">Début de la conversation</p>
           )}
@@ -290,7 +293,7 @@ export async function ConversationView({
           })}
           {newerHref && (
             <div className="mt-3 flex flex-wrap justify-center gap-2">
-              <LoadMore href={newerHref} label="Messages plus récents" auto={false} />
+              <LoadMore key={newerHref} href={newerHref} label="Messages plus récents" auto={false} />
               <Link href={base} className="rounded-md px-3 py-1.5 text-sm font-semibold text-navy hover:bg-black/5">Aller au plus récent</Link>
             </div>
           )}
@@ -313,7 +316,7 @@ export async function ConversationView({
           ))}
           <ScheduledList items={scheduled.map((x) => ({ id: x.id, sendAt: x.sendAt.toISOString(), text: plainText(htmlToText(sanitizeRich(x.html))), error: x.error, html: sanitizeRich(x.html), important: x.important, subject: null, conversationId: conv.id, channelId: null }))} />
           {otherUser && otherUser.active && otherStatus?.away && (
-            <p className="mx-auto mb-2 flex max-w-[750px] items-start gap-2 rounded-md bg-orange/10 px-3 py-2 text-[13px] text-[#7a3a0c]" role="status">
+            <p className="mx-auto mb-2 flex max-w-[750px] items-start gap-2 rounded-md bg-orange/10 px-3 py-2 text-[13px] text-[#7a3a0c] dark:text-amber-200" role="status">
               <span aria-hidden>🌴</span>
               <span>
                 <b>{otherUser.name.split(" ")[0]}</b> : {otherStatus.absenceLabel}.{otherAbsence?.message ? <> « {otherAbsence.message} »</> : null}
@@ -327,7 +330,7 @@ export async function ConversationView({
           ) : (
             <>
               <ProposalSlot userId={user.id} where={{ conversationId: conv.id }} />
-              <ChatComposer conversationId={conv.id} mentions={mentions} placeholder="Taper un message" />
+              <ChatComposer conversationId={conv.id} mentions={mentions} placeholder="Taper un message" latestHref={newerHref ? base : null} />
             </>
           )}
         </div>
@@ -343,7 +346,7 @@ export async function ConversationView({
         />
       )}
       </div>
-      <MarkRead conversationId={conv.id} lastId={last?.id ?? null} />
+      <MarkRead conversationId={conv.id} lastId={last?.id ?? null} upTo={newerHref ? (last?.createdAt.toISOString() ?? null) : null} />
       </>
       )}
       <AutoRefresh scope={`c:${conv.id}`} />

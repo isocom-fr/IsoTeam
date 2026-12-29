@@ -55,10 +55,12 @@ export function ConversationScroller({ firstId, lastId, focusId, unreadId }: { f
       const target = (focusId && document.getElementById(`msg-${focusId}`)) || (unreadId && document.getElementById(`msg-${unreadId}`));
       if (target) target.scrollIntoView({ block: focusId ? "center" : "start" });
       else el.scrollTop = el.scrollHeight;
-    } else if (p.first !== firstId) {
+    } else if (p.first !== firstId && p.last === lastId) {
       // Plus anciens ajoutés en haut : même distance au bas qu'avant.
       el.scrollTop = el.scrollHeight - el.clientHeight - p.fromBottom;
     } else if (p.last !== lastId) {
+      // Un nouveau message fait aussi glisser le premier d'une fenêtre pleine (les 50 derniers) : à tester avant, sinon
+      // l'arrivée passait pour un ajout d'anciens et n'était pas signalée (audit du 28/12/2026).
       // Nouveau message : on descend si la personne était déjà en bas ou vient d'écrire ; sinon repère « Nouveaux messages ».
       const mineNow = document.getElementById(`msg-${lastId}`)?.hasAttribute("data-own");
       if (p.atBottom || mineNow) el.scrollTop = el.scrollHeight;

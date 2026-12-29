@@ -1,16 +1,16 @@
 import Link from "next/link";
 import { joinTeam } from "@/lib/actions";
 import { IconBack } from "@/components/icons";
-import { SubmitButton } from "@/components/client/forms";
+import { SubmitButton, SafeForm } from "@/components/client/forms";
 
 /** Bandeau pour un non-membre qui consulte une équipe publique. */
 export function JoinBanner({ teamId, teamName }: { teamId: string; teamName: string }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-coral/30 bg-coral-50 px-4 py-2 text-sm">
       <span>Vous consultez <strong>{teamName}</strong> sans en être membre. Rejoignez l’équipe pour publier et partager des fichiers.</span>
-      <form action={joinTeam.bind(null, teamId)}>
+      <SafeForm action={joinTeam.bind(null, teamId)}>
         <SubmitButton className="btn btn-primary py-1" pendingText="…">Rejoindre</SubmitButton>
-      </form>
+      </SafeForm>
     </div>
   );
 }

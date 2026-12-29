@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/session";
 import { adminDeleteLink, adminMoveLink, adminSaveLink } from "@/lib/admin-actions";
-import { ActionForm, ConfirmAction, SubmitButton } from "@/components/client/forms";
+import { ActionForm, ConfirmAction, SubmitButton, SafeForm } from "@/components/client/forms";
 import { LinkFields } from "@/components/client/link-editor";
 import { PageSkeleton } from "@/components/ui";
 
@@ -24,8 +24,8 @@ async function Links() {
             </div>
           </ActionForm>
           <div className="mt-2 flex flex-wrap items-center justify-end gap-1 border-t border-line pt-2">
-            <form action={adminMoveLink.bind(null, l.id, "up")}><SubmitButton className="btn btn-ghost px-2 py-1 text-xs" >↑ Monter</SubmitButton></form>
-            <form action={adminMoveLink.bind(null, l.id, "down")}><SubmitButton className="btn btn-ghost px-2 py-1 text-xs">↓ Descendre</SubmitButton></form>
+            <SafeForm action={adminMoveLink.bind(null, l.id, "up")}><SubmitButton className="btn btn-ghost px-2 py-1 text-xs" >↑ Monter</SubmitButton></SafeForm>
+            <SafeForm action={adminMoveLink.bind(null, l.id, "down")}><SubmitButton className="btn btn-ghost px-2 py-1 text-xs">↓ Descendre</SubmitButton></SafeForm>
             <ConfirmAction action={adminDeleteLink.bind(null, l.id)} confirmText={`Supprimer le raccourci « ${l.label} » ?`} className="btn btn-ghost px-2 py-1 text-xs text-red-700">Supprimer</ConfirmAction>
             <span className="sr-only">Position {i + 1} sur {links.length}</span>
           </div>

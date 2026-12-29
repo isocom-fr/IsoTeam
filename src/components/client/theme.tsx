@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { saveTheme } from "@/lib/theme-actions";
 import { DENSITY_KEY, THEME_KEY, normalizeTheme, type ThemeChoice } from "@/lib/theme";
 import { saveDensity, saveShowAppNames } from "@/lib/theme-actions";

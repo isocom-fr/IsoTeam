@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { Bell, BellOff, ChevronDown } from "lucide-react";
 import { CHOOSABLE, PRESENCE_DURATIONS, PRESENCES, type PresenceDuration, type PresenceKey } from "@/lib/presence";
 import { PresenceIcon, refreshPresence } from "@/components/client/presence";
@@ -188,7 +189,8 @@ function NotifPause({ pausedUntil }: { pausedUntil: string | null }) {
 export function PresencePicker({ userId, chosen, current, until, pausedUntil }: { userId: string; chosen: string | null; current: PresenceKey; until?: string | null; pausedUntil?: string | null }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState<PresenceKey>(current);
-  const [duration, setDuration] = useState<PresenceDuration>("never");
+  // « Aujourd'hui » par défaut (audit du 28/12/2026) : « Ne pas déranger » choisi en passant restait pour toujours.
+  const [duration, setDuration] = useState<PresenceDuration>("today");
   const [pending, start] = useTransition();
   const pick = (p: PresenceKey | null) => {
     setOpen(false);

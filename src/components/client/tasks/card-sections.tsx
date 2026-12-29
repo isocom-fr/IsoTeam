@@ -20,7 +20,8 @@ import {
   updateChecklistItem,
 } from "@/lib/task-card-actions";
 import { Avatar } from "@/components/ui";
-import { Popover, useAction, type Person } from "@/components/client/tasks/bits";
+import { batchTooHeavy } from "@/lib/upload-size";
+import { Popover, useAction, useServerField, type Person } from "@/components/client/tasks/bits";
 import { MoreMenu } from "@/components/client/message-actions";
 import { errorOf } from "@/lib/read-json";
 
@@ -142,7 +143,7 @@ function ChecklistItemRow({
               ...people.map((p) => ({ label: item.assignee?.id === p.id ? `✓ Attribué à ${p.name}` : `Attribuer à ${p.name}`, onSelect: () => run(() => updateChecklistItem(item.id, { assigneeId: item.assignee?.id === p.id ? null : p.id })) })),
               { label: "Monter", hidden: index === 0, onSelect: () => run(() => moveChecklistItem(item.id, checklistId, index - 1)) },
               { label: "Descendre", hidden: index === count - 1, onSelect: () => run(() => moveChecklistItem(item.id, checklistId, index + 1)) },
-              { label: "Supprimer", danger: true, onSelect: () => run(() => deleteChecklistItem(item.id)) },
+              { label: "Supprimer", danger: true, onSelect: () => confirm(`Supprimer « ${item.name} » ?`) && run(() => deleteChecklistItem(item.id)) },
             ]}
           />
         </div>
@@ -210,7 +211,7 @@ function Checklist({ cl, canEdit, people }: { cl: ChecklistData; canEdit: boolea
           className="mt-1 space-y-2 pl-7"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!text.trim()) return;
+            if (!text.trim() || pending) return; // double Entrée : un seul élément
             run(async () => { await addChecklistItem(cl.id, text); setText(""); });
           }}
         >
@@ -271,6 +272,8 @@ export function useUpload(cardId: string) {
   const [error, setError] = useState<string | null>(null);
   const upload = async (files: File[]) => {
     if (files.length === 0) return;
+    const heavy = batchTooHeavy(files.slice(0, 10));
+    if (heavy) return setError(heavy);
     setBusy(true);
     setError(null);
     const fd = new FormData();
@@ -325,7 +328,7 @@ function AttachmentRow({ a, cardId, isCover, canEdit }: { a: AttachmentData; car
   return (
     <li className="flex items-center gap-3 rounded-md p-1.5 hover:bg-paper" data-attachment>
       <a href={href} target="_blank" rel="noopener noreferrer" className="flex h-14 w-20 shrink-0 items-center justify-center overflow-hidden rounded bg-black/5 text-xs font-bold text-muted">
-        {image ? <img src={href} alt="" className="h-full w-full object-cover" loading="lazy" /> : ext}
+        {image ? <img src={`${href}?largeur=480`} alt="" className="h-full w-full object-cover" loading="lazy" /> : ext}
       </a>
       <div className="min-w-0 flex-1">
         <a href={href} target="_blank" rel="noopener noreferrer" className="block truncate text-sm font-semibold hover:underline">{a.name}</a>
@@ -515,10 +518,14 @@ export function ActivityFeed({
   canComment?: boolean;
 }) {
   const { run, pending, error } = useAction();
-  const [text, setText] = useState("");
+  // Commentaire en cours gardé sur l'appareil, carte par carte (audit du 28/12/2026) : fermer la carte ne le perd plus, et
+  // passer à une autre carte dans Activité ne l'envoie plus au mauvais endroit.
+  const field = useServerField("", `carte:${cardId}:commentaire`);
+  const text = field.value;
+  const setText = field.set;
   const [details, setDetails] = useState(false);
   const shown = details ? entries : entries.filter((e) => e.kind === "comment");
-  const send = () => text.trim() && run(async () => { await addComment(cardId, text); setText(""); });
+  const send = () => text.trim() && !pending && run(async () => { await addComment(cardId, text); field.saved(""); });
   const actions = entries.length - entries.filter((e) => e.kind === "comment").length;
   return (
     <section className="mt-6" aria-label="Commentaires et historique">

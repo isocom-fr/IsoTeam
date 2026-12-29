@@ -14,14 +14,17 @@ export async function fingerprint(userId: string, scope: string | null): Promise
   // Coût proportionnel au nombre de conversations et de canaux, plus au nombre de messages.
   const common = db.$queryRaw<{ v: string }[]>`
     SELECT concat_ws('|',
-      (SELECT concat(count(*), '-', max(c."changeSeq"))
+      -- Somme et non maximum : deux messages enregistrés en même temps peuvent recevoir leurs numéros dans l'ordre
+      -- inverse de leur validation ; le maximum manquait alors le second (audit du 28/12/2026).
+      (SELECT concat(count(*), '-', sum(c."changeSeq"))
          FROM "Conversation" c JOIN "ConversationMember" cm ON cm."conversationId" = c."id" AND cm."userId" = ${userId}),
-      (SELECT concat(count(*), '-', max(c."changeSeq"))
+      (SELECT concat(count(*), '-', sum(c."changeSeq"))
          FROM "Channel" c JOIN "Membership" mb ON mb."teamId" = c."teamId" AND mb."userId" = ${userId}
          WHERE c."visibility" <> 'private' OR EXISTS (SELECT 1 FROM "ChannelMember" x WHERE x."channelId" = c."id" AND x."userId" = ${userId})),
       (SELECT concat(count(*), '-', extract(epoch from max("createdAt"))) FROM "TaskNotification" WHERE "userId" = ${userId}),
       (SELECT concat(count(*), '-', extract(epoch from max("updatedAt"))) FROM "ActivityState" WHERE "userId" = ${userId}),
       (SELECT concat(count(*), '-', extract(epoch from max(coalesce("sentAt", "createdAt")))) FROM "ScheduledMessage" WHERE "authorId" = ${userId}),
+      (SELECT concat(count("sentAt"), '-', count(*), '-', extract(epoch from max("sentAt"))) FROM "Reminder" WHERE "userId" = ${userId}),
       (SELECT concat(count(*), '-', extract(epoch from max("createdAt"))) FROM "McpProposal" WHERE "userId" = ${userId} AND "status" = 'pending')
     ) AS v`;
   // Portée : la conversation ou le canal ouvert (titre, image, membres).

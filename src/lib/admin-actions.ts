@@ -18,9 +18,13 @@ import { DEVICE_CHANNELS, getDevicePolicies } from "@/lib/device-policy";
 import { getStorage, logStorageError } from "@/lib/storage";
 import { getLogo, LOGO_MAX_BYTES, LOGO_TYPES } from "@/lib/branding";
 import { normalizeExt } from "@/lib/phone-ext";
+import { closeOtherAccess } from "@/lib/account-access";
+import { ensureResponsibles } from "@/lib/succession";
 import { revokeAllMcp } from "@/lib/mcp/core";
 import type { FormState } from "@/lib/actions";
+import type { Prisma } from "@prisma/client";
 import { UserError } from "@/lib/user-error";
+import { withLock } from "@/lib/lock";
 import { forgetChannelsFor } from "@/lib/team-cleanup";
 
 
@@ -54,6 +58,14 @@ async function knownAccess(access: Access[]): Promise<Access[]> {
 
 function done() {
   revalidatePath("/", "layout");
+}
+
+/** Dernier administrateur : contrôle et changement sous le même verrou (deux administrateurs qui se rétrogradent l'un l'autre). */
+async function keepOneAdmin(leavingId: string, change: (tx: Prisma.TransactionClient) => Promise<unknown>) {
+  await withLock("administrateurs", async (tx) => {
+    if ((await tx.user.count({ where: { role: "ADMIN", active: true, id: { not: leavingId } } })) === 0) throw new UserError("Il doit rester au moins un administrateur actif.");
+    await change(tx);
+  });
 }
 
 async function activeAdminCount(excludeId?: string) {
@@ -90,6 +102,7 @@ export async function adminUpdateUser(userId: string, _: FormState, formData: Fo
   const parsed = userSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const target = await db.user.findUniqueOrThrow({ where: { id: userId } });
+  if (target.deletedAt) return { error: "Ce compte a été supprimé : il ne peut plus être modifié." };
   const clash = await db.user.findFirst({ where: { email: parsed.data.email, id: { not: userId } } });
   if (clash) return { error: "Cette adresse est déjà utilisée par un autre compte." };
   if (target.role === "ADMIN" && parsed.data.role !== "ADMIN") {
@@ -109,7 +122,15 @@ export async function adminUpdateUser(userId: string, _: FormState, formData: Fo
   const ext = normalizeExt(formData.get("phoneExt"));
   if (ext.error) return { error: ext.error };
   const phoneExt = ext.ext;
-  await db.user.update({ where: { id: userId }, data: { name: parsed.data.name, email: parsed.data.email, role: parsed.data.role, title: parsed.data.title || null, department, managerId, phoneExt } });
+  const data = { name: parsed.data.name, email: parsed.data.email, role: parsed.data.role, title: parsed.data.title || null, department, managerId, phoneExt };
+  if (target.role === "ADMIN" && data.role !== "ADMIN") {
+    try {
+      await keepOneAdmin(userId, (tx) => tx.user.update({ where: { id: userId }, data }));
+    } catch (e) {
+      if (e instanceof UserError) return { error: e.message };
+      throw e;
+    }
+  } else await db.user.update({ where: { id: userId }, data });
   const pick = (x: { name: string; email: string; role: string; title: string | null; department: string | null; managerId: string | null; phoneExt: string | null }) => ({ name: x.name, email: x.email, role: x.role, title: x.title, department: x.department, managerId: x.managerId, phoneExt: x.phoneExt });
   const before = pick(target);
   const after = pick({ name: parsed.data.name, email: parsed.data.email, role: parsed.data.role, title: parsed.data.title || null, department, managerId, phoneExt });
@@ -125,9 +146,15 @@ export async function adminSetActive(userId: string, active: boolean) {
   const target = await db.user.findUniqueOrThrow({ where: { id: userId } });
   if (active && target.deletedAt) throw new UserError("Un compte supprimé ne peut pas être réactivé.");
   if (!active && target.role === "ADMIN" && (await activeAdminCount(userId)) === 0) throw new UserError("Il doit rester au moins un administrateur actif.");
-  await db.user.update({ where: { id: userId }, data: { active } });
-  // Désactivation : tous les jetons d'agent IA sont révoqués (lot E, principe 4).
-  if (!active) await revokeAllMcp(userId);
+  // Le numéro de session augmente (audit du 28/12/2026) : réactiver le compte plus tard ne ranime pas ses anciennes sessions.
+  const change = (tx: Prisma.TransactionClient) => tx.user.update({ where: { id: userId }, data: { active, ...(active ? {} : { sessionVersion: { increment: 1 } }) } });
+  if (!active && target.role === "ADMIN") await keepOneAdmin(userId, change);
+  else await change(db);
+  // Désactivation : appareils et agents IA coupés (lot E, principe 4) ; ses équipes, canaux et projets gardent un responsable.
+  if (!active) {
+    await closeOtherAccess(userId);
+    await ensureResponsibles();
+  }
   if (target.active !== active) await audit({ actorId: admin.id, action: active ? "user.activate" : "user.deactivate", targetType: "user", targetId: userId, targetName: target.name });
   done();
 }
@@ -145,12 +172,14 @@ export async function adminDeleteUser(userId: string, confirmName: string) {
   if (target.deletedAt) throw new UserError("Ce compte est déjà supprimé.");
   if (confirmName.trim() !== target.name.trim()) throw new UserError("Le nom saisi ne correspond pas : compte non supprimé.");
   if (target.role === "ADMIN" && (await activeAdminCount(userId)) === 0) throw new UserError("Il doit rester au moins un administrateur actif.");
+  if (target.role === "ADMIN") await keepOneAdmin(userId, (tx) => tx.user.update({ where: { id: userId }, data: { role: "USER" } }));
   const passwordHash = await bcrypt.hash(randomBytes(32).toString("hex"), 10);
   await db.$transaction([
     db.user.update({
       where: { id: userId },
       data: {
         active: false,
+        sessionVersion: { increment: 1 },
         deletedAt: new Date(),
         role: "USER",
         email: `supprime-${userId}@comptes-supprimes.invalid`,
@@ -176,6 +205,7 @@ export async function adminDeleteUser(userId: string, confirmName: string) {
     db.mcpAccess.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date(), canPropose: false, canManageTasks: false } }),
   ]);
   await revokeAllMcp(userId);
+  await ensureResponsibles();
   await audit({ actorId: admin.id, action: "user.delete", targetType: "user", targetId: userId, targetName: target.name, before: { email: target.email, role: target.role } });
   done();
   redirect("/admin");
@@ -189,6 +219,7 @@ export async function adminResetPassword(userId: string, _: FormState, formData:
   if (!current || current.deletedAt) return { error: "Ce compte a été supprimé." };
   // Nouveau mot de passe : les sessions ouvertes de la personne sont fermées (audit du 23/12/2026).
   const target = await db.user.update({ where: { id: userId }, data: { passwordHash: await bcrypt.hash(password, 10), sessionVersion: { increment: 1 } } });
+  await closeOtherAccess(userId);
   await audit({ actorId: admin.id, action: "user.password", targetType: "user", targetId: userId, targetName: target.name }); // jamais le mot de passe
   return { ok: "Mot de passe modifié. Communiquez-le à la personne par un canal sûr." };
 }
@@ -196,6 +227,7 @@ export async function adminResetPassword(userId: string, _: FormState, formData:
 /** Remplace les accès d'un utilisateur à toutes les équipes en une fois. */
 export async function adminSetUserAccess(userId: string, _: FormState, formData: FormData): Promise<FormState> {
   const admin = await requireAdmin();
+  if (!(await db.user.count({ where: { id: userId, deletedAt: null } }))) return { error: "Ce compte a été supprimé : il ne peut plus être modifié." };
   const wanted = new Map(readAccess(formData).map((a) => [a.teamId, a.role]));
   const teams = await db.team.findMany({ include: { memberships: true } });
   const problems: string[] = [];
@@ -227,6 +259,7 @@ export async function adminSetUserAccess(userId: string, _: FormState, formData:
   }
   await db.$transaction(ops);
   for (const e of events) if (e.kind === "removed") await forgetChannelsFor(userId, { teamId: e.teamId });
+  if (events.some((e) => e.kind === "removed")) await ensureResponsibles();
   await logTeamEvents(events);
   if (events.length) {
     const who = await db.user.findUnique({ where: { id: userId }, select: { name: true } });
@@ -273,6 +306,7 @@ export async function adminSetTeamRole(membershipId: string, role: "OWNER" | "ME
     await db.membership.delete({ where: { id: membershipId } });
     await db.channelMember.deleteMany({ where: { userId: m.userId, channel: { teamId: m.teamId } } }); // canaux privés (lot C6)
     await forgetChannelsFor(m.userId, { teamId: m.teamId });
+    await ensureResponsibles();
   }
   else await db.membership.update({ where: { id: membershipId }, data: { role } });
   if (role !== m.role) {
@@ -285,6 +319,7 @@ export async function adminSetTeamRole(membershipId: string, role: "OWNER" | "ME
 
 export async function adminSetTeamVisibility(teamId: string, visibility: "PUBLIC" | "PRIVATE") {
   const admin = await requireAdmin();
+  if (visibility !== "PUBLIC" && visibility !== "PRIVATE") throw new UserError("Visibilité inconnue.");
   const before = await db.team.findUniqueOrThrow({ where: { id: teamId }, select: { name: true, visibility: true } });
   await db.team.update({ where: { id: teamId }, data: { visibility } });
   if (before.visibility !== visibility) await audit({ actorId: admin.id, action: "team.visibility", targetType: "team", targetId: teamId, targetName: before.name, before: before.visibility, after: visibility });
@@ -302,8 +337,10 @@ export async function changeOwnPassword(_: FormState, formData: FormData): Promi
   if (next !== String(formData.get("confirm") ?? "")) return { error: "Les deux mots de passe ne correspondent pas." };
   // Les autres appareils sont déconnectés (audit du 23/12/2026) ; celui-ci reçoit aussitôt une nouvelle session.
   await db.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(next, 10), sessionVersion: { increment: 1 } } });
+  await closeOtherAccess(user.id);
   await signIn("credentials", { email: user.email, password: next, redirect: false });
-  return { ok: "Mot de passe modifié. Vos autres appareils devront se reconnecter." };
+  // Sans redirection, Next relit la page avec l'ancienne session et renvoie à la connexion sans rien dire (audit du 28/12/2026).
+  redirect("/compte?mdp=ok");
 }
 
 const NOTIF_FIELDS = ["emailSkipWhenActive", "quietWeekend", "quietEnabled"] as const;

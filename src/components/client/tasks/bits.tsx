@@ -1,14 +1,82 @@
 "use client";
 
-import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { useRouter } from "next/navigation";
-import { addProjectManager, createBoard, deleteBoard, removeProjectManager, renameBoard, setBoardMember, toggleProjectFavorite } from "@/lib/task-actions";
+import { addProjectManager, boardMemberLoad, createBoard, deleteBoard, removeProjectManager, renameBoard, setBoardMember, toggleProjectFavorite } from "@/lib/task-actions";
 import { ActionForm, SubmitButton } from "@/components/client/forms";
 import { Avatar } from "@/components/ui";
 import { FlPersonAdd } from "@/components/fluent-icons";
+import { clearDraft, loadDraft, saveDraft } from "@/lib/drafts";
 import { errorText } from "@/lib/user-error";
 
 export type Person = { id: string; name: string; color: string };
+
+/**
+ * Champ modifiable d'une carte ouverte (audit du 28/12/2026). Tant qu'on n'a rien tapé, il suit la valeur du serveur ;
+ * sinon il garde la saisie, et `base` (la valeur lue au départ) est envoyée avec l'enregistrement : le serveur refuse
+ * d'écraser une valeur changée entre-temps par quelqu'un d'autre.
+ */
+export function useServerField(server: string, draft?: string) {
+  const [value, setValue] = useState(server);
+  const [base, setBase] = useState(server);
+  if (server !== base && (value === base || value === server)) {
+    setValue(server);
+    setBase(server);
+  }
+  // Brouillon gardé sur l'appareil : fermer la carte ou un rechargement automatique ne perd pas le texte.
+  useEffect(() => {
+    if (!draft) return;
+    const d = loadDraft(draft);
+    if (d?.html) {
+      // Lecture du stockage du navigateur après l'affichage (absent côté serveur).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setValue(d.html);
+      // Valeur lue quand le brouillon a été commencé : si la carte a changé depuis, le conflit est signalé.
+      setBase(d.subject ?? "");
+    }
+  }, [draft]);
+  return {
+    value,
+    base,
+    dirty: value !== base,
+    /** Changée par quelqu'un d'autre pendant la saisie */
+    conflict: value !== base && server !== base,
+    set: (v: string) => {
+      setValue(v);
+      if (draft && v === base) clearDraft(draft);
+      else if (draft) saveDraft(draft, { html: v, subject: base });
+    },
+    /** Revenir à la version du serveur */
+    reset: () => {
+      setValue(server);
+      setBase(server);
+      if (draft) clearDraft(draft);
+    },
+    /** Garder ma version : elle remplacera celle du serveur, en connaissance de cause */
+    keepMine: () => setBase(server),
+    saved: (v: string) => {
+      setValue(v);
+      setBase(v);
+      if (draft) clearDraft(draft);
+    },
+  };
+}
+
+/** Texte changé par un collègue pendant la saisie : on montre sa version et on laisse choisir. */
+export function ConflictNote({ field, theirs }: { field: { conflict: boolean; reset: () => void; keepMine: () => void }; theirs: string }) {
+  if (!field.conflict) return null;
+  return (
+    <div role="alert" className="mt-1 space-y-1.5 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
+      <p className="font-semibold">Un collègue a modifié ce texte pendant votre saisie. Sa version :</p>
+      <p className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words">{theirs || "(vide)"}</p>
+      <p className="flex flex-wrap gap-3">
+        <button type="button" className="font-semibold underline" onMouseDown={(e) => e.preventDefault()} onClick={field.reset}>Prendre sa version</button>
+        <button type="button" className="font-semibold underline" onMouseDown={(e) => e.preventDefault()} onClick={field.keepMine}>Garder la mienne, puis enregistrer</button>
+      </p>
+    </div>
+  );
+}
 
 /** Ferme une fenêtre contextuelle au clic extérieur ou sur Échap. */
 export function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLElement | null>) {
@@ -177,7 +245,12 @@ export function ShareBoard({
                       aria-label={`Retirer ${m.name}`}
                       title="Retirer du tableau"
                       disabled={pending}
-                      onClick={() => run(() => setBoardMember(boardId, m.id, null))}
+                      onClick={() =>
+                        run(async () => {
+                          const n = await boardMemberLoad(boardId, m.id);
+                          if (confirm(n ? `Retirer ${m.name} du tableau ? Ses ${n} affectation(s) à des cartes de ce tableau seront effacées, et ne reviendront pas si vous l’ajoutez de nouveau.` : `Retirer ${m.name} du tableau ?`)) await setBoardMember(boardId, m.id, null);
+                        })
+                      }
                       className="rounded px-1 text-muted hover:bg-red-50 hover:text-red-700"
                     >
                       ×

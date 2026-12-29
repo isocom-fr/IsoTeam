@@ -35,6 +35,9 @@ async function About({ params }: { params: Promise<{ team: string; channel: stri
       : Promise.resolve([]),
     canMerge ? db.message.count({ where: { channelId: channel.id, parentId: null, deletedAt: null } }) : 0,
   ]);
+  // Suppression : ce qui disparaît en plus des publications (audit du 28/12/2026).
+  const planned = membership?.role === "OWNER" ? await db.scheduledMessage.count({ where: { channelId: channel.id, sentAt: null } }) : 0;
+  const lost = `${messages} message${messages > 1 ? "s" : ""}, ${files} fichier${files > 1 ? "s" : ""}${planned ? `, ${planned} publication${planned > 1 ? "s" : ""} programmée${planned > 1 ? "s" : ""} (leurs auteurs seront prévenus)` : ""}`;
   const me = channelMembers.find((m) => m.userId === user.id);
   const canManage = !!me && (me.role === "owner" || membership?.role === "OWNER");
   const inChannel = new Set(channelMembers.map((m) => m.userId));
@@ -147,9 +150,9 @@ async function About({ params }: { params: Promise<{ team: string; channel: stri
           <div className="card flex flex-wrap items-center justify-between gap-3 border-red-200 p-5">
             <div>
               <h2 className="font-semibold text-red-800">Supprimer le canal</h2>
-              <p className="text-sm text-muted">Supprime toutes les publications et tous les fichiers du canal.</p>
+              <p className="text-sm text-muted">Efface pour tout le monde : {lost}.</p>
             </div>
-            <ConfirmAction action={deleteChannel.bind(null, channel.id)} confirmText={`Supprimer le canal ${channel.name} avec ses publications et ses fichiers ?`}>
+            <ConfirmAction action={deleteChannel.bind(null, channel.id)} confirmText={`Supprimer définitivement le canal ${channel.name} ? Vous effacez : ${lost}. Personne ne pourra les retrouver.`}>
               Supprimer le canal
             </ConfirmAction>
           </div>

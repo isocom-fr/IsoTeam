@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { ChevronLeft, ChevronRight, List, PinOff } from "lucide-react";
 import { MoreMenu } from "@/components/client/menu";
 import { pinChatMessage, pinMessage } from "@/lib/actions";

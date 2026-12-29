@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { useRouter } from "next/navigation";
 import { adminDeleteFiles } from "@/lib/admin-actions";
 import { FileIcon } from "@/components/ui";

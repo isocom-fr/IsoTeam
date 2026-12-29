@@ -57,6 +57,9 @@ export async function historyWindow({
       from = floor && floor > firstUnread.createdAt ? floor : firstUnread.createdAt;
     }
   }
+  // Fenêtre plus grande que le plafond : on garde sa partie la plus ancienne (celle qu'on vient de demander), et la suite
+  // plus récente se recharge avec « Messages plus récents » (audit du 28/12/2026 : les derniers messages disparaissaient).
+  if ((await db.chatMessage.count({ where: { ...visible, createdAt: { gte: from, ...(to ? { lte: to } : {}) } } })) > MAX_WINDOW) to = await nth({ createdAt: { gte: from } }, "asc", MAX_WINDOW);
   const [olderAnchor, newerAnchor] = await Promise.all([
     nth({ createdAt: { lt: from } }, "desc", PAGE),
     to ? nth({ createdAt: { gt: to } }, "asc", PAGE) : Promise.resolve(null),

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { useRouter } from "next/navigation";
 import { CalendarDays, Hash, MessageCircle, Search, SquareKanban, User, Users, Bell } from "lucide-react";
 import { finishOnboarding } from "@/lib/lotb-actions";

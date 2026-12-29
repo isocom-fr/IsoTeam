@@ -4,7 +4,8 @@
  * Zones de saisie des conversations (message, nouvelle conversation) : séparées de chat.tsx pour que l'éditeur
  * TipTap et le catalogue d'émojis ne soient chargés que là où l'on écrit (audit React du 23/12/2026).
  */
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { useRouter } from "next/navigation";
 import { sendChatMessage, openConversation } from "@/lib/actions";
 import { formatBytes } from "@/lib/utils";
@@ -21,9 +22,26 @@ import { cancelScheduled, scheduleMessage } from "@/lib/lotb-actions";
 import { errorText } from "@/lib/user-error";
 import { PeoplePicker, type Person } from "@/components/client/people-picker";
 import { errorOf } from "@/lib/read-json";
+import { useSendKey } from "@/components/client/send-key";
+import { batchTooHeavy } from "@/lib/upload-size";
+import { saveDraft } from "@/lib/drafts";
+import { showToast } from "@/components/client/toast";
 
-export function ChatComposer({ conversationId, mentions, placeholder }: { conversationId: string; mentions: MentionItem[]; placeholder: string }) {
+export function ChatComposer({ conversationId, mentions, placeholder, latestHref = null }: { conversationId: string; mentions: MentionItem[]; placeholder: string; /** Ancienne page affichée : adresse des derniers messages, rejointe après un envoi */ latestHref?: string | null }) {
   const router = useRouter();
+  const sendKey = useSendKey();
+  const [uploading, setUploading] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  // Envoyé depuis une page ancienne de l'historique : on rejoint les derniers messages, où se trouve le sien.
+  const showSent = () => {
+    if (latestHref && alive.current) router.replace(latestHref, { scroll: false });
+  };
   const [polling, setPolling] = useState(false);
   const [empty, setEmpty] = useState(true);
   const [gif, setGif] = useState<Gif | null>(null);
@@ -39,12 +57,24 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
     setScheduleAt(new Date(d.sendAt) > new Date(Date.now() + 60_000) ? new Date(d.sendAt) : null);
   });
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [sending, start] = useTransition();
+  const pending = sending || uploading;
   const editor = useRef<RichEditorHandle>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const canSend = (!empty || !!gif || files.length > 0) && !pending;
   const ping = useTypingPing(conversationId);
   const drop = useFileDrop((added) => setFiles((cur) => [...cur, ...added].slice(0, 10)));
+  // Réponse tapée dans une notification et non partie (voir public/sw.js) : elle revient comme brouillon.
+  useEffect(() => {
+    if (!location.hash.startsWith("#brouillon=")) return;
+    try {
+      const text = decodeURIComponent(location.hash.slice("#brouillon=".length)).slice(0, 4000);
+      saveDraft(`c:${conversationId}`, { html: `<p>${text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</p>` });
+    } catch {
+      /* adresse abîmée */
+    }
+    history.replaceState(null, "", location.pathname + location.search);
+  }, [conversationId]);
   // « Répondre avec une citation » depuis le menu d'un message.
   useEffect(() => {
     const on = (ev: Event) => {
@@ -86,29 +116,52 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
       return;
     }
     if (files.length) {
-      start(async () => {
+      const heavy = batchTooHeavy(files);
+      if (heavy) return setError(heavy);
+      // Hors transition (audit du 28/12/2026) : pendant un long envoi, cliquer sur une autre conversation l'ouvre tout de suite.
+      const typed = editor.current?.getHTML() ?? "";
+      const names = files.map((f) => f.name).join(", ");
+      setUploading(true);
+      void (async () => {
         const fd = new FormData();
         fd.set("conversationId", conversationId);
         fd.set("html", html);
+        fd.set("clientKey", sendKey.keyFor(`${html}|${files.map((f) => `${f.name}:${f.size}`).join("|")}`));
         if (important) fd.set("important", "1");
         files.forEach((f) => fd.append("files", f));
-        const res = await fetch("/api/chat-upload", { method: "POST", body: fd });
-        if (!res.ok) setError(await errorOf(res, "L’envoi a échoué."));
-        else {
-          if (sched.editingId) {
-            void cancelScheduled(sched.editingId);
-            sched.done();
+        const res = await fetch("/api/chat-upload", { method: "POST", body: fd }).catch(() => null);
+        if (!res?.ok) {
+          const message = res ? await errorOf(res, "L’envoi a échoué.") : "L’envoi a échoué. Vérifiez la connexion et réessayez : le texte et les fichiers sont toujours là.";
+          if (alive.current) setError(message);
+          else {
+            if (typed) saveDraft(`c:${conversationId}`, { html: typed });
+            showToast(`Fichier non envoyé (${names}). ${res ? message : "La connexion a été coupée."}`);
           }
-          reset();
+        } else {
+          sendKey.done();
+          if (alive.current) {
+            if (sched.editingId) {
+              void cancelScheduled(sched.editingId).catch(() => {});
+              sched.done();
+            }
+            reset();
+            showSent();
+          }
           router.refresh();
         }
-      });
+        if (alive.current) setUploading(false);
+      })();
       return;
     }
     const before = { gif, important, typed: editor.current?.getHTML() ?? "" };
     // Envoi immédiat à l'écran (la zone se vide tout de suite) ; en cas d'échec, le texte tapé revient
     // dans la zone et dans le brouillon (audit du 23/12/2026 : il était perdu).
     const restore = (message: string) => {
+      // Conversation quittée pendant l'envoi : le texte est gardé en brouillon et l'échec signalé (audit du 28/12/2026).
+      if (!alive.current || !editor.current) {
+        if (before.typed) saveDraft(`c:${conversationId}`, { html: before.typed });
+        return showToast(`Message non envoyé, gardé en brouillon dans la conversation. ${message}`);
+      }
       setError(message);
       if (before.typed) {
         editor.current?.setContent(before.typed);
@@ -121,8 +174,10 @@ export function ChatComposer({ conversationId, mentions, placeholder }: { conver
     reset();
     start(async () => {
       try {
-        const res = await sendChatMessage(conversationId, html, before.important);
+        const res = await sendChatMessage(conversationId, html, before.important, sendKey.keyFor(html));
         if (res?.error) return restore(res.error);
+        sendKey.done();
+        showSent();
         // Message planifié modifié puis envoyé tout de suite : l'ancienne planification est annulée après l'envoi.
         if (replaced) {
           sched.done();
@@ -194,6 +249,9 @@ export function NewConversationForm({ people, initial, selfId }: { people: Perso
   const router = useRouter();
   const [selected, setSelected] = useState<Person[]>(initial);
   const [title, setTitle] = useState("");
+  /** Groupe déjà créé par un premier envoi raté : repris au nouvel essai au lieu d'en créer un second. */
+  const opened = useRef<string | null>(null);
+  const sendKey = useSendKey();
   const [empty, setEmpty] = useState(true);
   const [gif, setGif] = useState<Gif | null>(null);
   const [format, setFormat] = useState(false);
@@ -216,9 +274,12 @@ export function NewConversationForm({ people, initial, selfId }: { people: Perso
     if (scheduleAt && files.length) return setError("Les pièces jointes ne peuvent pas être planifiées. Retirez-les ou envoyez maintenant.");
     setError(null);
     start(async () => {
-      const opened = await openConversation(selected.map((p) => p.id), others.length > 1 ? title : null);
-      if (opened.error || !opened.conversationId) return setError(opened.error ?? "Conversation impossible.");
-      const conversationId = opened.conversationId;
+      const heavy = files.length ? batchTooHeavy(files) : null;
+      if (heavy) return setError(heavy);
+      const conv = await openConversation(selected.map((p) => p.id), others.length > 1 ? title : null, opened.current);
+      if (conv.error || !conv.conversationId) return setError(conv.error ?? "Conversation impossible.");
+      const conversationId = conv.conversationId;
+      if (others.length > 1) opened.current = conversationId;
       if (scheduleAt) {
         const res = await scheduleMessage({ conversationId }, { html, sendAt: scheduleAt.toISOString(), important });
         if (res.error) return setError(res.error);
@@ -226,12 +287,14 @@ export function NewConversationForm({ people, initial, selfId }: { people: Perso
         const fd = new FormData();
         fd.set("conversationId", conversationId);
         fd.set("html", html);
+        fd.set("clientKey", sendKey.keyFor(`${html}|${files.map((f) => `${f.name}:${f.size}`).join("|")}`));
         if (important) fd.set("important", "1");
         files.forEach((f) => fd.append("files", f));
-        const res = await fetch("/api/chat-upload", { method: "POST", body: fd });
+        const res = await fetch("/api/chat-upload", { method: "POST", body: fd }).catch(() => null);
+        if (!res) return setError("L’envoi a échoué. Vérifiez la connexion et réessayez.");
         if (!res.ok) return setError(await errorOf(res, "L’envoi a échoué."));
       } else {
-        const res = await sendChatMessage(conversationId, html, important);
+        const res = await sendChatMessage(conversationId, html, important, sendKey.keyFor(html));
         if (res?.error) return setError(res.error);
       }
       editor.current?.clear();

@@ -1,4 +1,4 @@
-import Link from "next/link";
+
 import { LogoMark } from "@/components/logo";
 import { PresenceDot, ProfileCardTrigger } from "@/components/client/presence";
 import { isGifUrl } from "@/lib/emojis";
@@ -74,18 +74,22 @@ export function FileIcon({ mime, name, size = 36 }: { mime: string; name: string
   );
 }
 
+/**
+ * Pièce jointe d'un message. `<a>` et non `<Link>` (audit du 28/12/2026) : Next préchargeait l'adresse de chaque fichier
+ * visible, et téléchargeait donc toutes les pièces jointes d'une conversation dès son ouverture.
+ */
 export function FileChip({ file, href }: { file: { id: string; name: string; mimeType: string; size: number }; href?: string }) {
   const isImage = file.mimeType.startsWith("image/");
   // Image (capture collée, photo) : affichée dans le message, comme dans Teams ; clic = taille réelle.
   if (isImage && file.mimeType !== "image/svg+xml")
     return (
-      <Link href={href ?? `/files/${file.id}`} target={href ? "_blank" : undefined} className="block max-w-full" title={file.name}>
+      <a href={href ?? `/files/${file.id}`} target={href ? "_blank" : undefined} rel={href ? "noopener" : undefined} className="block max-w-full" title={file.name}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={`/api/files/${file.id}`} alt={file.name} loading="lazy" className="max-h-64 max-w-full rounded-md border border-line object-contain sm:max-w-sm" />
-      </Link>
+        <img src={`/api/files/${file.id}?largeur=960`} alt={file.name} loading="lazy" className="max-h-64 max-w-full rounded-md border border-line object-contain sm:max-w-sm" />
+      </a>
     );
   return (
-    <Link
+    <a
       href={href ?? `/files/${file.id}`}
       target={href ? "_blank" : undefined}
       className="group flex max-w-full items-center gap-3 rounded-md border border-line bg-white p-2 pr-3 transition hover:border-navy/40 hover:bg-navy-50/50 sm:max-w-sm"
@@ -100,7 +104,7 @@ export function FileChip({ file, href }: { file: { id: string; name: string; mim
         <span className="block truncate text-sm font-medium group-hover:text-brand">{file.name}</span>
         <span className="block text-xs text-muted">{formatBytes(file.size)}</span>
       </span>
-    </Link>
+    </a>
   );
 }
 

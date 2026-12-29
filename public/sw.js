@@ -60,7 +60,23 @@ self.addEventListener("notificationclick", (event) => {
   }
   // Réponse tapée dans la notification (conversation) : envoyée sans ouvrir IsoTeams.
   if (event.action === "reply" && read?.type === "conversation" && event.reply) {
-    event.waitUntil(post("/api/push/reply", { id: read.id, text: event.reply }).catch(() => {}));
+    event.waitUntil(
+      post("/api/push/reply", { id: read.id, text: event.reply })
+        .then((r) => {
+          if (!r.ok) throw new Error(String(r.status));
+        })
+        // Échec (réseau, session expirée) : le texte est rendu, dans une notification qui rouvre la conversation avec ce brouillon.
+        .catch(() =>
+          self.registration.showNotification("Réponse non envoyée", {
+            body: event.reply + "\n\nTouchez pour la renvoyer.",
+            icon: "/icons/icon-192.png",
+            badge: "/icons/badge-96.png",
+            tag: "echec-" + read.id,
+            lang: "fr",
+            data: { url: "/conversations/" + read.id + "#brouillon=" + encodeURIComponent(event.reply) },
+          }),
+        ),
+    );
     return;
   }
   const base = event.notification.data?.url || "/activite";

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { setChannelPolicy } from "@/lib/channel-actions";
 
 /** Paramètres du canal (propriétaires) : qui peut publier, qui peut répondre. */

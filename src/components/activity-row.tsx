@@ -1,4 +1,4 @@
-import { ArrowRight, Bell, Clock, MessageCircle, MessageSquareText, MessagesSquare, UserPlus, type LucideIcon } from "lucide-react";
+import { ArrowRight, Bell, Clock, ListChecks, MessageCircle, MessageSquareText, MessagesSquare, UserPlus, type LucideIcon } from "lucide-react";
 import type { ActivityItem as Item } from "@/lib/activity";
 import { Avatar } from "@/components/ui";
 import { Emoji } from "@/components/emoji";
@@ -22,6 +22,7 @@ const KIND_ICON: Partial<Record<Item["kind"], LucideIcon>> = {
   deplacement: ArrowRight,
   echeance: Clock,
   rappel: Bell,
+  consigne: ListChecks,
 };
 
 /** Pastille du type de notification, posée en bas à droite de l'avatar, comme dans Teams. */

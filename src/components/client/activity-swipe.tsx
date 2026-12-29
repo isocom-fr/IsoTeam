@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { Check, Eye, X } from "lucide-react";
-import { safely } from "@/components/client/toast";
-import { dismissActivity, setActivityRead } from "@/lib/actions";
+import { safely, showToast } from "@/components/client/toast";
+import { dismissActivity, restoreActivity, setActivityRead } from "@/lib/actions";
 
 /**
  * Balayage des notifications d'Activité au doigt (lot L2), comme Teams mobile : vers la gauche et vers la droite,
@@ -61,6 +62,11 @@ const subscribe = (fn: () => void) => {
 };
 const useSwipePrefs = () => useSyncExternalStore(subscribe, readPrefs, () => DEFAULT);
 
+/** Retire des notifications de la liste, avec « Annuler » pendant quelques secondes. */
+export async function dismissWithUndo(keys: string[]) {
+  if (await safely(() => dismissActivity(keys))) showToast("Notification supprimée.", { label: "Annuler", run: () => void safely(() => restoreActivity(keys)) });
+}
+
 /** Distance (px) à partir de laquelle le geste déclenche l'action au relâchement. */
 const TRIGGER = 80;
 
@@ -77,7 +83,7 @@ export function SwipeRow({ activityKey, read, children }: { activityKey: string;
   const actionFor = (d: number): SwipeAction => (d < 0 ? prefs.left : d > 0 ? prefs.right : "aucune");
   const run = (a: SwipeAction) => {
     if (a === "lu") start(async () => void (await safely(() => setActivityRead([activityKey], !read))));
-    if (a === "supprimer") start(async () => void (await safely(() => dismissActivity([activityKey]))));
+    if (a === "supprimer") start(() => dismissWithUndo([activityKey]));
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -106,6 +112,12 @@ export function SwipeRow({ activityKey, read, children }: { activityKey: string;
     const a = actionFor(x);
     setDx(a === "aucune" ? 0 : Math.max(-160, Math.min(160, x)));
   };
+  /** Geste interrompu par le téléphone (appel, défilement repris par le système) : la ligne revient, rien n'est exécuté. */
+  const cancel = () => {
+    from.current = null;
+    setTracking(false);
+    setDx(0);
+  };
   const end = () => {
     if (from.current?.horizontal && Math.abs(dx) >= TRIGGER) {
       navigator.vibrate?.(10);
@@ -124,7 +136,7 @@ export function SwipeRow({ activityKey, read, children }: { activityKey: string;
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={end}
-      onPointerCancel={end}
+      onPointerCancel={cancel}
       // Un balayage n'ouvre pas la notification.
       onClickCapture={(e) => {
         if (moved.current) {

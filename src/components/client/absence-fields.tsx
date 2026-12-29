@@ -23,7 +23,8 @@ export function AbsenceFields({ today }: { today: string }) {
       {kind === "autre" && (
         <div>
           <label className="label" htmlFor="abs-reason">Motif</label>
-          <input id="abs-reason" name="reason" required maxLength={80} className="input" placeholder="Ex. : rendez-vous médical" autoFocus />
+          <input id="abs-reason" name="reason" required maxLength={80} className="input" placeholder="Ex. : rendez-vous à l’extérieur" autoFocus aria-describedby="abs-reason-help" />
+          <p id="abs-reason-help" className="mt-1 text-xs text-muted">Ce motif est visible par tous vos collègues. N’y mettez rien de personnel ni de médical.</p>
         </div>
       )}
       <div>

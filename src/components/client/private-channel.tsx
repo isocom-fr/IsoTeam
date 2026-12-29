@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { Lock } from "lucide-react";
 import { removeChannelMember, setChannelMemberRole, leaveChannel } from "@/lib/actions";
 import { errorText } from "@/lib/user-error";

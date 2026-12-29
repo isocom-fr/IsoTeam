@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { Hash, MessageCircle, User } from "lucide-react";
 import { forwardMessage, forwardTargets, type ForwardSource, type ForwardTarget } from "@/lib/forward-actions";
 import { errorText } from "@/lib/user-error";

@@ -17,6 +17,9 @@ export class UserError extends Error {
   }
 }
 
+/** Onglet ouvert avant une mise en ligne : ses actions n'existent plus sur le serveur. Le message bref propose de recharger. */
+export const OUTDATED = "IsoTeams a été mis à jour. Rechargez la page pour continuer.";
+
 /** Message à afficher pour une erreur attrapée dans le navigateur (ou le texte de repli). */
 export function errorText(e: unknown, fallback = "Une erreur est survenue. Réessayez."): string {
   if (e && typeof e === "object") {
@@ -28,6 +31,8 @@ export function errorText(e: unknown, fallback = "Une erreur est survenue. Rées
         return fallback;
       }
     }
+    const text = e instanceof Error ? `${e.name} ${e.message}` : "";
+    if (/UnrecognizedActionError|Failed to find Server Action|was not found on the server|unexpected response was received/i.test(text)) return OUTDATED;
     // Erreur du serveur sans message transmissible (digest opaque) : texte de repli.
     if (typeof digest === "string") return fallback;
     // Erreur levée dans le navigateur par notre propre code : son message est déjà en français.

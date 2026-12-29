@@ -7,6 +7,8 @@ import { PRESENCES, type PresenceKey } from "@/lib/presence";
 import { initials } from "@/lib/utils";
 import { sendQuickMessage } from "@/lib/actions";
 import { anchorStyle } from "@/lib/anchor";
+import { errorText } from "@/lib/user-error";
+import { useOverlay } from "@/components/client/overlay";
 import { Briefcase, ChevronRight, Mail, MessageCircle, Phone, SendHorizontal } from "lucide-react";
 
 /* ---------- Présence : une seule requête groupée pour tous les avatars de la page, relue chaque minute ---------- */
@@ -140,6 +142,8 @@ type Mini = { id: string; name: string; title: string | null };
 type Person = {
   id: string; name: string; title: string | null; email: string; color: string; presence: PresenceKey; status: string | null; location: string | null; lastSeen: string | null; me: boolean;
   department?: string | null; manager?: Mini | null; reports?: Mini[];
+  /** Absent du bureau aujourd'hui (absence planifiée) : même information que la pastille de l'avatar */
+  ooo?: boolean;
   /** Ligne directe (information) */
   ext?: string | null;
 };
@@ -210,6 +214,7 @@ function QuickMessage({ person }: { person: Person }) {
   const [text, setText] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [convId, setConvId] = useState<string | null>(null);
+  const [error, setError] = useState("");
   const send = async () => {
     if (!text.trim() || state === "sending") return;
     setState("sending");
@@ -219,7 +224,8 @@ function QuickMessage({ person }: { person: Person }) {
       setConvId(r?.conversationId ?? null);
       setText("");
       setState("sent");
-    } catch {
+    } catch (e) {
+      setError(errorText(e, "Envoi impossible. Vérifiez la connexion."));
       setState("error");
     }
   };
@@ -245,13 +251,22 @@ function QuickMessage({ person }: { person: Person }) {
           <SendHorizontal size={18} strokeWidth={1.75} aria-hidden />
         </button>
       </div>
-      {state === "error" && <p className="mt-1 text-xs text-red-700">Envoi impossible.</p>}
+      {state === "error" && <p role="alert" className="mt-1 text-xs text-red-700">{error}</p>}
     </div>
   );
 }
 
+/** Texte et pastille de présence d'une fiche : l'absence planifiée passe avant l'activité dans IsoTeams. */
+function presenceText(p: Person) {
+  if (p.ooo) return "Absent du bureau";
+  return (p.presence === "offline" || p.presence === "away") && ago(p.lastSeen) ? `Dernière connexion ${ago(p.lastSeen)!.toLowerCase()}` : PRESENCES[p.presence].label;
+}
+function PersonIcon({ p, size, ring = true }: { p: Person; size: number; ring?: boolean }) {
+  return p.ooo ? <OutOfOfficeIcon size={size} /> : <PresenceIcon presence={p.presence} size={size} ring={ring} />;
+}
+
 function Card({ p }: { p: Person }) {
-  const status = p.presence === "available" ? "Disponible" : p.presence === "offline" || p.presence === "away" ? (ago(p.lastSeen) ? `Dernière connexion ${ago(p.lastSeen)!.toLowerCase()}` : PRESENCES[p.presence].label) : PRESENCES[p.presence].label;
+  const status = presenceText(p);
   const iconBtn = "inline-flex h-9 w-9 items-center justify-center rounded-md text-text/80 hover:bg-paper hover:text-navy";
   return (
     <>
@@ -263,7 +278,7 @@ function Card({ p }: { p: Person }) {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`/api/photo/u/${p.id}`} alt="" className="absolute inset-0 h-full w-full object-cover" />
             </span>
-            <span className="absolute -bottom-0.5 -right-0.5"><PresenceIcon presence={p.presence} size={22} /></span>
+            <span className="absolute -bottom-0.5 -right-0.5"><PersonIcon p={p} size={22} /></span>
           </span>
           <div className="min-w-0">
             <p className="truncate text-[15px] font-semibold">{p.name}</p>
@@ -282,7 +297,7 @@ function Card({ p }: { p: Person }) {
       <div className="space-y-3 border-t border-line px-5 py-4">
         <QuickMessage person={p} />
         <div className="flex items-center gap-2 rounded-md border border-line px-3 py-2.5 text-[13px] font-semibold">
-          <PresenceIcon presence={p.presence} size={16} ring={false} />
+          <PersonIcon p={p} size={16} ring={false} />
           <span className="min-w-0 truncate">{status}</span>
         </div>
         {(p.status || p.location) && <p className="text-xs text-text/80">{[p.location, p.status ? `« ${p.status} »` : null].filter(Boolean).join(" · ")}</p>}
@@ -316,7 +331,7 @@ function BigPhoto({ p, size }: { p: Person; size: number }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={`/api/photo/u/${p.id}`} alt="" className="absolute inset-0 h-full w-full object-cover" />
       </span>
-      <span className="absolute bottom-1 right-1"><PresenceIcon presence={p.presence} size={26} /></span>
+      <span className="absolute bottom-1 right-1"><PersonIcon p={p} size={26} /></span>
     </span>
   );
 }
@@ -330,13 +345,10 @@ type ProfileTab = "apercu" | "profil" | "organisation";
 function ProfileDialog({ p, onClose }: { p: Person; onClose: () => void }) {
   const [tab, setTab] = useState<ProfileTab>("apercu");
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    box.current?.focus();
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  const status = p.presence === "available" ? "Disponible" : p.presence === "offline" || p.presence === "away" ? (ago(p.lastSeen) ? `Dernière connexion ${ago(p.lastSeen)!.toLowerCase()}` : PRESENCES[p.presence].label) : PRESENCES[p.presence].label;
+  useOverlay(true, onClose);
+  // Une seule fois, à l'ouverture (audit du 28/12/2026) : à chaque rafraîchissement, le curseur était arraché au message rapide.
+  useEffect(() => box.current?.focus(), []);
+  const status = presenceText(p);
   const reports = p.reports ?? [];
   const tabs: [ProfileTab, string][] = [["apercu", "Vue d’ensemble"], ["profil", "Profil"], ["organisation", "Organisation"]];
   const person = (m: { id: string; name: string; title: string | null }, label?: string) => (
@@ -358,7 +370,7 @@ function ProfileDialog({ p, onClose }: { p: Person; onClose: () => void }) {
           <div>
             <p className="text-lg font-semibold">{p.name}</p>
             {p.title && <p className="text-xs text-muted">{p.title}</p>}
-            <p className="mt-1 flex items-center justify-center gap-1.5 text-xs"><PresenceIcon presence={p.presence} size={12} ring={false} /> {status}</p>
+            <p className="mt-1 flex items-center justify-center gap-1.5 text-xs"><PersonIcon p={p} size={12} ring={false} /> {status}</p>
           </div>
           <div className="flex gap-2">
             <Link href={`/conversations/new?avec=${p.id}`} onClick={onClose} className="btn btn-primary h-8 px-3 text-xs"><MessageCircle size={15} aria-hidden /> Conversation</Link>

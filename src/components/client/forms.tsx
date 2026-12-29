@@ -1,9 +1,39 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 import { useFormStatus } from "react-dom";
 import type { FormState } from "@/lib/actions";
-import { errorText } from "@/lib/user-error";
+import { errorText, isNextInternal } from "@/lib/user-error";
+import { showToast } from "@/components/client/toast";
+import { useFormMemory } from "@/components/client/form-memory";
+import { guarded } from "@/components/client/use-safe-transition";
+
+/**
+ * React remet un formulaire à ses valeurs de départ après chaque action, même refusée (audit du 28/12/2026) : l'absence
+ * d'un collègue était enregistrée pour soi-même, le choix « Aucune » redevenait « Toutes ». À poser en onReset sur tout
+ * formulaire qui appelle une action ; pour le vider après un succès, changer sa clé.
+ */
+export const keepValues = (e: React.FormEvent<HTMLFormElement>) => e.preventDefault();
+
+/** Formulaire à un bouton (Rejoindre, Monter, Connecter…) : une erreur s'affiche en message bref, la page reste en place. */
+export function SafeForm({ action, children, className }: { action: (fd: FormData) => Promise<unknown>; children: React.ReactNode; className?: string }) {
+  return (
+    <form
+      className={className}
+      onReset={keepValues}
+      action={async (fd) => {
+        try {
+          await action(fd);
+        } catch (e) {
+          if (isNextInternal(e)) throw e;
+          showToast(errorText(e, "L’action n’a pas abouti. Vérifiez la connexion et réessayez."));
+        }
+      }}
+    >
+      {children}
+    </form>
+  );
+}
 
 type Action = (state: FormState, formData: FormData) => Promise<FormState>;
 
@@ -22,21 +52,35 @@ export function ActionForm({
   children,
   className,
   resetOnOk = false,
+  memory,
 }: {
   action: Action;
   children: React.ReactNode;
   className?: string;
   resetOnOk?: boolean;
+  /** Identifiant du formulaire, pour retrouver la saisie après un rechargement automatique (voir form-memory) */
+  memory?: string;
 }) {
-  const [state, formAction] = useActionState(async (prev: (FormState & { n?: number }) | undefined, fd: FormData) => {
-    const res = await action(prev, fd);
-    return res ? { ...res, n: (prev?.n ?? 0) + 1 } : res;
-  }, undefined);
+  const ref = useRef<HTMLFormElement>(null);
+  useFormMemory(ref, memory);
+  // `done` : nombre de succès. Il ne change pas sur une erreur : la saisie reste (audit du 28/12/2026).
+  const [state, formAction] = useActionState(
+    guarded(
+      async (prev: (FormState & { done?: number }) | undefined, fd: FormData) => {
+        const res = await action(prev, fd);
+        return res ? { ...res, done: (prev?.done ?? 0) + (res.ok ? 1 : 0) } : res;
+      },
+      (error): (FormState & { done?: number }) | undefined => ({ error }),
+    ),
+    undefined,
+  );
   return (
     <form
+      ref={ref}
       action={formAction}
       className={className}
-      key={resetOnOk && state?.ok ? `ok-${state.n}` : undefined}
+      onReset={keepValues}
+      key={resetOnOk ? `ok-${state?.done ?? 0}` : undefined}
     >
       {children}
       {state?.error && (

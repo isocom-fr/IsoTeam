@@ -150,6 +150,7 @@ model User {
   channelFollows      ChannelFollow[]
   channelStates       ChannelState[]
   taskProject         TaskProject?           @relation("TaskProjectOwner")
+  pendingPushes       PendingPush[]
   taskManaged         TaskProjectManager[]
   taskFavorites       TaskProjectFavorite[]
   taskBoards          TaskBoardMember[]
@@ -259,6 +260,10 @@ model Message {
   bannerFileId String?
   /// Publication dans plusieurs canaux : les copies partagent cet identifiant
   crossPostId String?
+  /// Message transféré : canal d'origine (un canal exclu des agents IA le reste après transfert)
+  sourceChannelId String?
+  /// Identifiant d'envoi du navigateur : un même envoi répété (réponse réseau perdue) ne crée qu'un message
+  clientKey   String?
   /// « À lire et confirmer » : chaque destinataire clique « J'ai lu » ; rappels automatiques (3 au plus, un par jour)
   ackRequired   Boolean   @default(false)
   ackReminders  Int       @default(0)
@@ -277,6 +282,7 @@ model Message {
   threadFollows ThreadFollow[]
   links       MessageLink[]
 
+  @@unique([authorId, clientKey])
   @@index([channelId, createdAt])
   @@index([crossPostId])
   @@index([channelId, parentId, lastActivityAt, id])
@@ -301,6 +307,7 @@ model File {
   uploader   User     @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
   message    Message? @relation(fields: [messageId], references: [id], onDelete: SetNull)
 
+  @@index([messageId])
   @@index([teamId, createdAt])
   @@index([channelId, createdAt])
   /// Texte normalisé pour la recherche (colonne générée par Postgres : ne jamais écrire)
@@ -399,6 +406,9 @@ model ChatMessage {
   deletedById    String?
   /// « message » ou « system » (X a ajouté Y…) : ces lignes ne comptent pas comme non lues et ne notifient pas
   kind           String         @default("message")
+  /// Message transféré : canal d'origine ; identifiant d'envoi du navigateur (voir Message)
+  sourceChannelId String?
+  clientKey      String?
   conversation   Conversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   author         User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
   reactions      ChatReaction[]
@@ -407,6 +417,7 @@ model ChatMessage {
   files          ChatFile[]
   poll           Poll?
 
+  @@unique([authorId, clientKey])
   @@index([conversationId, createdAt])
   /// Texte normalisé pour la recherche (colonne générée par Postgres : ne jamais écrire)
   searchText  String?
@@ -471,6 +482,10 @@ model EmailOutbox {
   href          String?
   /// Différé par la période de tranquillité : regroupé dans un récapitulatif
   deferred      Boolean   @default(false)
+  /// Message à l'origine de l'e-mail : revérifié avant l'envoi (supprimé ou déjà lu : l'e-mail n'est plus envoyé)
+  sourceId      String?
+  /// Personne qui venait d'utiliser IsoTeams : envoyé seulement si elle n'y est pas revenue depuis
+  onlyIfAway    Boolean   @default(false)
   sentAt        DateTime?
 
   @@index([sentAt, nextAttemptAt])
@@ -682,6 +697,8 @@ model TaskCard {
   /// Carte créée depuis un message : lien et libellé de l'origine
   sourceUrl          String?
   sourceLabel        String?
+  /// Canal du message d'origine (un canal exclu des agents IA le reste par ses cartes)
+  sourceChannelId    String?
   labels             TaskCardLabel[]
   members            TaskCardMember[]
   checklists         TaskChecklist[]
@@ -866,6 +883,19 @@ model DevicePolicy {
 }
 
 /// Abonnement Web Push d'un navigateur ou d'un appareil (un par endpoint).
+/// Notification système retenue quelques minutes : la personne venait d'utiliser IsoTeams (envoyée si elle n'y est pas revenue)
+model PendingPush {
+  id        String   @id @default(cuid())
+  userId    String
+  note      Json
+  createdAt DateTime @default(now())
+  sendAt    DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([sendAt])
+  @@index([userId])
+}
+
 model PushSubscription {
   id            String    @id @default(cuid())
   userId        String
@@ -1196,6 +1226,8 @@ model McpToken {
   lastUsedAt DateTime?
   expiresAt  DateTime
   revokedAt  DateTime?
+  /// Remplacé par un renouvellement (et non révoqué) : toléré quelques minutes si deux renouvellements se croisent
+  rotatedAt  DateTime?
   createdAt  DateTime  @default(now())
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 

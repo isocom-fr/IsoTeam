@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { Check, GripHorizontal, LayoutGrid } from "lucide-react";
 import { MoreMenu } from "@/components/client/menu";
-import { safely } from "@/components/client/toast";
+import { errorText } from "@/lib/user-error";
 import { HOME_BLOCKS, type HomeBlockId, type HomeLayout } from "@/lib/home-layout";
 import { resetHomeLayout, saveHomeLayout } from "@/lib/home-actions";
 
@@ -32,6 +33,8 @@ function CustomizeDialog({ layout, onClose }: { layout: HomeLayout; onClose: () 
   const [dragging, setDragging] = useState<HomeBlockId | null>(null);
   const [pending, start] = useTransition();
   const [announce, setAnnounce] = useState("");
+  // Affichée dans la fenêtre : un message bref resterait caché derrière elle (audit du 28/12/2026).
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const d = ref.current;
@@ -49,13 +52,16 @@ function CustomizeDialog({ layout, onClose }: { layout: HomeLayout; onClose: () 
   };
 
   // Glisser avec la poignée : la ligne prend la place de celle sous le doigt ou le pointeur.
+  // Le geste est suivi par la liste, qui ne bouge pas : la poignée change de place dans la page et perdait le pointeur
+  // après un seul rang vers le bas (audit du 28/12/2026).
   const onPointerDown = (id: HomeBlockId) => (e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    listRef.current?.setPointerCapture(e.pointerId);
     setDragging(id);
   };
-  const onPointerMove = (id: HomeBlockId) => (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (dragging !== id || !listRef.current) return;
+  const onPointerMove = (e: React.PointerEvent<HTMLUListElement>) => {
+    if (!dragging || !listRef.current) return;
+    const id = dragging;
     const rows = [...listRef.current.querySelectorAll<HTMLLIElement>("li[data-id]")];
     const at = rows.findIndex((r) => {
       const box = r.getBoundingClientRect();
@@ -79,13 +85,23 @@ function CustomizeDialog({ layout, onClose }: { layout: HomeLayout; onClose: () 
   };
   const apply = () =>
     start(async () => {
-      const ok = await safely(() => saveHomeLayout(order, [...hidden]));
-      if (ok) close();
+      setError(null);
+      try {
+        await saveHomeLayout(order, [...hidden]);
+        close();
+      } catch (e) {
+        setError(errorText(e, "Rien n’a été enregistré. Vérifiez la connexion et réessayez."));
+      }
     });
   const reset = () =>
     start(async () => {
-      const ok = await safely(() => resetHomeLayout());
-      if (ok) close();
+      setError(null);
+      try {
+        await resetHomeLayout();
+        close();
+      } catch (e) {
+        setError(errorText(e, "Rien n’a été enregistré. Vérifiez la connexion et réessayez."));
+      }
     });
 
   return (
@@ -104,7 +120,8 @@ function CustomizeDialog({ layout, onClose }: { layout: HomeLayout; onClose: () 
         </div>
         <button type="button" onClick={apply} disabled={pending} className="rounded px-1 py-1 text-sm font-semibold text-navy hover:bg-black/5 disabled:opacity-50">Appliquer</button>
       </div>
-      <ul ref={listRef} className="max-h-[60vh] overflow-y-auto">
+      {error && <p role="alert" className="border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">{error}</p>}
+      <ul ref={listRef} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} className="max-h-[60vh] overflow-y-auto">
         {order.map((id, i) => {
           const shown = !hidden.has(id);
           return (
@@ -123,9 +140,6 @@ function CustomizeDialog({ layout, onClose }: { layout: HomeLayout; onClose: () 
               <button
                 type="button"
                 onPointerDown={onPointerDown(id)}
-                onPointerMove={onPointerMove(id)}
-                onPointerUp={onPointerUp}
-                onPointerCancel={onPointerUp}
                 onKeyDown={(e) => {
                   if (e.key === "ArrowUp") { e.preventDefault(); move(id, i - 1); }
                   if (e.key === "ArrowDown") { e.preventDefault(); move(id, i + 1); }

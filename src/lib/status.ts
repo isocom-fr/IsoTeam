@@ -37,6 +37,15 @@ export function parisDayStart(day: string, plus = 0): Date | null {
   return Number.isNaN(t.getTime()) ? null : t;
 }
 
+/** « AAAA-MM-JJ » et « HH:MM » en heure de Paris → instant, juste aussi les jours de changement d'heure. */
+export function parisWallTime(day: string, time: string): Date {
+  const [y, m, d] = day.split("-").map(Number);
+  const [h, min] = time.split(":").map(Number);
+  const guess = Date.UTC(y, m - 1, d, h, min);
+  const first = guess - parisOffset(new Date(guess));
+  return new Date(guess - parisOffset(new Date(first)));
+}
+
 /** Heure murale de Paris → instant (deux passes : le décalage peut changer à la date visée). */
 function parisWallClock(y: number, m: number, d: number, hour: number) {
   const guess = Date.UTC(y, m - 1, d, hour);

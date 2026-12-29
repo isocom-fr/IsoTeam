@@ -3,12 +3,14 @@ import { cache } from "react";
 import { db } from "@/lib/db";
 import { channelVisibleWhere, messageVisibleWhere } from "@/lib/channel-access";
 import { plainText } from "@/lib/emojis";
+import { ownText } from "@/lib/own-text";
+import { hiddenHistory } from "@/lib/chat";
 import { normSearch } from "@/lib/search-norm";
 import { channelLabel } from "@/components/channel-header";
 import { findGroupMentions, taskNotificationText } from "@/lib/notify";
 import { readableBoardsWhere } from "@/lib/tasks";
 
-export type ActivityKind = "reponse" | "mention" | "reaction" | "publication" | "commentaire" | "affectation" | "deplacement" | "echeance" | "rappel";
+export type ActivityKind = "reponse" | "mention" | "reaction" | "publication" | "commentaire" | "affectation" | "deplacement" | "echeance" | "rappel" | "consigne";
 /** Origine de la notification : canal d'équipe, conversation (Messages) ou tâche (à venir avec les Tâches). */
 export type ActivitySource = "equipe" | "message" | "tache";
 export type ActivityItem = {
@@ -61,24 +63,26 @@ async function loadActivityUncached(user: { id: string; name: string; activityRe
   // Plafonds de chaque source proportionnels à la période.
   const scale = Math.ceil(days / SINCE_DAYS);
   const since = new Date(Date.now() - days * 86400000);
-  const [teamIds, myGroups] = await Promise.all([
+  const [teamIds, myGroups, hidden] = await Promise.all([
     db.membership.findMany({ where: { userId }, select: { teamId: true } }).then((r) => r.map((m) => m.teamId)),
     db.mentionGroup.findMany({ where: { members: { some: { userId } } }, select: { handle: true } }),
+    hiddenHistory(userId),
   ]);
-  const alive = { deletedAt: null, NOT: { parent: { is: { deletedAt: { not: null } } } } };
+  const alive = { deletedAt: null, kind: { not: "deleted" }, NOT: { parent: { is: { deletedAt: { not: null } } } } };
   // Canaux privés (lot C6) : rien d'un canal dont la personne n'est pas membre.
   const inMyTeams = { channel: { teamId: { in: teamIds }, ...channelVisibleWhere(userId) }, ...alive };
   const loc = { channel: { include: { team: true } }, author: true } as const;
   const tokens = [user.name, "canal", "équipe", "equipe", ...myGroups.map((g) => g.handle)];
 
-  const inMyConversations = { conversation: { members: { some: { userId } } }, deletedAt: null };
+  // « Ne pas inclure l'historique » : rien d'antérieur à l'arrivée de la personne (audit du 28/12/2026).
+  const inMyConversations = { conversation: { members: { some: { userId } } }, deletedAt: null, ...hidden };
   const conv = { conversation: { include: { members: { include: { user: { select: { id: true, name: true } } } } } } } as const;
   // Notifications du canal (lot C3) : « all » = publications et réponses, « posts » = publications, « off » = pas même @canal.
   const levels = await db.channelState.findMany({ where: { userId, notifLevel: { in: ["all", "posts", "off"] }, channel: { teamId: { in: teamIds } } }, select: { channelId: true, notifLevel: true } });
   const follows = levels.filter((l) => l.notifLevel !== "off");
   const allIds = levels.filter((l) => l.notifLevel === "all").map((l) => l.channelId);
   const offIds = new Set(levels.filter((l) => l.notifLevel === "off").map((l) => l.channelId));
-  const [replies, mentionCandidates, reactions, chatMentionCandidates, chatReactions, posts, taskNotifs, reminders] = await Promise.all([
+  const [replies, mentionCandidates, reactions, chatMentionCandidates, chatReactions, posts, taskNotifs, reminders, asked, channelReads, chatReads] = await Promise.all([
     db.message.findMany({
       where: {
         ...inMyTeams,
@@ -157,7 +161,18 @@ async function loadActivityUncached(user: { id: string; name: string; activityRe
       orderBy: { sentAt: "desc" },
       take: 40 * scale,
     }),
+    // « À lire et confirmer » (audit du 28/12/2026) : lue seulement une fois confirmée.
+    db.message.findMany({
+      where: { ...inMyTeams, createdAt: { gte: since }, authorId: { not: userId }, ackRequired: true, parentId: null },
+      include: { ...loc, acks: { where: { userId }, select: { userId: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 40 * scale,
+    }),
+    // Positions de lecture : lire le canal ou la conversation suffit à marquer ses notifications comme lues.
+    db.channelState.findMany({ where: { userId, lastReadAt: { not: null } }, select: { channelId: true, lastReadAt: true } }),
+    db.conversationMember.findMany({ where: { userId }, select: { conversationId: true, lastReadAt: true } }),
   ]);
+  const readUntil = new Map<string, Date>([...channelReads.map((r) => [r.channelId, r.lastReadAt!] as const), ...chatReads.map((r) => [r.conversationId, r.lastReadAt] as const)]);
   // Réponses d'un fil que je n'ai pas lancé : seulement celles arrivées après ma première réponse ou après
   // « Suivre la conversation » (pas les réponses antérieures des autres participants, lot F).
   // Auteur de la publication lu avec la réponse (plus de requête à part, audit du 23/12/2026).
@@ -179,7 +194,7 @@ async function loadActivityUncached(user: { id: string; name: string; activityRe
 
   // Vérification fine des mentions (« @prod » ne doit pas répondre à « @production »).
   const mentions = mentionCandidates.flatMap((m) => {
-    const hits = findGroupMentions(m.body, tokens);
+    const hits = findGroupMentions(ownText(m), tokens);
     // Canal « Désactivé » : les mentions collectives (@canal, @équipe, groupes) sont ignorées, pas les mentions personnelles.
     if (offIds.has(m.channelId) && !hits.has(user.name)) return [];
     if (hits.size === 0) return [];
@@ -187,9 +202,25 @@ async function loadActivityUncached(user: { id: string; name: string; activityRe
     return [{ m, via }];
   });
 
-  const mentionIds = new Set(mentions.map(({ m }) => m.id));
+  // Une même publication n'apparaît qu'une fois : la consigne à confirmer l'emporte sur la mention et sur la publication.
+  const askedIds = new Set(asked.map((m) => m.id));
+  const mentionIds = new Set([...askedIds, ...mentions.map(({ m }) => m.id)]);
+  const confirmed = new Set(asked.filter((m) => m.acks.length > 0).map((m) => `a-${m.id}`));
   const items: Omit<ActivityItem, "read">[] = [
-    ...mentions.map(({ m, via }) => ({
+    ...asked.map((m) => ({
+      key: `a-${m.id}`,
+      kind: "consigne" as const,
+      verb: `${m.author.name.split(" ")[0]} vous demande de confirmer la lecture`,
+      source: "equipe" as const,
+      at: m.createdAt,
+      who: m.author,
+      text: [m.headline ?? m.subject, plainText(m.body)].filter(Boolean).join(" · "),
+      threadId: m.id,
+      team: m.channel.team.name,
+      channel: channelLabel(m.channel),
+      channelId: m.channel.id,
+    })),
+    ...mentions.filter(({ m }) => !askedIds.has(m.id)).map(({ m, via }) => ({
       key: `m-${m.id}`,
       kind: "mention" as const,
       source: "equipe" as const,
@@ -245,7 +276,7 @@ async function loadActivityUncached(user: { id: string; name: string; activityRe
       emoji: r.emoji,
     })),
     ...chatMentionCandidates
-      .filter((m) => findGroupMentions(m.body, [user.name]).size > 0)
+      .filter((m) => findGroupMentions(ownText(m), [user.name]).size > 0)
       .map((m) => ({
         key: `cm-${m.id}`,
         kind: "mention" as const,
@@ -275,7 +306,7 @@ async function loadActivityUncached(user: { id: string; name: string; activityRe
     })),
     ...taskNotifs.map((n) => {
       const who = n.creator ?? { name: "Quelqu’un", avatarColor: "#6b7280" };
-      const kind = n.type === "mention" ? "mention" : n.type === "comment" ? "commentaire" : n.type === "addMember" ? "affectation" : n.type === "dueSoon" ? "echeance" : "deplacement";
+      const kind = n.type === "mention" ? "mention" : n.type === "comment" ? "commentaire" : n.type === "addMember" || n.type === "assignItem" ? "affectation" : n.type === "dueSoon" ? "echeance" : "deplacement";
       return {
         key: `t-${n.id}`,
         kind: kind as ActivityKind,
@@ -283,7 +314,7 @@ async function loadActivityUncached(user: { id: string; name: string; activityRe
         at: n.createdAt,
         who,
         text: n.comment ? `${n.card.name} · ${plainText(n.comment.text)}` : n.card.name,
-        verb: taskNotificationText(n.type, who.name, n.card.name, (n.data ?? {}) as { toList?: string }).verb,
+        verb: taskNotificationText(n.type, who.name, n.card.name, (n.data ?? {}) as { toList?: string; item?: string }).verb,
         threadId: `t:${n.card.id}`,
         cardId: n.card.id,
         boardId: n.card.boardId,
@@ -332,5 +363,9 @@ async function loadActivityUncached(user: { id: string; name: string; activityRe
     .filter((i) => !states.get(i.key)?.dismissed)
     // Plafond proportionnel à la période (audit du 23/12/2026) : « Plus anciens » montre vraiment plus.
     .slice(0, 80 * scale)
-    .map((i) => ({ ...i, read: states.get(i.key)?.read ?? i.at <= user.activityReadAt }));
+    .map((i) => {
+      if (i.kind === "consigne") return { ...i, read: confirmed.has(i.key) || (states.get(i.key)?.read ?? false) };
+      const place = i.kind === "rappel" ? undefined : readUntil.get(i.conversationId ?? i.channelId ?? "");
+      return { ...i, read: states.get(i.key)?.read ?? (i.at <= user.activityReadAt || (!!place && i.at <= place)) };
+    });
 }

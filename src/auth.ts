@@ -42,8 +42,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const user = await db.user.findUnique({ where: { email } });
         const ok = await bcrypt.compare(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
         if (!user || !user.active || !ok) {
-          await recordFailure(email, ip);
-          const wait = slowdownMs(Math.max(fails.byEmail, fails.byIp) + 1);
+          await recordFailure(email, ip, !!user);
+          // L'adresse IP du bureau est partagée : elle ne ralentit qu'à partir de 20 échecs.
+          const wait = slowdownMs(Math.max(fails.byEmail, fails.byIp - 15) + 1);
           if (wait) await new Promise((r) => setTimeout(r, wait));
           return null;
         }

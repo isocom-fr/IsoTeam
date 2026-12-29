@@ -2,7 +2,8 @@
 
 import dynamic from "next/dynamic";
 
-import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { toggleChatReaction, toggleReaction } from "@/lib/actions";
 import { IconSmile } from "@/components/icons";
 import { Emoji } from "@/components/emoji";

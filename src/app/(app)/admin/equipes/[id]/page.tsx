@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/session";
 import { adminSetTeamRole, adminSetTeamVisibility } from "@/lib/admin-actions";
 import { AddTeamMembersForm, RoleSelect } from "@/components/client/admin";
-import { SubmitButton } from "@/components/client/forms";
+import { ConfirmAction } from "@/components/client/forms";
 import { Avatar, PageSkeleton, TeamBadge } from "@/components/ui";
 
 async function TeamAdmin({ params }: { params: PageProps<"/admin/equipes/[id]">["params"] }) {
@@ -21,6 +21,8 @@ async function TeamAdmin({ params }: { params: PageProps<"/admin/equipes/[id]">[
   const others = await db.user.findMany({ where: { active: true, id: { notIn: [...memberIds] } }, orderBy: { name: "asc" }, select: { id: true, name: true, avatarColor: true, title: true } });
   const people = others.map((u) => ({ id: u.id, name: u.name, color: u.avatarColor, title: u.title }));
   const priv = team.visibility === "PRIVATE";
+  const open = { teamId: id, visibility: { not: "private" } };
+  const [posts, fileCount] = priv ? await Promise.all([db.message.count({ where: { channel: open, deletedAt: null } }), db.file.count({ where: { channel: open } })]) : [0, 0];
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 p-4 sm:p-8">
@@ -42,11 +44,15 @@ async function TeamAdmin({ params }: { params: PageProps<"/admin/equipes/[id]">[
       <section className="card flex flex-wrap items-center justify-between gap-3 p-5">
         <div>
           <h3 className="font-semibold">Visibilité</h3>
-          <p className="text-sm text-muted">{priv ? "Rendre publique permet à tous de la trouver et de la rejoindre." : "Rendre privée la masque aux non-membres."}</p>
+          <p className="text-sm text-muted">{priv ? "Rendre publique permet à tous de la trouver, de la rejoindre, et de lire tout son historique sans la rejoindre." : "Rendre privée la masque aux non-membres."}</p>
         </div>
-        <form action={adminSetTeamVisibility.bind(null, team.id, priv ? "PUBLIC" : "PRIVATE")}>
-          <SubmitButton className="btn btn-outline">{priv ? "Rendre publique" : "Rendre privée"}</SubmitButton>
-        </form>
+        <ConfirmAction
+          action={adminSetTeamVisibility.bind(null, team.id, priv ? "PUBLIC" : "PRIVATE")}
+          confirmText={priv ? `Rendre ${team.name} publique ? Tout son historique (${posts} message${posts > 1 ? "s" : ""}, ${fileCount} fichier${fileCount > 1 ? "s" : ""}) devient aussitôt lisible par tout le monde. Ses canaux privés le restent.` : `Rendre ${team.name} privée ? Les personnes qui n’en sont pas membres ne la verront plus.`}
+          className="btn btn-outline"
+        >
+          {priv ? "Rendre publique" : "Rendre privée"}
+        </ConfirmAction>
       </section>
 
       <section className="card space-y-3 p-5">

@@ -58,7 +58,7 @@ export async function TaskCardPane({ cardId, viewer, backHref }: { cardId: strin
           </p>
           <div className="mt-3"><ProposalSlot userId={viewer.id} where={{ cardId: card.id }} cards /></div>
           {card.description && <p className="mt-2 line-clamp-6 whitespace-pre-wrap rounded-md border border-line bg-white p-3 text-sm">{card.description}</p>}
-          <ActivityFeed cardId={card.id} entries={entries} people={[...people.values()].filter((p) => p.id !== viewer.id)} me={person(viewer)} canModerate={access.manager} />
+          <ActivityFeed key={card.id} canComment={!card.trashedAt} cardId={card.id} entries={entries} people={[...people.values()].filter((p) => p.id !== viewer.id)} me={person(viewer)} canModerate={access.manager} />
         </div>
       </div>
       <AutoRefresh ms={15000} />

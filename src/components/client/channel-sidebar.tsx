@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { useRouter } from "next/navigation";
 import { hideAllChannels, markChannelRead, setChannelFavorite, setChannelHidden, setChannelNotifLevel } from "@/lib/channel-actions";
 import { setListPref, setTeamHidden } from "@/lib/list-actions";

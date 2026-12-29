@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import Link from "next/link";
 import { clearDraft, DRAFTS_EVENT, draftText, draftUser, loadDraft } from "@/lib/drafts";
 import { draftTargets } from "@/lib/list-actions";
@@ -20,6 +21,7 @@ function readDrafts(): Item[] {
       const k = localStorage.key(i);
       if (!k?.startsWith(prefix)) continue;
       const target = k.slice(prefix.length);
+      if (target.startsWith("carte:")) continue; // retrouvé en rouvrant la carte
       const d = loadDraft(target);
       if (!d) continue;
       out.push({ target, text: draftText(target), subject: d.subject?.trim() ?? "", at: d.at });

@@ -162,12 +162,12 @@ export function ShelvedCardActions({ cardId, trashed, canEdit }: { cardId: strin
   );
 }
 
-export function EmptyTrashButton({ boardId, count }: { boardId: string; count: number }) {
+export function EmptyTrashButton({ boardId, count, upTo }: { boardId: string; count: number; /** Carte affichée la plus récemment jetée (date ISO) */ upTo: string }) {
   const { run, pending, error } = useAction();
   if (count === 0) return null;
   return (
     <>
-      <button type="button" disabled={pending} className="rounded px-2 py-1 text-xs text-red-700 hover:bg-red-50" onClick={() => confirm(`Supprimer définitivement les ${count} carte(s) de la corbeille ?`) && run(() => emptyTrash(boardId))}>
+      <button type="button" disabled={pending} className="rounded px-2 py-1 text-xs text-red-700 hover:bg-red-50" onClick={() => confirm(`Supprimer définitivement les ${count} carte(s) de la corbeille ?`) && run(() => emptyTrash(boardId, upTo))}>
         Vider la corbeille
       </button>
       {error && <span role="alert" className="text-xs text-red-700">{error}</span>}

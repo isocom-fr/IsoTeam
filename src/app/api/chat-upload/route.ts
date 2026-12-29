@@ -30,9 +30,14 @@ export async function POST(req: Request) {
   const files = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
   if (files.length === 0) return NextResponse.json({ error: "Aucun fichier." }, { status: 400 });
   if (files.length > 10) return NextResponse.json({ error: "10 fichiers maximum à la fois." }, { status: 400 });
-  const maxBytes = Number(process.env.MAX_UPLOAD_MB ?? 25) * 1024 * 1024;
+  const maxBytes = maxUploadMb() * 1024 * 1024;
   const tooBig = files.find((f) => f.size > maxBytes);
-  if (tooBig) return NextResponse.json({ error: `${tooBig.name} dépasse ${process.env.MAX_UPLOAD_MB ?? 25} Mo.` }, { status: 413 });
+  if (tooBig) return NextResponse.json({ error: `${tooBig.name} dépasse ${maxUploadMb()} Mo.` }, { status: 413 });
+
+  // Même envoi répété (la réponse s'était perdue) : le message existe déjà.
+  const key = String(form.get("clientKey") ?? "");
+  const clientKey = /^[A-Za-z0-9-]{8,60}$/.test(key) ? key : null;
+  if (clientKey && (await db.chatMessage.count({ where: { authorId: user.id, clientKey } }))) return NextResponse.json({ messageId: null, count: files.length });
 
   const storage = getStorage();
   const stored: { key: string; file: File }[] = [];
@@ -53,7 +58,7 @@ export async function POST(req: Request) {
   const names = stored.map((s) => s.file.name.slice(0, 200));
   const body = content.body || `📎 ${names.join(", ")}`;
   const messageId = await db.$transaction(async (tx) => {
-    const m = await tx.chatMessage.create({ data: { conversationId, authorId: user.id, body, html: content.body ? content.html : null, important, createdAt: now } });
+    const m = await tx.chatMessage.create({ data: { conversationId, authorId: user.id, body, html: content.body ? content.html : null, important, createdAt: now, clientKey } });
     await tx.chatFile.createMany({
       data: stored.map(({ key, file }, i) => ({
         conversationId,
@@ -69,7 +74,7 @@ export async function POST(req: Request) {
     await tx.conversationMember.update({ where: { id: member.id }, data: { lastReadAt: now, seenAt: now, markedUnread: false, typingAt: null } });
     return m.id;
   });
-  notifyChatMessage(conversationId, user.id, body, important);
+  notifyChatMessage(conversationId, user.id, { id: messageId, body }, important);
   revalidatePath("/", "layout");
   return NextResponse.json({ messageId, count: stored.length });
 }

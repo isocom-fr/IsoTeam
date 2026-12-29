@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
-import { effectivePresence } from "@/lib/presence";
+import { chosenPresence, effectivePresence } from "@/lib/presence";
+import { isAway } from "@/lib/absence-rules";
 import { currentStatus } from "@/lib/status";
 import { todayAbsences, withAbsence } from "@/lib/absences";
 
@@ -18,7 +19,10 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/people/[id]">) 
     },
   });
   if (!u || !u.active) return NextResponse.json({ error: "Personne introuvable." }, { status: 404 });
-  const status = withAbsence(currentStatus(u), (await todayAbsences([u.id])).get(u.id));
+  const absence = (await todayAbsences([u.id])).get(u.id);
+  const status = withAbsence(currentStatus(u), absence);
+  // « Apparaître hors ligne » : la dernière connexion ne trahit pas ce choix (audit du 28/12/2026).
+  const hiding = chosenPresence(u) === "offline" && u.id !== me.id;
   return NextResponse.json(
     {
       id: u.id,
@@ -32,7 +36,8 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/people/[id]">) 
       department: u.department,
       manager: u.manager?.active ? { id: u.manager.id, name: u.manager.name, title: u.manager.title } : null,
       reports: u.reports,
-      lastSeen: u.lastSeenAt?.toISOString() ?? null,
+      ooo: !!absence && isAway(absence.kind),
+      lastSeen: hiding ? null : (u.lastSeenAt?.toISOString() ?? null),
       me: u.id === me.id,
       ext: u.phoneExt,
     },

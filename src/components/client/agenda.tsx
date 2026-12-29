@@ -1,10 +1,15 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { useRouter } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/client/forms";
 import { addCalendarSubscription } from "@/lib/ics-actions";
 import { createMeetingAction, respondInvitation } from "@/lib/calendar-actions";
+import { guarded } from "@/components/client/use-safe-transition";
+import { keepValues } from "@/components/client/forms";
+import { useOverlay } from "@/components/client/overlay";
+import { useFormMemory } from "@/components/client/form-memory";
 import { errorText } from "@/lib/user-error";
 
 /** Recharge l'agenda toutes les 5 minutes (et au retour sur l'onglet) ; affiche l'heure de la dernière synchronisation. */
@@ -213,7 +218,25 @@ export function EventDetails({ e, writeOk, className, children }: { e: EventInfo
 export function NewMeetingButton({ people, initialOpen = false, preselected = [], defaultDay }: { people: { id: string; name: string }[]; initialOpen?: boolean; preselected?: string[]; defaultDay: string }) {
   const [open, setOpen] = useState(initialOpen);
   const [q, setQ] = useState("");
-  const [state, action, pending] = useActionState(createMeetingAction, undefined);
+  // Champs vidés seulement après une création réussie : sur une erreur, date, heure et invités restent (audit du 28/12/2026).
+  const [round, setRound] = useState(0);
+  const [state, action, pending] = useActionState(
+    guarded(
+      async (prev: { error?: string; ok?: string } | undefined, fd: FormData): Promise<{ error?: string; ok?: string } | undefined> => {
+        const res = await createMeetingAction(prev, fd);
+        if (res?.ok) {
+          setPicked(new Set());
+          setRound((n) => n + 1);
+        }
+        return res;
+      },
+      (error): { error?: string; ok?: string } | undefined => ({ error }),
+    ),
+    undefined,
+  );
+  useOverlay(open, () => setOpen(false));
+  const form = useRef<HTMLFormElement>(null);
+  useFormMemory(form, open ? "reunion" : undefined);
   // Personnes cochées gardées hors du filtre : une personne masquée par la recherche reste invitée (audit du 23/12/2026).
   const [picked, setPicked] = useState<Set<string>>(() => new Set(preselected));
   const matchQ = (name: string) => name.toLowerCase().includes(q.toLowerCase());
@@ -222,7 +245,7 @@ export function NewMeetingButton({ people, initialOpen = false, preselected = []
       <button type="button" onClick={() => setOpen(true)} className="btn btn-primary">+ Nouvelle réunion</button>
       {open && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-3" onPointerDown={(ev) => ev.target === ev.currentTarget && setOpen(false)}>
-          <form action={action} role="dialog" aria-modal="true" aria-label="Nouvelle réunion" className="max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-xl bg-white p-5 text-sm text-text shadow-2xl">
+          <form key={round} ref={form} action={action} onReset={keepValues} role="dialog" aria-modal="true" aria-label="Nouvelle réunion" className="max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-xl bg-white p-5 text-sm text-text shadow-2xl">
             <div className="flex items-center justify-between">
               <h2 className="text-[18px] font-bold">Nouvelle réunion</h2>
               <button type="button" onClick={() => setOpen(false)} className="rounded p-1 text-muted hover:bg-black/5" aria-label="Fermer">✕</button>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import {
   deleteChatMessage,
   deleteMessage,
@@ -486,7 +487,7 @@ export function EditableMessage({
           <span className="pt-0.5 empty:hidden"><SelectBox kind="message" id={id} /></span>
           {meta}
         </span>
-        <div className={`${rightClickActions ? "sm:hidden" : ""} opacity-100 transition sm:absolute sm:-top-4 sm:right-3 sm:z-20 sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/msg:opacity-100 [&:has([aria-expanded=true])]:opacity-100`}>
+        <div className={`${rightClickActions ? "sm:hidden" : ""} opacity-100 transition sm:absolute sm:-top-4 sm:right-3 sm:z-20 sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/msg:opacity-100 [&:has([aria-expanded=true])]:opacity-100 sm:[&:has([aria-expanded=true])]:z-40`}>
           <MessageToolbar
             messageId={id}
             canReact={canReact}
@@ -611,7 +612,7 @@ export function ChatBubble({
       <div className={`relative flex min-w-0 items-start gap-1 ${mine ? "flex-row-reverse" : ""}`}>
         {children}
         {/* Barre de survol au-dessus de la bulle, alignée à droite, sans masquer le nom ni l'heure (ligne au-dessus de la bulle). */}
-        <div className={`${rightClickActions ? "sm:hidden" : ""} flex shrink-0 items-center opacity-100 transition sm:absolute sm:bottom-full sm:right-0 sm:z-20 sm:pointer-events-none sm:opacity-0 sm:focus-within:pointer-events-auto sm:focus-within:opacity-100 sm:group-hover/bubble:pointer-events-auto sm:group-hover/bubble:opacity-100 [&:has([aria-expanded=true])]:pointer-events-auto [&:has([aria-expanded=true])]:opacity-100 ${header ? "sm:pb-5" : "sm:pb-0.5"}`}>
+        <div className={`${rightClickActions ? "sm:hidden" : ""} flex shrink-0 items-center opacity-100 transition sm:absolute sm:bottom-full sm:right-0 sm:z-20 sm:pointer-events-none sm:opacity-0 sm:focus-within:pointer-events-auto sm:focus-within:opacity-100 sm:group-hover/bubble:pointer-events-auto sm:group-hover/bubble:opacity-100 [&:has([aria-expanded=true])]:pointer-events-auto [&:has([aria-expanded=true])]:opacity-100 sm:[&:has([aria-expanded=true])]:z-40 ${header ? "sm:pb-5" : "sm:pb-0.5"}`}>
           <MessageToolbar
             messageId={id}
             canReact

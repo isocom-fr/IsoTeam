@@ -5,7 +5,7 @@ import { joinTeam } from "@/lib/actions";
 import { requireUser } from "@/lib/session";
 import { EmptyState, PageSkeleton, TeamBadge } from "@/components/ui";
 import { IconLock, IconPlus } from "@/components/icons";
-import { SubmitButton } from "@/components/client/forms";
+import { SubmitButton, SafeForm } from "@/components/client/forms";
 import { LocalTime } from "@/components/client/misc";
 import { PanelSkeleton, TeamsPanel } from "@/components/teams-panel";
 
@@ -93,9 +93,9 @@ async function TeamsContent() {
                   <p className="truncate font-semibold hover:text-navy">{t.name}</p>
                   <p className="truncate text-[13px] text-muted">{t.description} · {t._count.memberships} {t._count.memberships > 1 ? "membres" : "membre"}</p>
                 </Link>
-                <form action={joinTeam.bind(null, t.id)}>
+                <SafeForm action={joinTeam.bind(null, t.id)}>
                   <SubmitButton className="btn btn-outline" pendingText="…">Rejoindre</SubmitButton>
-                </form>
+                </SafeForm>
               </li>
             ))}
           </ul>

@@ -1,4 +1,4 @@
-import type { StorageProvider } from "./types";
+import type { ByteRange, StorageProvider } from "./types";
 
 /**
  * Supabase Storage over its REST API (no SDK dependency).
@@ -37,8 +37,8 @@ export class SupabaseStorage implements StorageProvider {
     return Buffer.from(await res.arrayBuffer());
   }
 
-  async open(key: string) {
-    const res = await fetch(this.endpoint(key), { headers: this.headers() });
+  async open(key: string, range?: ByteRange) {
+    const res = await fetch(this.endpoint(key), { headers: this.headers(range ? { Range: `bytes=${range.start}-${range.end}` } : {}) });
     if (res.status === 404 || res.status === 400) return null;
     if (!res.ok || !res.body) throw new Error(`Supabase download failed: ${res.status}`);
     const len = res.headers.get("content-length");

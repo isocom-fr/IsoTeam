@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { mcpAdminRevokeToken, mcpGrant, mcpRevoke, mcpSetEnabled, mcpSetRights } from "@/lib/mcp-admin-actions";
 import { errorText } from "@/lib/user-error";
 

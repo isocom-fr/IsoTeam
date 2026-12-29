@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { useRouter } from "next/navigation";
 import { Bookmark, CircleHelp, Download, Keyboard, Settings, X } from "lucide-react";
 import { MoreMenu } from "@/components/client/menu";

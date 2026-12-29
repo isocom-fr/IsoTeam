@@ -9,6 +9,9 @@ import { purgeMcp } from "@/lib/mcp/core";
 import { revalidatePath } from "next/cache";
 import { runDueReminders, runReminders, runScheduled, runWeeklyDigest } from "@/lib/cron";
 import { runAckReminders } from "@/lib/ack-notify";
+import { flushPendingPush } from "@/lib/push";
+import { purgeOldRows } from "@/lib/purge";
+import { ensureResponsibles } from "@/lib/succession";
 
 /**
  * Réveil programmé : Cloud Scheduler appelle chaque minute
@@ -34,18 +37,22 @@ export async function POST(req: Request) {
   await step("rappels", () => runReminders(now));
   await step("echeances", () => runDueReminders(now));
   await step("resume", () => runWeeklyDigest(now));
+  await step("notifications", () => flushPendingPush(now));
   await step("emails", () => processOutbox(100));
   // Calendriers ICS relus ici toutes les 6 h, plus pendant l'affichage des pages (audit du 23/12/2026).
   await step("calendriers", () => refreshDueSubscriptions(now));
+  // Toutes les 10 minutes : un message supprimé disparaît vraiment, avec ses fichiers, peu après le délai d'annulation.
+  if (now.getUTCMinutes() % 10 === 0) await step("purgeMessages", () => purgeDeleted());
   if (now.getUTCMinutes() === 0) {
     await step("purgeEmails", () => purgeOutbox());
-    await step("purgeMessages", () => purgeDeleted());
     await step("confirmations", () => runAckReminders(now));
     // Échecs de connexion : utiles 15 minutes pour la limite d'essais, gardés 30 jours dans le journal.
     await step("purgeConnexions", () => db.auditLog.deleteMany({ where: { action: "auth.fail", createdAt: { lt: new Date(now.getTime() - 30 * 86400_000) } } }).then((r) => r.count));
     // Journal d'audit : lignes de plus de 2 ans, une fois par jour (3 h UTC).
     if (now.getUTCHours() === 3) await step("purgeJournal", () => purgeAudit(now));
     if (now.getUTCHours() === 3) await step("purgeMcp", () => purgeMcp(now));
+    if (now.getUTCHours() === 3) await step("purgeTables", () => purgeOldRows(now));
+    if (now.getUTCHours() === 3) await step("responsables", () => ensureResponsibles());
   }
   if (Number(result.planifies) > 0) revalidatePath("/", "layout");
   return NextResponse.json(result);

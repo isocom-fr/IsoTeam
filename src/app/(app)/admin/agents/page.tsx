@@ -5,7 +5,7 @@ import { formatParis } from "@/lib/utils";
 import { getMcpSettings, mcpUrl, visibleTokensWhere } from "@/lib/mcp/core";
 import { mcpSetExclusions } from "@/lib/mcp-admin-actions";
 import { McpAccessControls, McpRevokeTokenButton, McpSwitch } from "@/components/client/mcp-admin";
-import { SubmitButton } from "@/components/client/forms";
+import { SubmitButton, SafeForm } from "@/components/client/forms";
 import { PageSkeleton } from "@/components/ui";
 
 export const metadata = { title: "Agents IA (MCP) · Administration" };
@@ -92,7 +92,7 @@ async function Agents() {
           <h3 className="font-semibold">Équipes et canaux exclus</h3>
           <p className="text-sm text-muted">Jamais visibles par un agent, pour tout le monde, par aucun outil (recherche comprise). Exclure une équipe exclut tous ses canaux.</p>
         </div>
-        <form action={mcpSetExclusions} className="space-y-2">
+        <SafeForm action={mcpSetExclusions} className="space-y-2">
           <div className="max-h-96 space-y-1 overflow-y-auto rounded-md border border-line p-2">
             {teams.map((t) => (
               <details key={t.id} open={settings.excludedTeamIds.includes(t.id) || t.channels.some((c) => settings.excludedChannelIds.includes(c.id))}>
@@ -116,7 +116,7 @@ async function Agents() {
           <div className="flex justify-end">
             <SubmitButton pendingText="Enregistrement…">Enregistrer les exclusions</SubmitButton>
           </div>
-        </form>
+        </SafeForm>
       </section>
     </div>
   );

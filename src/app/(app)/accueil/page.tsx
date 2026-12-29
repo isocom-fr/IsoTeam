@@ -25,6 +25,7 @@ import { projectBackground } from "@/lib/task-colors";
 import { channelLabel } from "@/components/channel-header";
 import { Avatar, Skeleton } from "@/components/ui";
 import { LocalTime } from "@/components/client/misc";
+import { SafeForm } from "@/components/client/forms";
 
 export const metadata = { title: "Accueil" };
 
@@ -113,10 +114,10 @@ async function UpcomingEvents() {
       {calendarEnabled() && !feed.google && (
         <div className="mb-2 flex flex-wrap items-center gap-3 rounded-md bg-paper px-3 py-2.5 text-sm text-muted">
           <span className="min-w-0 flex-1">Votre agenda Google n’est pas encore connecté. Connectez-le pour voir vos réunions ici, répondre aux invitations et créer des réunions Meet.</span>
-          <form action={connectGoogleCalendar}>
+          <SafeForm action={connectGoogleCalendar}>
             <input type="hidden" name="retour" value="/accueil" />
             <button className="btn btn-primary shrink-0">Connecter mon agenda</button>
-          </form>
+          </SafeForm>
         </div>
       )}
       {!feed.connected ? (
@@ -334,9 +335,9 @@ async function MailBlock() {
           ) : preview === null ? (
             <div className="flex flex-wrap items-center gap-3 rounded-md bg-paper px-3 py-2.5 text-sm text-muted">
               <span className="min-w-0 flex-1">{n} {n === 1 ? "conversation non lue" : "conversations non lues"}. Pour voir l’expéditeur et l’objet, autorisez l’aperçu (en-têtes seulement, jamais le contenu).</span>
-              <form action={connectMailPreview}>
+              <SafeForm action={connectMailPreview}>
                 <button className="btn btn-primary shrink-0">Autoriser l’aperçu</button>
-              </form>
+              </SafeForm>
             </div>
           ) : (
             <ul className="space-y-0.5">
@@ -393,7 +394,7 @@ async function TeamToday() {
               <span className="flex items-center gap-1.5 truncate text-xs text-muted">
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: PRESENCES[r.state].color }} aria-hidden />
                 {PRESENCES[r.state].label}
-                {r.status.locationLabel && <span className={`truncate rounded px-1 text-[11px] ${r.status.away ? "bg-orange/15 text-[#9a4a0f]" : "bg-navy-50 text-navy"}`}>{r.status.locationLabel}</span>}
+                {r.status.locationLabel && <span className={`truncate rounded px-1 text-[11px] ${r.status.away ? "bg-orange/15 text-[#8a3f0a] dark:text-amber-200" : "bg-navy-50 text-navy"}`}>{r.status.locationLabel}</span>}
               </span>
               {r.status.message && <span className="block truncate text-xs italic text-muted">« {r.status.message} »</span>}
             </span>

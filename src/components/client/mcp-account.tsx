@@ -1,8 +1,10 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { mcpAcceptWarning, mcpCreateToken, mcpRevokeMyToken, mcpSetVisibility, type TokenState } from "@/lib/mcp-account-actions";
-import { SubmitButton } from "@/components/client/forms";
+import { guarded } from "@/components/client/use-safe-transition";
+import { keepValues, SubmitButton } from "@/components/client/forms";
 
 export function AcceptWarningButton() {
   const [pending, start] = useTransition();
@@ -25,6 +27,7 @@ export function VisibilityForm({ visibility, conversations, channels, selectedCo
         setSaved(true);
       }}
       onChange={() => setSaved(false)}
+      onReset={keepValues}
       className="space-y-3"
     >
       <div className="flex flex-wrap gap-4 text-sm">
@@ -88,7 +91,7 @@ function Copy({ text }: { text: string }) {
 }
 
 export function CreateTokenForm() {
-  const [state, action] = useActionState<TokenState, FormData>(mcpCreateToken, undefined);
+  const [state, action] = useActionState<TokenState, FormData>(guarded(mcpCreateToken, (error) => ({ error })), undefined);
   return (
     <div className="space-y-3">
       <form action={action} className="flex flex-wrap items-end gap-2">

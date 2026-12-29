@@ -36,6 +36,7 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   "mcp.exclude": "Équipes et canaux exclus des agents IA modifiés",
   "mcp.token.revoke": "Jeton d’agent IA révoqué",
   "auth.fail": "Échec de connexion par mot de passe",
+  succession: "Nouveau responsable désigné automatiquement",
   "user.logout-all": "Déconnexion de tous les appareils",
 };
 

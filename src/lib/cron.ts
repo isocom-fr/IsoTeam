@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma, ScheduledMessage } from "@prisma/client";
 import { db } from "@/lib/db";
 import { INACTIVE_PEER, assertConversationWritable } from "@/lib/chat";
 import { plainText } from "@/lib/emojis";
@@ -149,35 +150,52 @@ export async function runScheduled(now = new Date(), onlyId?: string) {
   const due = await db.scheduledMessage.findMany({ where: { sentAt: null, sendAt: { lte: now }, ...(onlyId ? { id: onlyId } : {}) }, orderBy: { sendAt: "asc" }, take: 50 });
   let sent = 0;
   for (const s of due) {
-    const claimed = await db.scheduledMessage.updateMany({ where: { id: s.id, sentAt: null }, data: { sentAt: now } });
-    if (claimed.count === 0) continue;
-    const fail = (error: string) => db.scheduledMessage.update({ where: { id: s.id }, data: { error } });
-    const author = await db.user.findUnique({ where: { id: s.authorId }, select: { active: true } });
-    if (!author?.active) { await fail("Compte désactivé."); continue; }
-    const content = prepareContent({ html: s.html });
-    if ("error" in content) { await fail(content.error); continue; }
-    if (s.conversationId) {
-      const member = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: s.conversationId, userId: s.authorId } } });
-      if (!member) { await fail("Vous ne faites plus partie de la conversation."); continue; }
-      if (!(await assertConversationWritable(s.conversationId).then(() => true, () => false))) { await fail(INACTIVE_PEER); continue; }
-      await db.$transaction([
-        db.chatMessage.create({ data: { conversationId: s.conversationId, authorId: s.authorId, ...content, important: s.important, createdAt: now } }),
-        db.conversation.update({ where: { id: s.conversationId }, data: { lastMessageAt: now } }),
-        db.conversationMember.update({ where: { id: member.id }, data: { lastReadAt: now, seenAt: now } }),
-      ]);
-      notifyChatMessage(s.conversationId, s.authorId, content.body, s.important);
-      sent++;
-    } else if (s.channelId) {
-      const channel = await db.channel.findUnique({ where: { id: s.channelId }, select: { teamId: true, postPolicy: true, replyPolicy: true } });
-      const member = channel && (await db.membership.findUnique({ where: { userId_teamId: { userId: s.authorId, teamId: channel.teamId } } }));
-      if (!member) { await fail("Vous ne faites plus partie de l’équipe."); continue; }
-      if (!(await canAccessChannel(s.channelId, s.authorId))) { await fail("Vous n’avez plus accès à ce canal privé."); continue; }
-      if (!canWrite(channel, member.role, false)) { await fail(policyError(false)); continue; }
-      const m = await db.message.create({ data: { channelId: s.channelId, authorId: s.authorId, ...content, subject: s.subject, important: s.important } });
-      await indexLinks(m);
-      notifyChannelMessage(m.id);
-      sent++;
+    // Un message en échec n'empêche pas les suivants ; il sera repris à la minute suivante (audit du 28/12/2026).
+    try {
+      sent += await publishScheduled(s, now);
+    } catch (err) {
+      console.error("[cron:planifies]", s.id, err);
+      if (onlyId) throw err;
     }
   }
   return sent;
+}
+
+/** Réservation et publication dans la même transaction : si la base échoue entre les deux, rien n'est perdu ni doublé. */
+async function publishScheduled(s: ScheduledMessage, now: Date) {
+    const claim = async (tx: Prisma.TransactionClient) => (await tx.scheduledMessage.updateMany({ where: { id: s.id, sentAt: null }, data: { sentAt: now } })).count === 1;
+    const fail = (error: string) => db.scheduledMessage.updateMany({ where: { id: s.id, sentAt: null }, data: { sentAt: now, error } }).then(() => 0);
+    const author = await db.user.findUnique({ where: { id: s.authorId }, select: { active: true } });
+    if (!author?.active) return fail("Compte désactivé.");
+    const content = prepareContent({ html: s.html });
+    if ("error" in content) return fail(content.error);
+    if (s.conversationId) {
+      const member = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId: s.conversationId, userId: s.authorId } } });
+      if (!member) return fail("Vous ne faites plus partie de la conversation.");
+      if (!(await assertConversationWritable(s.conversationId).then(() => true, () => false))) return fail(INACTIVE_PEER);
+      const conversationId = s.conversationId;
+      // Position de lecture de l'auteur inchangée : il n'a pas forcément vu les messages reçus entre-temps.
+      const created = await db.$transaction(async (tx) => {
+        if (!(await claim(tx))) return null;
+        const m = await tx.chatMessage.create({ data: { conversationId, authorId: s.authorId, ...content, important: s.important, createdAt: now } });
+        await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: now } });
+        return m;
+      });
+      if (!created) return 0;
+      notifyChatMessage(conversationId, s.authorId, created, s.important);
+      return 1;
+    } else if (s.channelId) {
+      const channel = await db.channel.findUnique({ where: { id: s.channelId }, select: { teamId: true, postPolicy: true, replyPolicy: true } });
+      const member = channel && (await db.membership.findUnique({ where: { userId_teamId: { userId: s.authorId, teamId: channel.teamId } } }));
+      if (!member) return fail("Vous ne faites plus partie de l’équipe.");
+      if (!(await canAccessChannel(s.channelId, s.authorId))) return fail("Vous n’avez plus accès à ce canal privé.");
+      if (!canWrite(channel, member.role, false)) return fail(policyError(false));
+      const channelId = s.channelId;
+      const m = await db.$transaction(async (tx) => ((await claim(tx)) ? tx.message.create({ data: { channelId, authorId: s.authorId, ...content, subject: s.subject, important: s.important } }) : null));
+      if (!m) return 0;
+      await indexLinks(m);
+      notifyChannelMessage(m.id);
+      return 1;
+    }
+    return fail("Destination introuvable.");
 }

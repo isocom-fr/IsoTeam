@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { useRouter } from "next/navigation";
 import { BellRing, CheckCheck, Eye, EyeOff, MoveHorizontal, Search, Settings2, Trash2, BellOff, X } from "lucide-react";
-import { dismissActivity, markAllActivityRead, setActivityRead } from "@/lib/actions";
+import { markAllActivityRead, setActivityRead } from "@/lib/actions";
 import { setChannelNotifLevel } from "@/lib/channel-actions";
 import { setConversationMuted } from "@/lib/lotb-actions";
 import { CHANNEL_NOTIF_LEVELS } from "@/lib/channel-notif";
 import { ContextArea, MoreMenu, type MenuItem } from "@/components/client/menu";
 import { useDomFilter } from "@/components/client/list-filter";
 import { safely } from "@/components/client/toast";
-import { SwipeOptionsDialog } from "@/components/client/activity-swipe";
+import { dismissWithUndo, SwipeOptionsDialog } from "@/components/client/activity-swipe";
 
 /**
  * En-tête de la liste Activité (lot D2) : « … » avec Tout marquer comme lu et Paramètres de notification,
@@ -120,7 +121,7 @@ export function ActivityItemMenu({
       : [];
   const items: MenuItem[] = [
     { label: read ? "Marquer comme non lu" : "Marquer comme lu", icon: read ? EyeOff : Eye, onSelect: () => start(() => setActivityRead([activityKey], !read)) },
-    { label: "Supprimer", icon: Trash2, onSelect: () => start(() => dismissActivity([activityKey])) },
+    { label: "Supprimer", icon: Trash2, onSelect: () => startT(() => dismissWithUndo([activityKey])) },
     {
       label: "Gérer les notifications",
       icon: Settings2,

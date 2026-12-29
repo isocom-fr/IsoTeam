@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { CheckCircle2, ListChecks } from "lucide-react";
 import { acknowledgeMessage } from "@/lib/ack-actions";
 

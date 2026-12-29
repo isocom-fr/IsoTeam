@@ -28,7 +28,7 @@ import {
   type AgendaView,
 } from "@/lib/agenda";
 import { AddCalendar, AgendaRefresh, EventDetails, NewMeetingButton, NowLine } from "@/components/client/agenda";
-import { ConfirmAction } from "@/components/client/forms";
+import { ConfirmAction, SafeForm } from "@/components/client/forms";
 import { HOLIDAYS_FR, ICS_COLORS, loadSubscriptions, type SubscriptionInfo } from "@/lib/ics-subscriptions";
 import { removeCalendarSubscription } from "@/lib/ics-actions";
 
@@ -328,9 +328,9 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
           <EmptyState
             title="Connectez votre agenda Google"
             action={
-              <form action={connectGoogleCalendar}>
+              <SafeForm action={connectGoogleCalendar}>
                 <button className="btn btn-primary">Connecter mon agenda Google</button>
-              </form>
+              </SafeForm>
             }
           >
             IsoTeams affiche votre agenda Google en lecture seule. Google vous demandera une seule fois l’autorisation de consulter vos agendas.
@@ -428,23 +428,23 @@ async function Agenda({ searchParams }: { searchParams: PageProps<"/agenda">["se
           )}
         </section>
         {google && (
-          <form action={disconnectGoogleCalendar} className="mt-auto px-1">
+          <SafeForm action={disconnectGoogleCalendar} className="mt-auto px-1">
             <button className="text-xs text-muted underline hover:text-text">Déconnecter mon agenda Google</button>
-          </form>
+          </SafeForm>
         )}
         {googleOn && !google && !error && (
-          <form action={connectGoogleCalendar} className="mt-auto px-1">
+          <SafeForm action={connectGoogleCalendar} className="mt-auto px-1">
             <button className="text-xs text-navy underline">Connecter mon agenda Google</button>
-          </form>
+          </SafeForm>
         )}
       </aside>
       <section className="flex min-w-0 flex-1 flex-col">
         <Header day={day} view={view} days={days} syncedAt={now.toISOString()} />
         {writeOn && !writeOk && (
-          <form action={connectGoogleCalendar} className="flex flex-wrap items-center gap-2 border-b border-line bg-navy-50 px-4 py-2 text-sm">
+          <SafeForm action={connectGoogleCalendar} className="flex flex-wrap items-center gap-2 border-b border-line bg-navy-50 px-4 py-2 text-sm">
             <span className="flex-1">Répondez aux invitations et créez des réunions Google Meet depuis IsoTeams : Google vous demandera une nouvelle autorisation.</span>
             <button className="btn btn-primary h-8 px-3 text-sm">Autoriser</button>
-          </form>
+          </SafeForm>
         )}
         {writeOk && (
           <div className="flex justify-end border-b border-line px-4 py-2">

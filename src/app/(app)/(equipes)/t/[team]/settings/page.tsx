@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { addMember, deleteTeam, leaveTeam, removeMember, setMemberRole, updateTeam } from "@/lib/actions";
 import { getTeamForUser, requireUser } from "@/lib/session";
 import { Avatar, PageSkeleton, TeamBadge } from "@/components/ui";
-import { ActionForm, ConfirmAction, SubmitButton } from "@/components/client/forms";
+import { ActionForm, ConfirmAction, SubmitButton, SafeForm } from "@/components/client/forms";
 import { TeamFields } from "@/components/team-fields";
 import { MobileBack } from "@/components/team-bits";
 import { LocalTime } from "@/components/client/misc";
@@ -35,6 +35,18 @@ async function Settings({ params }: { params: Promise<{ team: string }> }) {
       ? db.user.findMany({ where: { active: true, memberships: { none: { teamId: team.id } } }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true, avatarColor: true } })
       : Promise.resolve([]),
   ]);
+  // Suppression de l'équipe : le total compris dans tous ses canaux, y compris les canaux privés que ce propriétaire ne voit
+  // pas (leur nombre seulement, jamais leur nom : audit du 28/12/2026).
+  const [allChannels, allPosts, allFiles, planned] = isOwner
+    ? await Promise.all([
+        db.channel.count({ where: { teamId: team.id } }),
+        db.message.count({ where: { channel: { teamId: team.id }, deletedAt: null } }),
+        db.file.count({ where: { teamId: team.id } }),
+        db.scheduledMessage.count({ where: { channel: { teamId: team.id }, sentAt: null } }),
+      ])
+    : [0, 0, 0, 0];
+  const hidden = allChannels - team.channels.length;
+  const lost = `${allChannels} canaux${hidden > 0 ? `, dont ${hidden} canal${hidden > 1 ? "aux" : ""} privé${hidden > 1 ? "s" : ""} que vous ne voyez pas` : ""}, ${allPosts} message(s), ${allFiles} fichier(s)${planned ? `, ${planned} publication(s) programmée(s)` : ""}`;
   const eventText = (e: (typeof events)[number]) => {
     const who = e.target?.name ?? "Une personne";
     const by = e.actor?.name ?? "Une personne";
@@ -99,9 +111,9 @@ async function Settings({ params }: { params: Promise<{ team: string }> }) {
               )}
               {isOwner && m.userId !== user.id && (
                 <div className="flex gap-1">
-                  <form action={setMemberRole.bind(null, m.id, m.role === "OWNER" ? "MEMBER" : "OWNER")}>
+                  <SafeForm action={setMemberRole.bind(null, m.id, m.role === "OWNER" ? "MEMBER" : "OWNER")}>
                     <SubmitButton className="btn btn-ghost px-2 py-1 text-xs">{m.role === "OWNER" ? "Rendre membre" : "Rendre propriétaire"}</SubmitButton>
-                  </form>
+                  </SafeForm>
                   <ConfirmAction action={removeMember.bind(null, m.id)} confirmText={`Retirer ${m.user.name} de ${team.name} ?`} className="btn btn-ghost px-2 py-1 text-xs text-red-700">
                     Retirer
                   </ConfirmAction>
@@ -133,7 +145,7 @@ async function Settings({ params }: { params: Promise<{ team: string }> }) {
       <section className="card flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
         <div>
           <h2 className="font-semibold">Quitter {team.name}</h2>
-          <p className="text-sm text-muted">{team.visibility === "PUBLIC" ? "Vous pourrez la rejoindre à nouveau à tout moment." : "Un propriétaire devra vous ajouter à nouveau."}</p>
+          <p className="text-sm text-muted">{team.visibility === "PUBLIC" ? "Vous pourrez la rejoindre à nouveau à tout moment. Vos réglages de canaux et vos rappels en attente dans cette équipe sont effacés." : "Un propriétaire devra vous ajouter à nouveau. Vos éléments enregistrés, réglages de canaux et rappels de cette équipe sont effacés."}</p>
         </div>
         <ConfirmAction action={leaveTeam.bind(null, team.id)} confirmText={`Quitter ${team.name} ?`} className="btn btn-outline">Quitter l’équipe</ConfirmAction>
       </section>
@@ -142,9 +154,9 @@ async function Settings({ params }: { params: Promise<{ team: string }> }) {
         <section className="card flex flex-wrap items-center justify-between gap-3 border-red-200 p-5 sm:p-6">
           <div>
             <h2 className="font-semibold text-red-800">Supprimer l’équipe</h2>
-            <p className="text-sm text-muted">Supprime tous les canaux, publications et fichiers. Action définitive.</p>
+            <p className="text-sm text-muted">Efface pour tout le monde : {lost}. Action définitive.</p>
           </div>
-          <ConfirmAction action={deleteTeam.bind(null, team.id)} confirmText={`Supprimer ${team.name} et tout son contenu ?`}>Supprimer l’équipe</ConfirmAction>
+          <ConfirmAction action={deleteTeam.bind(null, team.id)} confirmText={`Supprimer définitivement ${team.name} ? Vous effacez : ${lost}. Personne ne pourra les retrouver.`}>Supprimer l’équipe</ConfirmAction>
         </section>
       )}
     </div>

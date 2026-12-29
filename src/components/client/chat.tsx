@@ -1,7 +1,8 @@
 "use client";
 
 import { Avatar } from "@/components/ui";
-import { createContext, useActionState, useContext, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { createContext, useActionState, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import Link from "next/link";
 import { useRouter, useSelectedLayoutSegment } from "next/navigation";
 import { addConversationMembers, leaveConversation, markAllConversationsRead, markConversationRead, markConversationUnread, renameConversation } from "@/lib/actions";
@@ -37,6 +38,8 @@ import { ContextArea, type MenuItem } from "@/components/client/menu";
 import { createSection, deleteSection, moveConversationToSection, moveSection, renameSection } from "@/lib/list-actions";
 import { ListSearch, useDomFilter } from "@/components/client/list-filter";
 import { safely } from "@/components/client/toast";
+import { guarded } from "@/components/client/use-safe-transition";
+import { keepValues } from "@/components/client/forms";
 import { PeoplePicker, type Person } from "@/components/client/people-picker";
 /** Sur mobile : liste OU conversation ouverte. Sur ordinateur : les deux côte à côte. */
 export function ConversationShell({ panel, children }: { panel: React.ReactNode; children: React.ReactNode }) {
@@ -65,14 +68,14 @@ export function ConversationShell({ panel, children }: { panel: React.ReactNode;
  * Marque la conversation comme lue à l'affichage et à chaque nouveau message,
  * seulement quand l'onglet est visible : les confirmations de lecture (« Vu ») restent exactes.
  */
-export function MarkRead({ conversationId, lastId }: { conversationId: string; lastId: string | null }) {
+export function MarkRead({ conversationId, lastId, upTo = null }: { conversationId: string; lastId: string | null; /** Page ancienne affichée : lu jusqu'à ce message seulement (date ISO) */ upTo?: string | null }) {
   useEffect(() => {
     if (!lastId) return;
-    const mark = () => { if (document.visibilityState === "visible") markConversationRead(conversationId).catch(() => {}); };
+    const mark = () => { if (document.visibilityState === "visible") markConversationRead(conversationId, upTo).catch(() => {}); };
     mark();
     document.addEventListener("visibilitychange", mark);
     return () => document.removeEventListener("visibilitychange", mark);
-  }, [conversationId, lastId]);
+  }, [conversationId, lastId, upTo]);
   return null;
 }
 
@@ -440,7 +443,9 @@ export function ConversationHeaderMenu({
   sections,
   members,
   meId,
+  detailsHref = null,
 }: {
+  detailsHref?: string | null;
   conversationId: string;
   isGroup: boolean;
   muted: boolean;
@@ -462,7 +467,9 @@ export function ConversationHeaderMenu({
         { label: isGroup ? "Ajouter des personnes" : "Créer un groupe avec cette personne", icon: UserPlus, sep: true, onSelect: () => router.push(`/conversations/${conversationId}?details=1`) },
       ],
     },
-    { label: "Marquer comme non lu", icon: EyeOff, onSelect: () => start(async () => { await markConversationUnread(conversationId); router.push("/conversations"); }) },
+    { label: "Détails", icon: Users, hidden: !detailsHref, onSelect: () => detailsHref && router.push(detailsHref) },
+    // La conversation est quittée d'abord : encore affichée, elle se remarquait aussitôt comme lue (audit du 28/12/2026).
+    { label: "Marquer comme non lu", icon: EyeOff, onSelect: () => { router.push("/conversations"); setTimeout(() => start(() => markConversationUnread(conversationId)), 600); } },
     // Agenda en écriture (lot C6) : ouvre « Nouvelle réunion » avec les membres de la conversation.
     { label: "Planifier une réunion", icon: CalendarPlus, onSelect: () => router.push(`/agenda?${new URLSearchParams({ nouvelle: "1", avec: members.filter((m) => m.id !== meId).map((m) => m.id).join(",") })}`) },
     sectionItems(o),
@@ -478,13 +485,19 @@ export function ConversationHeaderMenu({
 /** Ajout de personnes à une conversation (menu Participants et panneau Détails), avec le choix de l'historique partagé. */
 export function AddPeopleForm({ conversationId, isGroup, candidates }: { conversationId: string; isGroup: boolean; candidates: Person[] }) {
   const [selected, setSelected] = useState<Person[]>([]);
-  const [addState, addAction, adding] = useActionState(async (prev: Awaited<ReturnType<typeof addConversationMembers>>, fd: FormData) => {
-    const res = await addConversationMembers(conversationId, prev, fd);
-    if (res?.ok) setSelected([]);
-    return res;
-  }, undefined);
+  const [addState, addAction, adding] = useActionState(
+    guarded(
+      async (prev: Awaited<ReturnType<typeof addConversationMembers>>, fd: FormData) => {
+        const res = await addConversationMembers(conversationId, prev, fd);
+        if (res?.ok) setSelected([]);
+        return res;
+      },
+      (error): Awaited<ReturnType<typeof addConversationMembers>> => ({ error }),
+    ),
+    undefined,
+  );
   return (
-    <form action={addAction} className="space-y-2 border-t border-line pt-3">
+    <form action={addAction} onReset={keepValues} className="space-y-2 border-t border-line pt-3">
           <p className="text-xs text-muted">{isGroup ? "Ajouter des personnes" : "Ajouter des personnes crée un nouveau groupe"}</p>
           <PeoplePicker people={candidates} selected={selected} setSelected={setSelected} />
           {isGroup && selected.length > 0 && (
@@ -523,7 +536,7 @@ export function ParticipantsMenu({
   members: Person[];
   people: Person[];
 }) {
-  const [nameState, nameAction, naming] = useActionState(renameConversation.bind(null, conversationId), undefined);
+  const [nameState, nameAction, naming] = useActionState(guarded(renameConversation.bind(null, conversationId), (error): Awaited<ReturnType<typeof renameConversation>> => ({ error })), undefined);
   const [, start] = useTransition();
   const router = useRouter();
   const candidates = people.filter((p) => !members.some((m) => m.id === p.id));
@@ -560,7 +573,7 @@ export function ParticipantsMenu({
                 }
               />
             </div>
-            <form action={nameAction} className="flex gap-2 border-t border-line pt-3">
+            <form action={nameAction} onReset={keepValues} className="flex gap-2 border-t border-line pt-3">
               <input name="title" defaultValue={title ?? ""} maxLength={80} placeholder="Nom du groupe" aria-label="Nom du groupe" className="input" />
               <button className="btn btn-outline shrink-0" disabled={naming}>Renommer</button>
             </form>

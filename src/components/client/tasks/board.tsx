@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DragDropContext, Draggable, Droppable, type DropResult } from "@hello-pangea/dnd";
-import { archiveListCards, createCard, createList, deleteList, moveCard, moveList, updateList } from "@/lib/task-actions";
+import { archiveListCards, createCard, createList, deleteList, listContents, moveCard, moveList, updateList } from "@/lib/task-actions";
 import { StopwatchBadge } from "@/components/client/tasks/stopwatch";
 import { labelColor, labelText, LABEL_COLORS } from "@/lib/task-colors";
 import { Avatar } from "@/components/ui";
-import { Popover, useAction, type Person } from "@/components/client/tasks/bits";
+import { Popover, useAction, useServerField, type Person } from "@/components/client/tasks/bits";
+import { refreshIfOnline } from "@/components/client/misc";
 import { errorText } from "@/lib/user-error";
 
 export type DueInfo = { label: string; state: "done" | "late" | "soon" | "later" };
@@ -113,7 +114,7 @@ function AddCardForm({ listId, onDone }: { listId: string; onDone: () => void })
   const ref = useRef<HTMLTextAreaElement>(null);
   const submit = () => {
     const name = value.trim();
-    if (!name) return;
+    if (!name || pending) return; // double Entrée : une seule carte
     run(async () => {
       await createCard(listId, name);
       setValue("");
@@ -162,28 +163,29 @@ function AddCardForm({ listId, onDone }: { listId: string; onDone: () => void })
 
 function ListHeader({ list, canEdit, onAdd }: { list: ListData; canEdit: boolean; onAdd: () => void }) {
   const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(list.name);
+  const field = useServerField(list.name);
   const { pending, error, run } = useAction();
   const save = () => {
+    const name = field.value.trim();
     setEditing(false);
-    if (name.trim() && name.trim() !== list.name) run(() => updateList(list.id, { name }));
-    else setName(list.name);
+    if (name && field.dirty) run(async () => { await updateList(list.id, { name }, field.base); field.saved(name); });
+    else field.reset();
   };
   return (
-    <div className="flex items-center gap-1.5 px-1 pb-2">
+    <div className="flex flex-wrap items-center gap-1.5 px-1 pb-2">
       <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: list.color ? labelColor(list.color) : "#9ca3af" }} aria-hidden="true" />
       {editing ? (
         <input
           autoFocus
           aria-label="Nom de la liste"
-          value={name}
+          value={field.value}
           maxLength={120}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => field.set(e.target.value)}
           onBlur={save}
           onKeyDown={(e) => {
             if (e.key === "Enter") save();
             if (e.key === "Escape") {
-              setName(list.name);
+              field.reset();
               setEditing(false);
             }
           }}
@@ -191,7 +193,7 @@ function ListHeader({ list, canEdit, onAdd }: { list: ListData; canEdit: boolean
         />
       ) : (
         <h2
-          className={`min-w-0 truncate text-[14px] font-semibold ${canEdit ? "cursor-text" : ""}`}
+          className={`min-w-0 max-w-[60%] truncate text-[14px] font-semibold ${canEdit ? "cursor-text" : ""}`}
           onClick={() => canEdit && setEditing(true)}
           title={canEdit ? "Cliquer pour renommer" : undefined}
         >
@@ -236,7 +238,11 @@ function ListHeader({ list, canEdit, onAdd }: { list: ListData; canEdit: boolean
                     className="block w-full rounded px-2 py-1.5 text-left hover:bg-paper"
                     onClick={() => {
                       close();
-                      if (confirm(`Archiver les ${list.cards.length} carte(s) de « ${list.name} » ? Elles restent consultables dans les archives du tableau.`)) run(() => archiveListCards(list.id));
+                      // Nombre réel, cartes masquées par un filtre comprises (audit du 28/12/2026).
+                      run(async () => {
+                        const { active } = await listContents(list.id);
+                        if (confirm(`Archiver les ${active} carte(s) de « ${list.name} »${active !== list.cards.length ? `, y compris ${active - list.cards.length} masquée(s) par le filtre` : ""} ? Elles restent consultables dans les archives du tableau.`)) await archiveListCards(list.id);
+                      });
                     }}
                   >
                     Archiver toutes les cartes
@@ -247,7 +253,7 @@ function ListHeader({ list, canEdit, onAdd }: { list: ListData; canEdit: boolean
                   className="block w-full rounded px-2 py-1.5 text-left text-red-700 hover:bg-red-50"
                   onClick={() => {
                     close();
-                    if (confirm(`Supprimer la liste « ${list.name} » et ses ${list.cards.length} carte(s) ? Cette action est définitive.`)) run(() => deleteList(list.id));
+                    if (confirm(`Supprimer la liste « ${list.name} » ? Seule une liste vide peut être supprimée.`)) run(() => deleteList(list.id));
                   }}
                 >
                   Supprimer la liste
@@ -257,7 +263,7 @@ function ListHeader({ list, canEdit, onAdd }: { list: ListData; canEdit: boolean
           </Popover>
         </span>
       )}
-      {error && <p role="alert" className="sr-only">{error}</p>}
+      {error && <p role="alert" className="w-full rounded bg-red-50 px-2 py-1 text-xs text-red-700">{error}</p>}
     </div>
   );
 }
@@ -277,7 +283,7 @@ function AddList({ boardId }: { boardId: string }) {
       className="w-[85vw] shrink-0 snap-center self-start space-y-2 rounded-xl bg-[#f1f2f4] p-2 sm:w-[272px]"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!name.trim()) return;
+        if (!name.trim() || pending) return;
         run(async () => { await createList(boardId, name); setName(""); });
       }}
     >
@@ -317,8 +323,10 @@ export function Board({
   const [adding, setAdding] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Données serveur renouvelées (router.refresh, autre onglet) : on repart d'elles.
+  // Pendant un glissement, rien ne bouge (audit du 28/12/2026) : retirer ou ajouter une carte faisait planter le tableau.
+  const [dragging, setDragging] = useState(false);
   const s = sig(initial);
-  if (s !== seen) {
+  if (s !== seen && !dragging) {
     setSeen(s);
     setLists(initial);
   }
@@ -327,13 +335,14 @@ export function Board({
     setError(null);
     fn().catch((e) => {
       setLists(initial);
-      setError(errorText(e, "Déplacement impossible."));
-      router.refresh();
+      setError(errorText(e, "Déplacement impossible. Vérifiez la connexion."));
+      void refreshIfOnline(router);
     });
   };
 
   const onDragEnd = (r: DropResult) => {
     delete document.body.dataset.dragging;
+    setDragging(false);
     const { source, destination, draggableId, type } = r;
     if (!destination) return;
     if (source.droppableId === destination.droppableId && source.index === destination.index) return;
@@ -346,16 +355,18 @@ export function Board({
       return;
     }
     const next = lists.map((l) => ({ ...l, cards: [...l.cards] }));
-    const from = next.find((l) => l.id === source.droppableId)!;
-    const to = next.find((l) => l.id === destination.droppableId)!;
-    const [card] = from.cards.splice(source.index, 1);
+    // Carte retrouvée par son identifiant, pas par sa position.
+    const from = next.find((l) => l.cards.some((c) => c.id === draggableId));
+    const to = next.find((l) => l.id === destination.droppableId);
+    if (!from || !to) return;
+    const [card] = from.cards.splice(from.cards.findIndex((c) => c.id === draggableId), 1);
     to.cards.splice(destination.index, 0, card);
     setLists(next);
     persist(() => moveCard(draggableId, to.id, destination.index));
   };
 
   return (
-    <DragDropContext onDragStart={() => { document.body.dataset.dragging = "1"; }} onDragEnd={onDragEnd}>
+    <DragDropContext onBeforeCapture={() => { document.body.dataset.dragging = "1"; setDragging(true); }} onDragEnd={onDragEnd}>
       {error && (
         <p role="alert" className="mx-3 mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}
@@ -367,7 +378,9 @@ export function Board({
             ref={drop.innerRef}
             {...drop.droppableProps}
             data-board
-            className="scrollbar-thin flex min-h-0 flex-1 snap-x snap-mandatory items-start gap-3 overflow-x-auto overflow-y-hidden p-3 sm:snap-none sm:p-4"
+            // Le tableau entier défile, dans les deux sens (audit du 28/12/2026) : avec un défilement propre à chaque liste,
+            // une carte glissée vers une liste hors de l'écran se posait dans la mauvaise. Accrochage coupé pendant le geste.
+            className={`scrollbar-thin flex min-h-0 flex-1 items-start gap-3 overflow-auto p-3 sm:snap-none sm:p-4 ${dragging ? "snap-none" : "snap-x snap-mandatory"}`}
           >
             {lists.map((list, i) => (
               <Draggable key={list.id} draggableId={list.id} index={i} isDragDisabled={!canDrag}>
@@ -377,9 +390,10 @@ export function Board({
                     {...drag.draggableProps}
                     aria-label={`Liste ${list.name}`}
                     data-list={list.id}
-                    className="flex max-h-full w-[85vw] shrink-0 snap-center flex-col rounded-xl bg-[#f1f2f4] p-2 shadow-sm sm:w-[272px]"
+                    className="flex w-[85vw] shrink-0 snap-center flex-col rounded-xl bg-[#f1f2f4] p-2 shadow-sm sm:w-[272px]"
                   >
-                    <div {...drag.dragHandleProps} aria-label={`Déplacer la liste ${list.name}`}>
+                    {/* En-tête toujours visible quand on descend dans une longue liste. */}
+                    <div {...drag.dragHandleProps} aria-label={`Déplacer la liste ${list.name}`} className="sticky top-0 z-10 -mx-2 -mt-2 rounded-t-xl bg-[#f1f2f4] px-2 pt-2">
                       <ListHeader list={list} canEdit={canEdit} onAdd={() => setAdding(list.id)} />
                     </div>
                     {adding === list.id && <AddCardForm listId={list.id} onDone={() => setAdding(null)} />}
@@ -388,7 +402,7 @@ export function Board({
                         <div
                           ref={dropCards.innerRef}
                           {...dropCards.droppableProps}
-                          className={`scrollbar-thin min-h-[12px] flex-1 space-y-2 overflow-y-auto rounded-md pb-1 ${snap.isDraggingOver ? "bg-navy/5" : ""}`}
+                          className={`min-h-[24px] flex-1 space-y-2 rounded-md pb-1 ${snap.isDraggingOver ? "bg-navy/5" : ""}`}
                         >
                           {list.cards.map((card, j) => (
                             <Draggable key={card.id} draggableId={card.id} index={j} isDragDisabled={!canDrag}>

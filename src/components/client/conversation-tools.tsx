@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { useRouter } from "next/navigation";
 import { Pencil, Search, X } from "lucide-react";
 import { renameConversation } from "@/lib/actions";
@@ -8,6 +9,7 @@ import { DRAFTS_EVENT, draftText } from "@/lib/drafts";
 import { normSearch, searchWords } from "@/lib/search-norm";
 import { MoreMenu, type MenuItem } from "@/components/client/menu";
 import { readJson } from "@/lib/read-json";
+import { batchTooHeavy } from "@/lib/upload-size";
 
 /** Nom d'une discussion de groupe, modifiable avec le crayon comme dans Teams. */
 export function GroupTitle({ conversationId, title, custom }: { conversationId: string; title: string; custom: string | null }) {
@@ -249,7 +251,7 @@ function ScopedSearch({ endpoint, label }: { endpoint: string; label: string }) 
             {shown?.length === 0 && <li className="px-2 py-2 text-xs text-muted">Aucun résultat.</li>}
             {shown?.map((h) => (
               <li key={h.id}>
-                <button type="button" onClick={() => router.push(h.href)} className="block w-full rounded px-2 py-2 text-left hover:bg-paper">
+                <button type="button" onClick={() => { router.push(h.href); /* Téléphone : le volet couvre tout l'écran, il se ferme pour montrer le message. */ if (matchMedia("(max-width: 639px)").matches) setOpen(false); }} className="block w-full rounded px-2 py-2 text-left hover:bg-paper">
                   <span className="flex justify-between gap-2 text-xs text-muted">
                     <span className="truncate font-semibold text-text">{h.author}</span>
                     <span className="shrink-0">{fmt.format(new Date(h.at))}</span>
@@ -322,6 +324,8 @@ export function SharedUpload({ conversationId }: { conversationId: string }) {
           const files = [...(e.target.files ?? [])].slice(0, 10);
           e.target.value = "";
           if (!files.length) return;
+          const heavy = batchTooHeavy(files);
+          if (heavy) return setError(heavy);
           setBusy(true);
           setError(null);
           const fd = new FormData();

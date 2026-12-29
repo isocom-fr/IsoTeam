@@ -11,6 +11,7 @@ import {
   deleteLabel,
   duplicateCard,
   moveCard,
+  moveCardLosses,
   toggleCardLabel,
   toggleCardMember,
   updateCard,
@@ -19,7 +20,9 @@ import {
 import { LABEL_COLORS, labelColor } from "@/lib/task-colors";
 import { Avatar } from "@/components/ui";
 import { DueBadge, LabelChip, type DueInfo } from "@/components/client/tasks/board";
-import { Popover, useAction, type Person } from "@/components/client/tasks/bits";
+import { ConflictNote, Popover, useAction, useServerField, type Person } from "@/components/client/tasks/bits";
+import { loadDraft } from "@/lib/drafts";
+import { parisWallTime } from "@/lib/status";
 import {
   ActivityFeed,
   AddChecklistButton,
@@ -67,11 +70,7 @@ type MoveTarget = { boardId: string; boardName: string; lists: { id: string; nam
 /** Convertit « AAAA-MM-JJTHH:MM » saisi en heure de Paris en instant ISO. */
 function parisLocalToIso(local: string) {
   const [d, t] = local.split("T");
-  const guess = new Date(`${d}T${t}:00Z`);
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(guess);
-  const get = (k: string) => Number(parts.find((p) => p.type === k)?.value);
-  const shown = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"));
-  return new Date(guess.getTime() - (shown - guess.getTime())).toISOString();
+  return parisWallTime(d, t).toISOString();
 }
 
 function LabelsEditor({ cardId, boardId, selected, labels }: { cardId: string; boardId: string; selected: Label[]; labels: Label[] }) {
@@ -220,10 +219,17 @@ export function CardModal({
   const { pending, error, run } = useAction();
   // Une carte archivée ou à la corbeille se consulte ; on la restaure avant de la modifier.
   const canEdit = canEditBoard && !card.shelved;
-  const [name, setName] = useState(card.name);
-  const [desc, setDesc] = useState(card.description ?? "");
+  const name = useServerField(card.name);
+  const descDraft = `carte:${card.id}:description`;
+  const desc = useServerField(card.description ?? "", descDraft);
   const [editingDesc, setEditingDesc] = useState(false);
-  const [due, setDue] = useState(card.dueLocal ?? "");
+  // Brouillon retrouvé (carte fermée ou page rechargée pendant la saisie) : l'éditeur se rouvre dessus.
+  useEffect(() => {
+    // Lecture du stockage du navigateur après l'affichage (absent côté serveur).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (loadDraft(descDraft)?.html) setEditingDesc(true);
+  }, [descDraft]);
+  const due = useServerField(card.dueLocal ?? "");
   const [done, setDone] = useOptimistic(card.dueCompleted);
   const [moveBoard, setMoveBoard] = useState(boardId);
   const [moveList, setMoveList] = useState(card.listId);
@@ -240,9 +246,15 @@ export function CardModal({
   }, [router, closeHref]);
 
   const saveName = () => {
-    if (name.trim() && name.trim() !== card.name) run(() => updateCard(card.id, { name }));
-    else setName(card.name);
+    const v = name.value.trim();
+    if (v && name.dirty) run(async () => { await updateCard(card.id, { name: v }, { name: name.base }); name.saved(v); });
+    else name.reset();
   };
+  const saveDue = (v: string) =>
+    run(async () => {
+      await updateCard(card.id, { dueDate: v ? parisLocalToIso(v) : null }, { dueDate: due.base ? parisLocalToIso(due.base) : null });
+      due.saved(v);
+    });
   const target = targets.find((t) => t.boardId === moveBoard);
 
   return (
@@ -271,9 +283,9 @@ export function CardModal({
               <textarea
                 id="card-title"
                 rows={1}
-                value={name}
+                value={name.value}
                 maxLength={500}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => name.set(e.target.value)}
                 onBlur={saveName}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
@@ -283,6 +295,7 @@ export function CardModal({
                 }}
                 className="mt-1 w-full resize-none rounded border border-transparent px-1 font-display text-xl font-bold text-navy [field-sizing:content] hover:border-line focus:border-navy/40 focus:outline-none"
               />
+              <ConflictNote field={name} theirs={card.name} />
             </>
           ) : (
             <h2 id="card-title" className="mt-1 font-display text-xl font-bold text-navy">{card.name}</h2>
@@ -331,13 +344,13 @@ export function CardModal({
                   <input
                     id="card-due"
                     type="datetime-local"
-                    value={due}
-                    onChange={(e) => setDue(e.target.value)}
-                    onBlur={() => due !== (card.dueLocal ?? "") && run(() => updateCard(card.id, { dueDate: due ? parisLocalToIso(due) : null }))}
+                    value={due.value}
+                    onChange={(e) => due.set(e.target.value)}
+                    onBlur={() => due.dirty && saveDue(due.value)}
                     className="rounded border border-line px-2 py-1 text-sm"
                   />
                   {card.dueLocal && (
-                    <button type="button" className="text-xs text-muted hover:text-red-700" onClick={() => { setDue(""); run(() => updateCard(card.id, { dueDate: null })); }}>
+                    <button type="button" className="text-xs text-muted hover:text-red-700" onClick={() => { due.set(""); saveDue(""); }}>
                       Retirer
                     </button>
                   )}
@@ -362,15 +375,17 @@ export function CardModal({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  run(async () => { await updateCard(card.id, { description: desc }); setEditingDesc(false); });
+                  const v = desc.value.trim();
+                  run(async () => { await updateCard(card.id, { description: v }, { description: desc.base }); desc.saved(v); setEditingDesc(false); });
                 }}
                 className="space-y-2"
               >
                 <label className="sr-only" htmlFor="card-desc">Description</label>
-                <textarea id="card-desc" autoFocus rows={6} value={desc} maxLength={20000} onChange={(e) => setDesc(e.target.value)} className="input w-full" />
+                <textarea id="card-desc" autoFocus rows={6} value={desc.value} maxLength={20000} onChange={(e) => desc.set(e.target.value)} className="input w-full" />
+                <ConflictNote field={desc} theirs={card.description ?? ""} />
                 <div className="flex gap-2">
                   <button type="submit" disabled={pending} className="btn btn-primary">Enregistrer</button>
-                  <button type="button" className="btn btn-ghost" onClick={() => { setDesc(card.description ?? ""); setEditingDesc(false); }}>Annuler</button>
+                  <button type="button" className="btn btn-ghost" onClick={() => { desc.reset(); setEditingDesc(false); }}>Annuler</button>
                 </div>
               </form>
             ) : card.description ? (
@@ -418,6 +433,10 @@ export function CardModal({
                     onSubmit={(e) => {
                       e.preventDefault();
                       run(async () => {
+                        if (moveBoard !== boardId) {
+                          const lost = await moveCardLosses(card.id, moveBoard);
+                          if (lost.length && !confirm(`Sur « ${target?.boardName} », cette carte perdra :\n${lost.map((l) => `• ${l}`).join("\n")}\n\nLa déplacer quand même ?`)) return;
+                        }
                         await moveCard(card.id, moveList, 0);
                         closePop();
                         if (moveBoard !== boardId) router.push(`/taches/b/${moveBoard}?carte=${card.id}`, { scroll: false });
@@ -433,7 +452,7 @@ export function CardModal({
                       {target?.lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                     </select>
                     {target && target.lists.length === 0 && <p className="text-xs text-red-700">Ce tableau n’a aucune liste : créez-en une d’abord.</p>}
-                    {moveBoard !== boardId && <p className="text-xs text-muted">Les étiquettes ne suivent pas la carte sur un autre tableau.</p>}
+                    {moveBoard !== boardId && <p className="text-xs text-muted">Les personnes, étiquettes et champs qui existent aussi sur ce tableau suivent la carte. Le reste vous sera annoncé avant le déplacement.</p>}
                     <button type="submit" disabled={pending || !moveList} className="btn btn-primary w-full">Déplacer en haut de la liste</button>
                   </form>
                 )}

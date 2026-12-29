@@ -1,7 +1,7 @@
 "use client";
 
 import { safely } from "@/components/client/toast";
-import { useTransition } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { toggleSaved } from "@/lib/actions";
 
 export function UnsaveButton({ kind, id }: { kind: "message" | "chat"; id: string }) {

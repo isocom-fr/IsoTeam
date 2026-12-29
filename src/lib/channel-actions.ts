@@ -69,6 +69,14 @@ export async function markChannelRead(channelId: string): Promise<boolean> {
     await db.message.findFirst({ where: { channelId, deletedAt: null, authorId: { not: user.id }, createdAt: { gt: since } }, select: { id: true } }),
   );
   await db.channelState.upsert({ where: key(user.id, channelId), create: { userId: user.id, channelId, lastReadAt: now }, update: { lastReadAt: now, markedUnread: false } });
+  // Notifications de ce canal remises « non lues » à la main : lues elles aussi (sinon la pastille ne descendrait plus).
+  const flagged = await db.activityState.findMany({ where: { userId: user.id, read: false, dismissed: false }, select: { key: true }, take: 500 });
+  const ids = flagged.flatMap((f) => /^[mrp]-(.+)$/.exec(f.key)?.[1] ?? []);
+  if (ids.length) {
+    const here = new Set((await db.message.findMany({ where: { id: { in: ids }, channelId }, select: { id: true } })).map((m) => m.id));
+    const keys = flagged.map((f) => f.key).filter((k) => here.has(k.slice(2)));
+    if (keys.length) await db.activityState.updateMany({ where: { userId: user.id, key: { in: keys } }, data: { read: true } });
+  }
   return hadUnread;
 }
 

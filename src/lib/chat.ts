@@ -33,7 +33,7 @@ export async function unreadByConversation(userId: string) {
     SELECT m."conversationId", COUNT(*)::bigint AS n
     FROM "ChatMessage" m
     JOIN "ConversationMember" cm ON cm."conversationId" = m."conversationId" AND cm."userId" = ${userId}
-    WHERE m."authorId" <> ${userId} AND m."createdAt" > cm."lastReadAt" AND m."deletedAt" IS NULL AND m."kind" = 'message'
+    WHERE m."authorId" <> ${userId} AND m."createdAt" > cm."lastReadAt" AND (cm."historyFrom" IS NULL OR m."createdAt" >= cm."historyFrom") AND m."deletedAt" IS NULL AND m."kind" = 'message'
     GROUP BY m."conversationId"`);
   const map = new Map(rows.map((r) => [r.conversationId, Number(r.n)]));
   // « Marquer comme non lu » sans message reçu : la conversation compte comme 1 non lu.
@@ -49,11 +49,42 @@ export async function unreadMentionConversations(user: { id: string; name: strin
     FROM "ChatMessage" m
     JOIN "ConversationMember" cm ON cm."conversationId" = m."conversationId" AND cm."userId" = ${user.id}
     WHERE m."authorId" <> ${user.id} AND m."createdAt" > cm."lastReadAt" AND m."deletedAt" IS NULL AND m."kind" = 'message'
-
+      AND (cm."historyFrom" IS NULL OR m."createdAt" >= cm."historyFrom")
       AND m."body" ILIKE ${"%@" + user.name.replace(/[%_\\]/g, "") + "%"}
     LIMIT 500`);
   return new Set(rows.filter((r) => findGroupMentions(r.body, [user.name]).size > 0).map((r) => r.conversationId));
 }
+
+/**
+ * Messages antérieurs à l'historique partagé avec la personne (« Ne pas inclure l'historique ») : à exclure de toute
+ * liste de messages. S'utilise dans un `where` : `...(await hiddenHistory(userId))`.
+ */
+export async function hiddenHistory(userId: string): Promise<{ NOT?: { conversationId: string; createdAt: { lt: Date } }[] }> {
+  const limited = await db.conversationMember.findMany({ where: { userId, historyFrom: { not: null } }, select: { conversationId: true, historyFrom: true } });
+  return limited.length ? { NOT: limited.map((m) => ({ conversationId: m.conversationId, createdAt: { lt: m.historyFrom! } })) } : {};
+}
+
+/**
+ * Dernier message de chaque conversation, visible par la personne. Une recherche indexée par conversation : `take: 1`
+ * dans un `include` faisait lire à Prisma tout l'historique de toutes les conversations (audit du 28/12/2026).
+ */
+export async function lastMessages(conversationIds: string[], userId: string, opts: { withDeleted: boolean }) {
+  if (conversationIds.length === 0) return new Map<string, LastMessage>();
+  const ids = await db.$queryRaw<{ id: string }[]>(Prisma.sql`
+    SELECT x."id" FROM "ConversationMember" cm
+    CROSS JOIN LATERAL (
+      SELECT m."id" FROM "ChatMessage" m
+      WHERE m."conversationId" = cm."conversationId" AND m."kind" = 'message'
+        AND (cm."historyFrom" IS NULL OR m."createdAt" >= cm."historyFrom")
+        ${opts.withDeleted ? Prisma.empty : Prisma.sql`AND m."deletedAt" IS NULL`}
+      ORDER BY m."createdAt" DESC LIMIT 1
+    ) x
+    WHERE cm."userId" = ${userId} AND cm."conversationId" IN (${Prisma.join(conversationIds)})`);
+  const rows = await db.chatMessage.findMany({ where: { id: { in: ids.map((r) => r.id) } }, include: LAST_INCLUDE });
+  return new Map<string, LastMessage>(rows.map((m) => [m.conversationId, m]));
+}
+const LAST_INCLUDE = { author: { select: { id: true, name: true } }, files: { select: { mimeType: true }, take: 5 } } as const;
+type LastMessage = Prisma.ChatMessageGetPayload<{ include: typeof LAST_INCLUDE }>;
 
 /** Conversations par page dans la liste. */
 export const LIST_PAGE = 50;
@@ -67,13 +98,6 @@ export async function listConversations(user: { id: string; name: string }, opts
   const userId = user.id;
   const include = {
     members: { include: { user: { select: { id: true, name: true, avatarColor: true } } }, orderBy: { joinedAt: "asc" as const } },
-    // Dernier message, supprimé compris (l'aperçu indique alors « Ce message a été supprimé »).
-    messages: {
-      where: { kind: "message" },
-      orderBy: { createdAt: "desc" as const },
-      take: 1,
-      include: { author: { select: { id: true, name: true } }, files: { select: { mimeType: true }, take: 5 } },
-    },
   };
   const [page, unread, mentioned] = await Promise.all([
     db.conversation.findMany({
@@ -104,11 +128,13 @@ export async function listConversations(user: { id: string; name: string }, opts
       include,
     });
   }
+  // Dernier message, supprimé compris (l'aperçu indique alors « Ce message a été supprimé »).
+  const last = await lastMessages([...pageRows, ...extra].map((c) => c.id), userId, { withDeleted: true });
   const rows = [...pageRows, ...extra].flatMap((c) => {
     const me = c.members.find((m) => m.userId === userId);
     // Masquée : absente tant qu'aucun message n'est arrivé depuis.
     if (me?.hiddenAt && c.lastMessageAt <= me.hiddenAt) return [];
-    return [{ ...c, unread: unread.get(c.id) ?? 0, mention: mentioned.has(c.id), last: c.messages[0] ?? null, pinnedAt: me?.pinnedAt ?? null, mutedAt: me?.mutedAt ?? null, sectionId: me?.sectionId ?? null }];
+    return [{ ...c, unread: unread.get(c.id) ?? 0, mention: mentioned.has(c.id), last: last.get(c.id) ?? null, pinnedAt: me?.pinnedAt ?? null, mutedAt: me?.mutedAt ?? null, sectionId: me?.sectionId ?? null }];
   });
   // Épinglées en haut, dans l'ordre d'épinglage ; puis les autres par activité.
   const pinned = rows.filter((c) => c.pinnedAt).sort((a, b) => a.pinnedAt!.getTime() - b.pinnedAt!.getTime());

@@ -53,9 +53,14 @@ export async function POST(req: Request) {
   if ((asMessage || body) && !parentId && ann.kind !== "announcement" && !subject) return NextResponse.json({ error: SUBJECT_REQUIRED }, { status: 400 });
   if (files.length > 10) return NextResponse.json({ error: "10 fichiers maximum à la fois." }, { status: 400 });
 
-  const maxBytes = Number(process.env.MAX_UPLOAD_MB ?? 25) * 1024 * 1024;
+  const maxBytes = maxUploadMb() * 1024 * 1024;
   const tooBig = files.find((f) => f.size > maxBytes);
-  if (tooBig) return NextResponse.json({ error: `${tooBig.name} dépasse ${process.env.MAX_UPLOAD_MB ?? 25} Mo.` }, { status: 413 });
+  if (tooBig) return NextResponse.json({ error: `${tooBig.name} dépasse ${maxUploadMb()} Mo.` }, { status: 413 });
+
+  // Même envoi répété (la réponse s'était perdue) : la publication existe déjà.
+  const key = String(form.get("clientKey") ?? "");
+  const clientKey = /^[A-Za-z0-9-]{8,60}$/.test(key) ? key : null;
+  if (clientKey && (await db.message.count({ where: { authorId: userId, clientKey } }))) return NextResponse.json({ messageId: null, count: files.length });
 
   const storage = getStorage();
   const stored: { key: string; file: File }[] = [];
@@ -74,7 +79,7 @@ export async function POST(req: Request) {
 
   const result = await db.$transaction(async (tx) => {
     const message = asMessage || body
-      ? await tx.message.create({ data: { channelId, authorId: userId, body, html, parentId, subject, important, ackRequired: !parentId && form.get("ack") === "1", ...ann } })
+      ? await tx.message.create({ data: { clientKey, channelId, authorId: userId, body, html, parentId, subject, important, ackRequired: !parentId && form.get("ack") === "1", ...ann } })
       : null;
     await tx.file.createMany({
       data: stored.map(({ key, file }) => ({
@@ -95,7 +100,7 @@ export async function POST(req: Request) {
     const created = await db.message.findUnique({ where: { id: result.messageId } });
     if (created) {
       await indexLinks(created);
-      // Publier dans plusieurs canaux : les copies reprennent le texte (les pièces jointes restent dans le canal d'origine).
+      // Publier dans plusieurs canaux : les copies reprennent le texte et les pièces jointes.
       const also = String(form.get("alsoIn") ?? "").split(",").filter(Boolean);
       if (!parentId && also.length) await createCrossPosts(created, also, userId);
     }

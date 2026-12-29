@@ -5,7 +5,8 @@ import { db } from "@/lib/db";
 import { assertChannelAccess } from "@/lib/channel-access";
 import { requireUser } from "@/lib/session";
 import { POSITION_GAP, ensurePersonalProject, positionAt, requireLiveCard } from "@/lib/tasks";
-import { notifyComment, recordAction, subscribe } from "@/lib/task-events";
+import { requireChatMessageAccess } from "@/lib/chat";
+import { notifyCard, notifyComment, recordAction, subscribe } from "@/lib/task-events";
 import { getStorage } from "@/lib/storage";
 import { plainText } from "@/lib/emojis";
 import { UserError } from "@/lib/user-error";
@@ -90,10 +91,12 @@ export async function updateChecklistItem(itemId: string, data: { name?: string;
     if (data.assigneeId) {
       const ok = project.ownerId === data.assigneeId || project.managers.some((m) => m.userId === data.assigneeId) || board.members.some((m) => m.userId === data.assigneeId);
       if (!ok) throw new UserError("Cette personne n’a pas accès au tableau.");
+      if (!(await db.user.count({ where: { id: data.assigneeId, active: true } }))) throw new UserError("Ce compte est désactivé.");
     }
     patch.assigneeId = data.assigneeId || null;
   }
   await db.taskChecklistItem.update({ where: { id: item.id }, data: patch });
+  if (patch.assigneeId && patch.assigneeId !== item.assigneeId) await notifyCard({ cardId: card.id, actorId: user.id, type: "assignItem", to: [patch.assigneeId], data: { item: patch.name ?? item.name } });
   if (patch.done !== undefined && patch.done !== item.done) await recordAction(card.id, user.id, patch.done ? "completeItem" : "uncompleteItem", { item: item.name });
   refresh();
 }
@@ -210,7 +213,7 @@ export async function setCardCover(cardId: string, attachmentId: string | null) 
 /** Carte dans « Mes tâches », première liste (« À faire »), avec un lien vers le message d'origine. */
 export async function createTaskFromMessage(kind: "message" | "chat", id: string) {
   const user = await requireUser();
-  let title: string, text: string, href: string, label: string;
+  let title: string, text: string, href: string, label: string, sourceChannelId: string | null;
   if (kind === "message") {
     const msg = await db.message.findFirst({ where: { id, deletedAt: null }, include: { author: true, channel: { include: { team: true } } } });
     if (!msg) throw new UserError("Ce message n’existe plus.");
@@ -221,11 +224,14 @@ export async function createTaskFromMessage(kind: "message" | "chat", id: string
     title = msg.subject || text;
     href = `/t/${msg.channel.team.slug}/${msg.channel.slug}/fil/${msg.parentId ?? msg.id}`;
     label = `Message de ${msg.author.name} dans ${msg.channel.team.name} › ${msg.channel.name}`;
+    sourceChannelId = msg.sourceChannelId ?? msg.channelId;
   } else {
     const msg = await db.chatMessage.findFirst({ where: { id, deletedAt: null, conversation: { members: { some: { userId: user.id } } } }, include: { author: true } });
     if (!msg) throw new UserError("Ce message n’existe plus.");
+    await requireChatMessageAccess(msg, user.id); // historique non partagé (audit du 28/12/2026)
     text = plainText(msg.body);
     title = text;
+    sourceChannelId = msg.sourceChannelId;
     href = `/conversations/${msg.conversationId}`;
     label = `Message de ${msg.author.name} dans une conversation`;
   }
@@ -243,6 +249,7 @@ export async function createTaskFromMessage(kind: "message" | "chat", id: string
       description: text.length > name.length ? text.slice(0, 20000) : null,
       position: first ? first.position / 2 : POSITION_GAP,
       creatorId: user.id,
+      sourceChannelId,
       sourceUrl: href,
       sourceLabel: label,
     },

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { X } from "lucide-react";
 import { cancelScheduled, sendScheduledNow } from "@/lib/lotb-actions";
 import { safely } from "@/components/client/toast";

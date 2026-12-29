@@ -2,26 +2,30 @@
 
 import { useOptimistic, useState } from "react";
 import { createCustomField, deleteCustomField, setCustomFieldValue, updateCustomField } from "@/lib/task-actions";
-import { Popover, useAction } from "@/components/client/tasks/bits";
+import { ConflictNote, Popover, useAction, useServerField } from "@/components/client/tasks/bits";
 
 export type FieldData = { id: string; name: string; showOnCard: boolean; value: string };
 
 function FieldInput({ cardId, f }: { cardId: string; f: FieldData }) {
   const { run, error } = useAction();
-  const [v, setV] = useState(f.value);
+  const field = useServerField(f.value);
   return (
     <div className="min-w-0">
       <label className="mb-0.5 block text-xs font-semibold uppercase tracking-wider text-muted" htmlFor={`field-${f.id}`}>{f.name}</label>
       <input
         id={`field-${f.id}`}
-        value={v}
+        value={field.value}
         maxLength={2000}
-        onChange={(e) => setV(e.target.value)}
-        onBlur={() => v.trim() !== f.value && run(() => setCustomFieldValue(cardId, f.id, v))}
+        onChange={(e) => field.set(e.target.value)}
+        onBlur={() => {
+          const v = field.value.trim();
+          if (field.dirty) run(async () => { await setCustomFieldValue(cardId, f.id, v, field.base); field.saved(v); });
+        }}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
         placeholder="—"
         className="w-full rounded border border-line px-2 py-1 text-sm"
       />
+      <ConflictNote field={field} theirs={f.value} />
       {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
     </div>
   );

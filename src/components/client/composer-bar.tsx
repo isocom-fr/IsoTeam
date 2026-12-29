@@ -216,8 +216,10 @@ export function useFileDrop(add: (files: File[]) => void) {
 /** Aide de saisie sous la zone active (lot D3), selon le réglage « Entrée envoie le message ». */
 export function ComposerHint() {
   const { enterSends } = usePrefs();
+  // Place toujours réservée (audit du 28/12/2026) : son apparition décalait la barre et faisait rater le premier clic sur « Envoyer ».
+  // Écran tactile : pas de raccourcis clavier, pas d'aide.
   return (
-    <p className="hidden px-3 pb-1 text-right text-[11px] text-muted group-focus-within/composer:block" aria-hidden>
+    <p className="invisible px-3 pb-1 text-right text-[11px] text-muted group-focus-within/composer:visible pointer-coarse:hidden" aria-hidden>
       {enterSends ? "Maj+Entrée commence une nouvelle ligne." : "Ctrl+Entrée envoie le message."}
     </p>
   );

@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { channelMentionItems } from "@/lib/channel-data";
 import { plainText } from "@/lib/emojis";
 import { getChannelForUser, requireUser } from "@/lib/session";
+import { channelVisibleWhere } from "@/lib/channel-access";
 import { canWrite } from "@/lib/channel-policy";
 import { EmptyState, PageSkeleton } from "@/components/ui";
 import { ChannelHeader, channelLabel } from "@/components/channel-header";
@@ -92,7 +93,9 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
       : Promise.resolve([[], []] as const),
     // Publications dans plusieurs canaux : « Publié aussi dans … ».
     crossIds.length
-      ? db.message.findMany({ where: { crossPostId: { in: crossIds }, deletedAt: null }, select: { id: true, crossPostId: true, channel: { select: { name: true, isDefault: true, team: { select: { name: true } } } } } })
+      ? db.message.findMany({
+          // Seulement les canaux que cette personne peut voir : le nom d'un canal privé ou d'une équipe privée ne sort pas d'ici.
+          where: { crossPostId: { in: crossIds }, deletedAt: null, channel: { AND: [channelVisibleWhere(user.id), { team: { OR: [{ visibility: "PUBLIC" }, { memberships: { some: { userId: user.id } } }] } }] } }, select: { id: true, crossPostId: true, channel: { select: { name: true, isDefault: true, team: { select: { name: true } } } } } })
       : Promise.resolve([]),
     // Page suivante : l'ancre est l'activité de la PAGE-ième publication plus ancienne que la dernière affichée.
     oldest
@@ -116,7 +119,9 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
   if (unknown.length) for (const u of await db.user.findMany({ where: { id: { in: unknown } }, select: { id: true, name: true } })) authorNames.set(u.id, u.name.split(" ")[0]);
   const alsoIn = (t: { id: string; crossPostId: string | null }) =>
     t.crossPostId ? copies.filter((c) => c.crossPostId === t.crossPostId && c.id !== t.id).map((c) => `${c.channel.team.name} › ${channelLabel(c.channel)}`) : [];
-  const moreHref = older.length ? `${base}?${new URLSearchParams({ depuis: older.at(-1)!.createdAt.toISOString() })}` : null;
+  // Au plafond, la suite serait sans effet : la recherche prend le relais.
+  const full = threads.length >= MAX_WINDOW;
+  const moreHref = older.length && !full ? `${base}?${new URLSearchParams({ depuis: older.at(-1)!.createdAt.toISOString() })}` : null;
   // Réglage « plus anciennes d'abord » : même fenêtre (pagination du lot A), affichée du plus ancien au plus récent.
   const oldestFirst = user.channelOldestFirst;
   const ordered = oldestFirst ? [...threads].reverse() : threads;
@@ -126,9 +131,9 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
     <p className="rounded-lg border border-dashed border-line bg-white px-4 py-3 text-sm text-muted">Canal modéré : seuls les propriétaires de l’équipe peuvent y publier. Vous pouvez {canReply ? "répondre aux publications et " : ""}réagir.</p>
   ) : isMember && <NewPostCard channelId={channel.id} channelName={channelLabel(channel)} mentions={mentions} me={{ id: user.id, name: user.name, color: user.avatarColor }} />;
   const older_ = moreHref ? (
-    <LoadMore href={moreHref} label="Afficher les publications plus anciennes" />
+    <LoadMore key={moreHref} href={moreHref} label="Afficher les publications plus anciennes" />
   ) : (
-    threads.length > 0 && <p className="py-2 text-center text-xs text-muted">Début du canal</p>
+    threads.length > 0 && <p className="py-2 text-center text-xs text-muted">{full ? "Pour remonter plus loin, utilisez la recherche dans ce canal." : "Début du canal"}</p>
   );
 
   return (

@@ -9,12 +9,15 @@ import { db } from "@/lib/db";
 export async function forgetChannelsFor(userId: string, scope: { teamId: string } | { channelId: string }) {
   const channel = "teamId" in scope ? { teamId: scope.teamId } : { id: scope.channelId };
   const inScope = { message: { is: { channel } } };
+  // Équipe publique : ses canaux ordinaires restent lisibles sans en être membre, les éléments enregistrés aussi (audit du 28/12/2026).
+  const team = "teamId" in scope ? await db.team.findUnique({ where: { id: scope.teamId }, select: { visibility: true } }) : null;
+  const savedChannel = team?.visibility === "PUBLIC" ? { ...channel, visibility: "private" } : channel;
   await db.$transaction([
     db.channelState.deleteMany({ where: { userId, channel } }),
     db.channelFollow.deleteMany({ where: { userId, channel } }),
     db.threadFollow.deleteMany({ where: { userId, ...inScope } }),
     db.threadMute.deleteMany({ where: { userId, ...inScope } }),
     db.reminder.deleteMany({ where: { userId, sentAt: null, ...inScope } }),
-    db.savedItem.deleteMany({ where: { userId, ...inScope } }),
+    db.savedItem.deleteMany({ where: { userId, message: { is: { channel: savedChannel } } } }),
   ]);
 }

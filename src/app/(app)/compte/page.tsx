@@ -6,7 +6,7 @@ import { toHHMM } from "@/lib/mail/quiet";
 import { NotificationPrefs } from "@/components/client/notification-prefs";
 import { mailDriver } from "@/lib/mail/transport";
 import { EMAIL_KINDS, effectivePrefs, getPolicies } from "@/lib/mail/policy";
-import { ActionForm, ConfirmAction, SubmitButton } from "@/components/client/forms";
+import { ActionForm, ConfirmAction, SubmitButton, SafeForm } from "@/components/client/forms";
 import { logoutEverywhere } from "@/lib/actions";
 import { DevicePrefs } from "@/components/client/device-prefs";
 import { DEVICE_CHANNELS, getDevicePolicies, wantsDevice } from "@/lib/device-policy";
@@ -173,20 +173,20 @@ async function Account() {
                   <p className="text-sm text-muted">
                     Activé. Le nombre de mails non lus de votre boîte de réception Gmail s’affiche sur le raccourci Mail de la barre latérale (sur ordinateur). IsoTeams ne lit que ce compteur, jamais le contenu de vos mails.
                   </p>
-                  <form action={disconnectGmail}>
+                  <SafeForm action={disconnectGmail}>
                     <button className="text-xs text-muted underline hover:text-text">
                       {calendarEnabled() ? "Déconnecter mon compte Google (compteur de mails et agenda)" : "Déconnecter mon compte Google"}
                     </button>
-                  </form>
+                  </SafeForm>
                 </>
               ) : (
                 <>
                   <p className="text-sm text-muted">
                     Affichez le nombre de mails non lus de votre boîte de réception Gmail sur le raccourci Mail de la barre latérale. Google vous demandera une seule fois l’autorisation. IsoTeams ne lit que ce compteur, jamais le contenu de vos mails.
                   </p>
-                  <form action={connectGmail}>
+                  <SafeForm action={connectGmail}>
                     <button className="btn btn-primary">Afficher mes mails non lus</button>
-                  </form>
+                  </SafeForm>
                 </>
               )}
             </section>

@@ -1,7 +1,7 @@
 import { createReadStream, promises as fs } from "node:fs";
 import { Readable } from "node:stream";
 import path from "node:path";
-import type { StorageProvider } from "./types";
+import type { ByteRange, StorageProvider } from "./types";
 
 /** Writes files to a folder on disk. Default driver, needs no account. */
 export class LocalDiskStorage implements StorageProvider {
@@ -27,11 +27,11 @@ export class LocalDiskStorage implements StorageProvider {
     }
   }
 
-  async open(key: string) {
+  async open(key: string, range?: ByteRange) {
     const file = this.resolve(key);
     try {
       const st = await fs.stat(file);
-      return { stream: Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>, size: st.size };
+      return { stream: Readable.toWeb(createReadStream(file, range)) as ReadableStream<Uint8Array>, size: st.size };
     } catch {
       return null;
     }

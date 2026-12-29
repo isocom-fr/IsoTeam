@@ -3,7 +3,8 @@
 import dynamic from "next/dynamic";
 
 import { Switch } from "@/components/client/switch";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { setComposePrefs } from "@/lib/compose-actions";
 import { QUICK_REACTIONS, SKIN_TONES, withSkinTone } from "@/lib/emoji";
 import { Emoji } from "@/components/emoji";

@@ -1,9 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { BarChart3, Plus, X } from "lucide-react";
 import { createPoll, setPollClosed, votePoll } from "@/lib/poll-actions";
 import { POLL_MAX_OPTIONS } from "@/lib/poll-rules";
+import { errorText } from "@/lib/user-error";
+import { useOverlay } from "@/components/client/overlay";
 import type { PollView } from "@/lib/poll-view";
 
 /** Carte d'un sondage : vote (choix unique ou multiple), résultats en barres, votants (sauf anonyme), clôture. */
@@ -24,7 +27,7 @@ export function PollCard({ poll }: { poll: PollView }) {
     setMine(next);
     setError(null);
     start(async () => {
-      const res = await votePoll(poll.id, next);
+      const res = await votePoll(poll.id, next).catch((e) => ({ error: errorText(e, "Vote non enregistré. Vérifiez la connexion.") }));
       if (res.error) {
         setError(res.error);
         setMine(before);
@@ -94,14 +97,17 @@ export function PollDialog({ target, onClose }: { target: { conversationId: stri
   const [anonymous, setAnonymous] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  // Clic à côté : la fenêtre ne se ferme que si rien n'a été tapé.
+  const dirty = !!question.trim() || options.some((o) => o.trim());
+  useOverlay(true, onClose);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onMouseDown={(e) => e.target === e.currentTarget && !dirty && onClose()}>
       <form
         role="dialog"
         aria-modal="true"
         aria-label="Créer un sondage"
         className="w-full max-w-md space-y-3 rounded-xl border border-line bg-white p-5 text-text shadow-2xl"
-        onKeyDown={(e) => e.key === "Escape" && onClose()}
+
         onSubmit={(e) => {
           e.preventDefault();
           setError(null);

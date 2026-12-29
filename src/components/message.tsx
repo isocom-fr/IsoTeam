@@ -109,7 +109,14 @@ export function MessageItem({
   if (m.deletedAt)
     return (
       <div id={`msg-${m.id}`} className={root ? "px-4 py-4 sm:px-5" : "px-4 py-2.5 sm:px-5"}>
-        <DeletedNotice id={m.id} kind="message" deletedAt={m.deletedAt.toISOString()} label={root ? "Vous avez supprimé cette publication et ses réponses." : "Vous avez supprimé ce message."} />
+        <DeletedNotice id={m.id} kind="message" deletedAt={m.deletedAt.toISOString()} label={root ? "Vous avez supprimé cette publication. Les réponses de vos collègues restent." : "Vous avez supprimé ce message."} />
+      </div>
+    );
+  // Publication effacée dont le fil est gardé pour ses réponses (voir lib/deletion) : ni menu, ni réaction.
+  if (m.kind === "deleted")
+    return (
+      <div id={`msg-${m.id}`} className="px-4 py-4 text-[13px] italic text-muted sm:px-5">
+        {m.body} <span className="not-italic">({m.author.name}, <LocalTime iso={m.createdAt.toISOString()} />)</span>
       </div>
     );
   const src = m.authorId === viewerId ? editSource(m) : null;

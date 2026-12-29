@@ -18,7 +18,8 @@ import {
 import { bgImageKey, GRADIENTS, LABEL_COLORS } from "@/lib/task-colors";
 import { getStorage, logStorageError } from "@/lib/storage";
 import type { FormState } from "@/lib/actions";
-import { notifyCard, recordAction, subscribe } from "@/lib/task-events";
+import type { Prisma } from "@prisma/client";
+import { boardAudience, notifyCard, recordAction, subscribe } from "@/lib/task-events";
 import { UserError } from "@/lib/user-error";
 
 const refresh = () => revalidatePath("/taches", "layout");
@@ -74,6 +75,8 @@ export async function deleteProject(projectId: string) {
   const { project } = await requireProjectManager(projectId, user);
   if (project.ownerId) throw new UserError("Le projet personnel ne peut pas être supprimé.");
   const keys = await attachmentKeys({ card: { board: { projectId: project.id } } });
+  const bg = bgImageKey(project.background);
+  if (bg) keys.push(bg);
   await db.taskProject.delete({ where: { id: project.id } });
   await removeStoredFiles(keys);
   refresh();
@@ -151,6 +154,14 @@ export async function deleteBoard(boardId: string) {
   redirect(`/taches/p/${access.project.id}`);
 }
 
+/** Cartes et éléments de checklist qu'une personne perdrait en quittant ce tableau (annoncé avant de la retirer). */
+export async function boardMemberLoad(boardId: string, userId: string) {
+  const user = await requireUser();
+  const access = await getBoardAccess(boardId, user).catch(() => null);
+  if (!access?.manager) throw new UserError("Seuls les gestionnaires du projet gèrent les membres.");
+  return db.taskCardMember.count({ where: { userId, card: { boardId } } });
+}
+
 export async function setBoardMember(boardId: string, userId: string, role: "EDITOR" | "VIEWER" | null) {
   const user = await requireUser();
   const access = await getBoardAccess(boardId, user).catch(() => null);
@@ -190,8 +201,23 @@ async function listForEdit(listId: string) {
   return { user, list };
 }
 
-export async function updateList(listId: string, data: { name?: string; color?: string | null }) {
+/** Contenu réel d'une liste, archives, corbeille et cartes masquées par un filtre comprises. */
+export async function listContents(listId: string) {
   const { list } = await listForEdit(listId);
+  const [active, archived, trashed] = await Promise.all([
+    db.taskCard.count({ where: { listId: list.id, ...ACTIVE_CARD } }),
+    db.taskCard.count({ where: { listId: list.id, archivedAt: { not: null }, trashedAt: null } }),
+    db.taskCard.count({ where: { listId: list.id, trashedAt: { not: null } } }),
+  ]);
+  return { active, archived, trashed };
+}
+
+/** Valeur changée par quelqu'un d'autre depuis son affichage : on n'écrase pas son travail (audit du 28/12/2026). */
+const CONFLICT = "Quelqu’un a modifié ce texte pendant votre saisie. Rien n’a été écrasé : comparez les deux versions, puis enregistrez de nouveau.";
+
+export async function updateList(listId: string, data: { name?: string; color?: string | null }, expectedName?: string) {
+  const { list } = await listForEdit(listId);
+  if (data.name !== undefined && expectedName !== undefined && list.name !== expectedName) throw new UserError(CONFLICT);
   const patch: { name?: string; color?: string | null } = {};
   if (data.name !== undefined) {
     const n = clean(data.name, 120);
@@ -205,9 +231,14 @@ export async function updateList(listId: string, data: { name?: string; color?: 
 
 export async function deleteList(listId: string) {
   const { list } = await listForEdit(listId);
-  const keys = await attachmentKeys({ card: { listId: list.id } });
-  await db.taskList.delete({ where: { id: list.id } });
-  await removeStoredFiles(keys);
+  // Seulement une liste vide (audit du 28/12/2026) : la suppression effaçait aussi les cartes archivées, à la corbeille
+  // ou masquées par un filtre, sans les annoncer. La condition est revérifiée par la base au moment d'effacer.
+  const r = await db.taskList.deleteMany({ where: { id: list.id, cards: { none: {} } } });
+  if (r.count === 0) {
+    const c = await listContents(listId);
+    const parts = [c.active && `${c.active} carte${c.active > 1 ? "s" : ""} en cours`, c.archived && `${c.archived} archivée${c.archived > 1 ? "s" : ""}`, c.trashed && `${c.trashed} à la corbeille`].filter(Boolean);
+    throw new UserError(`« ${list.name} » contient encore ${parts.join(", ")}. Déplacez ou supprimez ces cartes et videz la corbeille avant de supprimer la liste.`);
+  }
   refresh();
 }
 
@@ -253,8 +284,22 @@ async function cardForEdit(cardId: string) {
   return { user, card, access };
 }
 
-export async function updateCard(cardId: string, data: { name?: string; description?: string; dueDate?: string | null; dueCompleted?: boolean }) {
-  const { card, user } = await cardForEdit(cardId);
+/** Carte à modifier : pas à la corbeille (il faut d'abord la restaurer). */
+async function liveCardForEdit(cardId: string) {
+  const r = await cardForEdit(cardId);
+  if (r.card.trashedAt) throw new UserError("Cette carte est à la corbeille : restaurez-la d’abord.");
+  return r;
+}
+
+/** Temps écoulé figé quand une carte sort du tableau : le chronomètre ne tourne plus dans les archives. */
+const stoppedClock = (card: { stopwatchStartedAt: Date | null; stopwatchTotal: number }) => ({
+  stopwatchStartedAt: null,
+  stopwatchTotal: card.stopwatchTotal + (card.stopwatchStartedAt ? Math.max(0, Math.floor((Date.now() - card.stopwatchStartedAt.getTime()) / 1000)) : 0),
+});
+
+/** `expected` : valeurs affichées quand la personne a commencé à écrire ; si elles ont changé depuis, l'enregistrement est refusé. */
+export async function updateCard(cardId: string, data: { name?: string; description?: string; dueDate?: string | null; dueCompleted?: boolean }, expected?: { name?: string; description?: string; dueDate?: string | null }) {
+  const { card, user } = await liveCardForEdit(cardId);
   const patch: { name?: string; description?: string | null; dueDate?: Date | null; dueCompleted?: boolean; dueRemindedAt?: Date | null } = {};
   if (data.name !== undefined) {
     const n = clean(data.name, 500);
@@ -275,7 +320,15 @@ export async function updateCard(cardId: string, data: { name?: string; descript
   if (data.dueCompleted !== undefined) patch.dueCompleted = Boolean(data.dueCompleted);
   // Nouvelle échéance : le rappel repartira.
   if (patch.dueDate !== undefined && patch.dueDate?.getTime() !== card.dueDate?.getTime()) patch.dueRemindedAt = null;
-  await db.taskCard.update({ where: { id: card.id }, data: patch });
+  // Comparaison faite par la base, dans la même écriture : deux enregistrements simultanés ne s'écrasent pas.
+  const unchanged: Prisma.TaskCardWhereInput[] = [];
+  if (expected?.name !== undefined && patch.name !== undefined) unchanged.push({ name: expected.name });
+  if (expected?.description !== undefined && patch.description !== undefined) unchanged.push(expected.description ? { description: expected.description } : { OR: [{ description: null }, { description: "" }] });
+  // Échéance saisie à la minute : comparée à la minute (une carte importée peut porter des secondes).
+  const minute = (d: Date | null) => (d ? Math.floor(d.getTime() / 60_000) : null);
+  if (expected?.dueDate !== undefined && patch.dueDate !== undefined && minute(expected.dueDate ? new Date(expected.dueDate) : null) !== minute(card.dueDate)) throw new UserError(CONFLICT);
+  const saved = await db.taskCard.updateMany({ where: { id: card.id, AND: unchanged }, data: patch });
+  if (saved.count === 0) throw new UserError(CONFLICT);
   if (patch.name && patch.name !== card.name) await recordAction(card.id, user.id, "rename", { from: card.name, to: patch.name });
   if (patch.dueDate !== undefined && patch.dueDate?.getTime() !== card.dueDate?.getTime())
     await recordAction(card.id, user.id, patch.dueDate ? "setDue" : "removeDue", patch.dueDate ? { due: patch.dueDate.toISOString() } : {});
@@ -284,9 +337,46 @@ export async function updateCard(cardId: string, data: { name?: string; descript
   refresh();
 }
 
+/** Ce qui suit une carte sur un autre tableau : personnes ayant accès, étiquettes et champs de même nom. */
+async function crossBoardPlan(cardId: string, toBoardId: string) {
+  const [audience, members, labels, values, targetLabels, targetFields] = await Promise.all([
+    boardAudience(toBoardId),
+    db.taskCardMember.findMany({ where: { cardId }, include: { user: { select: { name: true } } } }),
+    db.taskCardLabel.findMany({ where: { cardId }, include: { label: true } }),
+    db.taskCustomFieldValue.findMany({ where: { cardId }, include: { field: true } }),
+    db.taskLabel.findMany({ where: { boardId: toBoardId } }),
+    db.taskCustomField.findMany({ where: { boardId: toBoardId } }),
+  ]);
+  const allowed = new Set(audience.map((u) => u.id));
+  const same = (a: string | null, b: string | null) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+  const keptLabels: string[] = [];
+  const lost: string[] = members.filter((m) => !allowed.has(m.userId)).map((m) => `affectation de ${m.user.name}`);
+  for (const l of labels) {
+    const t = targetLabels.find((x) => same(x.name, l.label.name) && (x.name || x.color === l.label.color));
+    if (t) keptLabels.push(t.id);
+    else lost.push(`étiquette ${l.label.name ? `« ${l.label.name} »` : "sans nom"}`);
+  }
+  const keptValues: { fieldId: string; content: string }[] = [];
+  for (const v of values) {
+    const t = targetFields.find((x) => same(x.name, v.field.name));
+    if (t) keptValues.push({ fieldId: t.id, content: v.content });
+    else lost.push(`champ « ${v.field.name} » (${v.content.slice(0, 60)})`);
+  }
+  return { allowed, keptLabels: [...new Set(keptLabels)], keptValues: [...new Map(keptValues.map((v) => [v.fieldId, v])).values()], lost };
+}
+
+/** Annoncé avant de changer une carte de tableau (audit du 28/12/2026) : ce qu'elle perdrait. */
+export async function moveCardLosses(cardId: string, toBoardId: string) {
+  const { card, access, user } = await liveCardForEdit(cardId);
+  if (card.boardId === toBoardId) return [];
+  const target = await requireBoardEdit(toBoardId, user);
+  if (target.project.id !== access.project.id) throw new UserError("Une carte ne peut changer que de tableau du même projet.");
+  return (await crossBoardPlan(card.id, toBoardId)).lost;
+}
+
 /** Déplace une carte à l'index donné d'une liste, éventuellement sur un autre tableau du même projet. */
 export async function moveCard(cardId: string, toListId: string, index: number) {
-  const { user, card, access } = await cardForEdit(cardId);
+  const { user, card, access } = await liveCardForEdit(cardId);
   const list = await db.taskList.findUnique({ where: { id: toListId }, include: { board: true } });
   if (!list) throw new UserError("Cette liste n’existe plus.");
   const crossBoard = list.boardId !== card.boardId;
@@ -301,12 +391,14 @@ export async function moveCard(cardId: string, toListId: string, index: number) 
     pos = positionAt(others.map((_, i) => ({ position: (i + 1) * POSITION_GAP })), index)!;
   }
   if (crossBoard) {
-    // Les étiquettes et les membres sont propres à un tableau : on garde les membres qui ont accès au tableau cible.
-    const targetMembers = new Set((await db.taskBoardMember.findMany({ where: { boardId: list.boardId } })).map((m) => m.userId));
+    // Membres, étiquettes et champs sont propres à un tableau : on garde ceux qui existent aussi dans le tableau d'arrivée.
+    const plan = await crossBoardPlan(card.id, list.boardId);
     await db.$transaction([
       db.taskCardLabel.deleteMany({ where: { cardId: card.id } }),
       db.taskCustomFieldValue.deleteMany({ where: { cardId: card.id } }),
-      db.taskCardMember.deleteMany({ where: { cardId: card.id, userId: { notIn: [...targetMembers] } } }),
+      db.taskCardMember.deleteMany({ where: { cardId: card.id, userId: { notIn: [...plan.allowed] } } }),
+      db.taskCardLabel.createMany({ data: plan.keptLabels.map((labelId) => ({ cardId: card.id, labelId })) }),
+      db.taskCustomFieldValue.createMany({ data: plan.keptValues.map((v) => ({ ...v, cardId: card.id })) }),
       db.taskCard.update({ where: { id: card.id }, data: { listId: toListId, boardId: list.boardId, position: pos } }),
     ]);
   } else {
@@ -322,8 +414,8 @@ export async function moveCard(cardId: string, toListId: string, index: number) 
 }
 
 export async function duplicateCard(cardId: string) {
-  const { user, card } = await cardForEdit(cardId);
-  const full = await db.taskCard.findUniqueOrThrow({ where: { id: card.id }, include: { labels: true, members: true, checklists: { include: { items: true } } } });
+  const { user, card } = await liveCardForEdit(cardId);
+  const full = await db.taskCard.findUniqueOrThrow({ where: { id: card.id }, include: { fieldValues: true, labels: true, members: true, checklists: { include: { items: true } } } });
   const next = await db.taskCard.findFirst({ where: { listId: card.listId, position: { gt: card.position }, ...ACTIVE_CARD }, orderBy: { position: "asc" } });
   const copy = await db.taskCard.create({
     data: {
@@ -334,6 +426,8 @@ export async function duplicateCard(cardId: string) {
       dueDate: card.dueDate,
       position: next ? (card.position + next.position) / 2 : card.position + POSITION_GAP,
       creatorId: user.id,
+      fieldValues: { create: full.fieldValues.map((v) => ({ fieldId: v.fieldId, content: v.content })) },
+      sourceChannelId: card.sourceChannelId,
       labels: { create: full.labels.map((l) => ({ labelId: l.labelId })) },
       members: { create: full.members.map((m) => ({ userId: m.userId })) },
       checklists: {
@@ -355,14 +449,14 @@ export async function duplicateCard(cardId: string) {
 /** « Supprimer » met la carte à la corbeille du tableau ; elle reste restaurable jusqu'à sa suppression définitive. */
 export async function deleteCard(cardId: string) {
   const { card, user } = await cardForEdit(cardId);
-  await db.taskCard.update({ where: { id: card.id }, data: { trashedAt: new Date(), stopwatchStartedAt: null, stopwatchTotal: card.stopwatchTotal + (card.stopwatchStartedAt ? Math.floor((Date.now() - card.stopwatchStartedAt.getTime()) / 1000) : 0) } });
+  await db.taskCard.update({ where: { id: card.id }, data: { trashedAt: new Date(), ...stoppedClock(card) } });
   await recordAction(card.id, user.id, "trashCard");
   refresh();
 }
 
 export async function archiveCard(cardId: string) {
-  const { card, user } = await cardForEdit(cardId);
-  await db.taskCard.update({ where: { id: card.id }, data: { archivedAt: new Date() } });
+  const { card, user } = await liveCardForEdit(cardId);
+  await db.taskCard.update({ where: { id: card.id }, data: { archivedAt: new Date(), ...stoppedClock(card) } });
   await recordAction(card.id, user.id, "archiveCard");
   refresh();
 }
@@ -385,11 +479,14 @@ export async function purgeCard(cardId: string) {
   refresh();
 }
 
-export async function emptyTrash(boardId: string) {
+/** `upTo` : cartes affichées dans la corbeille au moment du clic ; celles jetées entre-temps par un collègue restent. */
+export async function emptyTrash(boardId: string, upTo?: string) {
   const user = await requireUser();
   await requireBoardEdit(boardId, user);
-  const keys = await attachmentKeys({ card: { boardId, trashedAt: { not: null } } });
-  const r = await db.taskCard.deleteMany({ where: { boardId, trashedAt: { not: null } } });
+  const limit = upTo ? new Date(upTo) : new Date();
+  const trashedAt = { not: null, lte: Number.isNaN(limit.getTime()) ? new Date() : limit };
+  const keys = await attachmentKeys({ card: { boardId, trashedAt } });
+  const r = await db.taskCard.deleteMany({ where: { boardId, trashedAt } });
   await removeStoredFiles(keys);
   refresh();
   return r.count;
@@ -398,9 +495,12 @@ export async function emptyTrash(boardId: string) {
 /** Archive toutes les cartes d'une liste (menu ⋯ de la liste). */
 export async function archiveListCards(listId: string) {
   const { list, user } = await listForEdit(listId);
-  const cards = await db.taskCard.findMany({ where: { listId: list.id, ...ACTIVE_CARD }, select: { id: true } });
+  const cards = await db.taskCard.findMany({ where: { listId: list.id, ...ACTIVE_CARD }, select: { id: true, stopwatchStartedAt: true, stopwatchTotal: true } });
   const now = new Date();
-  await db.taskCard.updateMany({ where: { id: { in: cards.map((c) => c.id) } }, data: { archivedAt: now } });
+  await db.$transaction([
+    db.taskCard.updateMany({ where: { id: { in: cards.map((c) => c.id) } }, data: { archivedAt: now } }),
+    ...cards.filter((c) => c.stopwatchStartedAt).map((c) => db.taskCard.update({ where: { id: c.id }, data: stoppedClock(c) })),
+  ]);
   await db.taskAction.createMany({ data: cards.map((c) => ({ cardId: c.id, userId: user.id, type: "archiveCard", data: {} })) });
   refresh();
   return cards.length;
@@ -409,7 +509,7 @@ export async function archiveListCards(listId: string) {
 /* ---------- Chronomètre ---------- */
 
 export async function setStopwatch(cardId: string, action: "start" | "stop" | "reset") {
-  const { card } = await cardForEdit(cardId);
+  const { card } = await liveCardForEdit(cardId);
   const elapsed = card.stopwatchStartedAt ? Math.max(0, Math.floor((Date.now() - card.stopwatchStartedAt.getTime()) / 1000)) : 0;
   const data =
     action === "start"
@@ -423,7 +523,7 @@ export async function setStopwatch(cardId: string, action: "start" | "stop" | "r
 
 /** Corrige le temps cumulé (format h:mm ou minutes). */
 export async function editStopwatch(cardId: string, value: string) {
-  const { card } = await cardForEdit(cardId);
+  const { card } = await liveCardForEdit(cardId);
   const m = /^\s*(\d{1,4})(?::([0-5]?\d))?(?::([0-5]?\d))?\s*$/.exec(value);
   if (!m) throw new UserError("Durée invalide : écrivez par exemple 1:30 (1 h 30).");
   const seconds = m[2] === undefined ? Number(m[1]) * 60 : Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0);
@@ -470,8 +570,12 @@ export async function deleteCustomField(fieldId: string) {
   refresh();
 }
 
-export async function setCustomFieldValue(cardId: string, fieldId: string, content: string) {
-  const { card } = await cardForEdit(cardId);
+export async function setCustomFieldValue(cardId: string, fieldId: string, content: string, expected?: string) {
+  const { card } = await liveCardForEdit(cardId);
+  if (expected !== undefined) {
+    const now = await db.taskCustomFieldValue.findUnique({ where: { cardId_fieldId: { cardId: card.id, fieldId } }, select: { content: true } });
+    if ((now?.content ?? "") !== expected) throw new UserError(CONFLICT);
+  }
   const f = await db.taskCustomField.findUnique({ where: { id: fieldId } });
   if (!f || f.boardId !== card.boardId) throw new UserError("Ce champ n’existe plus.");
   const v = String(content ?? "").trim().slice(0, 2000);
@@ -481,10 +585,11 @@ export async function setCustomFieldValue(cardId: string, fieldId: string, conte
 }
 
 export async function toggleCardMember(cardId: string, userId: string, on: boolean) {
-  const { card, access, user } = await cardForEdit(cardId);
+  const { card, access, user } = await liveCardForEdit(cardId);
   if (on) {
     const allowed = access.board.members.some((m) => m.userId === userId) || access.project.managers.some((m) => m.userId === userId) || access.project.ownerId === userId;
     if (!allowed) throw new UserError("Cette personne n’a pas accès au tableau.");
+    if (!(await db.user.count({ where: { id: userId, active: true } }))) throw new UserError("Ce compte est désactivé.");
     const existing = await db.taskCardMember.findUnique({ where: { cardId_userId: { cardId: card.id, userId } } });
     if (!existing) {
       await db.taskCardMember.create({ data: { cardId: card.id, userId } });
@@ -503,7 +608,7 @@ export async function toggleCardMember(cardId: string, userId: string, on: boole
 }
 
 export async function toggleCardLabel(cardId: string, labelId: string, on: boolean) {
-  const { card } = await cardForEdit(cardId);
+  const { card } = await liveCardForEdit(cardId);
   const label = await db.taskLabel.findUnique({ where: { id: labelId } });
   if (!label || label.boardId !== card.boardId) throw new UserError("Cette étiquette n’existe plus.");
   if (on) await db.taskCardLabel.upsert({ where: { cardId_labelId: { cardId: card.id, labelId } }, create: { cardId: card.id, labelId }, update: {} });

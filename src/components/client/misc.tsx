@@ -46,6 +46,20 @@ export function Presence() {
   return null;
 }
 
+/**
+ * Relit la page seulement si le serveur répond (audit du 28/12/2026) : sans réseau, Next recharge toute la page à la place,
+ * et le tableau de tâches était remplacé par « Pas de connexion Internet », saisie comprise.
+ */
+export async function refreshIfOnline(router: { refresh: () => void }) {
+  if (!navigator.onLine) return;
+  try {
+    const r = await fetch("/api/changements", { cache: "no-store" });
+    if (r.ok) router.refresh();
+  } catch {
+    /* serveur injoignable : on garde la page affichée */
+  }
+}
+
 const IDLE_AFTER_MS = 2 * 60_000; // sans clic, frappe, défilement ni toucher depuis 2 minutes
 const IDLE_EVERY_MS = 60_000; // rythme ralenti pendant l'inactivité
 
@@ -72,7 +86,7 @@ export function AutoRefresh({ ms = 10000, scope }: { ms?: number; /** Portée su
       // Glisser-déposer en cours (tableau de tâches) : pas de rechargement, la carte ne « saute » pas (audit du 23/12/2026).
       if (document.body.dataset.dragging) return;
       lastRefresh = Date.now();
-      router.refresh();
+      void refreshIfOnline(router);
     };
     const onInput = () => {
       const wasIdle = Date.now() - lastInput > IDLE_AFTER_MS;
@@ -126,6 +140,8 @@ export function LiveRefresh() {
             lastScope = scope;
             last = v;
           } else if (last !== null && v !== last) {
+            // Carte en cours de déplacement : le changement sera relu au tour suivant.
+            if (document.body.dataset.dragging) return;
             last = v;
             router.refresh();
           } else last = v;
@@ -288,7 +304,7 @@ export function FoldLong({ lines = 8, children }: { lines?: number; children: Re
 export function RefreshAfter({ ms, stamp }: { ms: number; stamp: string }) {
   const router = useRouter();
   useEffect(() => {
-    const t = setTimeout(() => router.refresh(), ms);
+    const t = setTimeout(() => void refreshIfOnline(router), ms);
     return () => clearTimeout(t);
   }, [ms, stamp, router]);
   return null;

@@ -1,7 +1,8 @@
 "use client";
 
 import { safely } from "@/components/client/toast";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { setListPref } from "@/lib/list-actions";
 import { Switch } from "@/components/client/switch";
 

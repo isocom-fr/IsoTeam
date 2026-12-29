@@ -1,6 +1,6 @@
 import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
-import { getStorage } from "@/lib/storage";
+import { serveFile } from "@/lib/file-response";
 import { requireCard } from "@/lib/tasks";
 
 /** Téléchargement d'une pièce jointe : réservé aux personnes qui voient le tableau. */
@@ -15,21 +15,5 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   } catch {
     return new Response("Not found", { status: 404 });
   }
-  // Envoi en flux (audit du 23/12/2026).
-  const data = await getStorage().open(a.storageKey);
-  if (!data) return new Response("File content missing", { status: 410 });
-  const mime = a.mimeType ?? "application/octet-stream";
-  const download = new URL(req.url).searchParams.get("download") === "1";
-  const risky = /html|xml|svg|javascript/.test(mime);
-  const disposition = download || (risky && !mime.startsWith("image/svg")) ? "attachment" : "inline";
-  return new Response(data.stream, {
-    headers: {
-      "Content-Type": mime,
-      ...(data.size !== null ? { "Content-Length": String(data.size) } : {}),
-      "Content-Disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(a.name)}`,
-      "Content-Security-Policy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
-      "X-Content-Type-Options": "nosniff",
-      "Cache-Control": "private, max-age=300",
-    },
-  });
+  return serveFile(req, { name: a.name, mimeType: a.mimeType ?? "application/octet-stream", storageKey: a.storageKey, size: a.size });
 }

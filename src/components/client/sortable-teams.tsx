@@ -1,7 +1,8 @@
 "use client";
 
 import { safely } from "@/components/client/toast";
-import { Children, isValidElement, useRef, useState, useTransition } from "react";
+import { Children, isValidElement, useRef, useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { reorderTeams } from "@/lib/channel-actions";
 
 /**

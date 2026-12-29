@@ -8,6 +8,7 @@ import { canWrite, policyError } from "@/lib/channel-policy";
 import { notifyChannelMessage, notifyChatMessage } from "@/lib/notify";
 import { normalizePoll, pollBody, validateVote } from "@/lib/poll-rules";
 import { refreshUi } from "@/lib/refresh-ui";
+import { withLock } from "@/lib/lock";
 
 type Target = { conversationId: string } | { channelId: string };
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -37,7 +38,7 @@ export async function createPoll(target: Target, raw: { question: string; option
       await tx.conversationMember.update({ where: { conversationId_userId: { conversationId, userId: user.id } }, data: { lastReadAt: now, seenAt: now, markedUnread: false } });
       return m;
     });
-    notifyChatMessage(conversationId, user.id, msg.body);
+    notifyChatMessage(conversationId, user.id, msg);
   } else {
     const channel = await db.channel.findUniqueOrThrow({ where: { id: target.channelId } });
     const membership = await requireMember(channel.teamId, user.id);
@@ -81,10 +82,11 @@ export async function votePoll(pollId: string, choices: number[]): Promise<{ err
   const options = Array.isArray(poll.options) ? poll.options : [];
   const v = validateVote(choices, options.length, poll.multiple);
   if (!v.choices) return { error: v.error };
-  await db.$transaction([
-    db.pollVote.deleteMany({ where: { pollId, userId: user.id } }),
-    ...(v.choices.length ? [db.pollVote.createMany({ data: v.choices.map((option) => ({ pollId, userId: user.id, option })) })] : []),
-  ]);
+  const list = v.choices;
+  await withLock(`vote:${pollId}:${user.id}`, async (tx) => {
+    await tx.pollVote.deleteMany({ where: { pollId, userId: user.id } });
+    if (list.length) await tx.pollVote.createMany({ data: list.map((option) => ({ pollId, userId: user.id, option })) });
+  });
   refresh();
   return {};
 }

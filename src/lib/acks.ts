@@ -10,6 +10,14 @@ import { isPrivate } from "@/lib/channel-access-rules";
 export const ACK_MAX_REMINDERS = 3;
 export const ACK_REMIND_EVERY_MS = 24 * 3600_000;
 
+const parisClock = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", weekday: "short", hour: "2-digit", hourCycle: "h23" });
+
+/** Heures d'envoi des rappels de lecture : du lundi au vendredi, de 9 h à 17 h 59 (heure de Paris). */
+export function workingHours(now: Date) {
+  const p = Object.fromEntries(parisClock.formatToParts(now).map((x) => [x.type, x.value]));
+  return p.weekday !== "Sat" && p.weekday !== "Sun" && Number(p.hour) >= 9 && Number(p.hour) < 18;
+}
+
 export async function ackAudience(channel: { id: string; teamId: string; visibility?: string | null }, authorId: string): Promise<string[]> {
   const rows = isPrivate(channel)
     ? await db.channelMember.findMany({ where: { channelId: channel.id, user: { active: true } }, select: { userId: true } })

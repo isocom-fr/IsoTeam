@@ -1,6 +1,6 @@
 import { Storage } from "@google-cloud/storage";
 import { Readable } from "node:stream";
-import type { StorageProvider } from "./types";
+import type { ByteRange, StorageProvider } from "./types";
 
 /**
  * Cloud Storage for Firebase / Google Cloud Storage.
@@ -30,11 +30,11 @@ export class GcsStorage implements StorageProvider {
     }
   }
 
-  async open(key: string) {
+  async open(key: string, range?: ByteRange) {
     const f = this.bucket.file(key);
     try {
       const [meta] = await f.getMetadata();
-      return { stream: Readable.toWeb(f.createReadStream()) as ReadableStream<Uint8Array>, size: meta.size === undefined ? null : Number(meta.size) };
+      return { stream: Readable.toWeb(f.createReadStream(range)) as ReadableStream<Uint8Array>, size: meta.size === undefined ? null : Number(meta.size) };
     } catch (e) {
       if ((e as { code?: number }).code === 404) return null;
       throw e;

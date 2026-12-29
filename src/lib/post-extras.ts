@@ -5,6 +5,8 @@ import { canWrite } from "@/lib/channel-policy";
 import { channelVisibleWhere } from "@/lib/channel-access-rules";
 import { notifyChannelMessage } from "@/lib/notify";
 import { extractLinks } from "@/lib/links";
+import { copyFiles } from "@/lib/file-copy";
+import { notifyAckRequest } from "@/lib/ack-notify";
 
 /** Champs d'annonce d'une nouvelle publication (lot C3) : titre obligatoire, sous-titre, couleur ou image du canal. */
 export async function announcementData(form: FormData, channelId: string, userId: string) {
@@ -37,7 +39,7 @@ export async function indexLinks(m: { id: string; channelId: string; html: strin
  * Seuls les canaux où la personne peut publier sont retenus (équipes dont elle est membre, canal non modéré ou propriétaire).
  */
 export async function createCrossPosts(
-  original: { id: string; channelId: string; body: string; html: string | null; subject: string | null; important: boolean; kind: string; headline: string | null; subheadline: string | null; bannerColor: string | null },
+  original: { id: string; channelId: string; body: string; html: string | null; subject: string | null; important: boolean; ackRequired: boolean; kind: string; headline: string | null; subheadline: string | null; bannerColor: string | null },
   channelIds: string[],
   userId: string,
 ) {
@@ -45,12 +47,15 @@ export async function createCrossPosts(
   if (!ids.length) return 0;
   const channels = await db.channel.findMany({
     where: { id: { in: ids }, team: { memberships: { some: { userId } } }, ...channelVisibleWhere(userId) },
-    select: { id: true, postPolicy: true, replyPolicy: true, team: { select: { memberships: { where: { userId }, select: { role: true } } } } },
+    select: { id: true, teamId: true, postPolicy: true, replyPolicy: true, team: { select: { memberships: { where: { userId }, select: { role: true } } } } },
   });
   const allowed = channels.filter((c) => canWrite(c, c.team.memberships[0]?.role, false));
   if (!allowed.length) return 0;
   await db.message.update({ where: { id: original.id }, data: { crossPostId: original.id } });
+  // Pièces jointes recopiées dans chaque canal (audit du 28/12/2026) : les droits de lecture diffèrent d'un canal à l'autre.
+  const files = await db.file.findMany({ where: { messageId: original.id }, orderBy: { createdAt: "asc" }, select: { name: true, mimeType: true, size: true, storageKey: true } });
   for (const c of allowed) {
+    const copied = await copyFiles(files, `${c.teamId}/${c.id}`);
     const copy = await db.message.create({
       data: {
         channelId: c.id,
@@ -59,6 +64,8 @@ export async function createCrossPosts(
         html: original.html,
         subject: original.subject,
         important: original.important,
+        ackRequired: original.ackRequired,
+        files: { create: copied.map((f) => ({ ...f, teamId: c.teamId, channelId: c.id, uploaderId: userId })) },
         kind: original.kind,
         headline: original.headline,
         subheadline: original.subheadline,
@@ -69,6 +76,7 @@ export async function createCrossPosts(
     });
     await indexLinks(copy);
     notifyChannelMessage(copy.id);
+    if (copy.ackRequired) notifyAckRequest(copy.id);
   }
   return allowed.length;
 }

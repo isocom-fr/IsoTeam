@@ -114,6 +114,8 @@ export function RichEditor({
           Enter: ({ editor }) => {
             if (suggestRef.current?.items.length || emojiRef.current?.items.length) return false;
             if (!enterSendsRef.current) return false;
+            // Téléphone, tablette : Entrée va à la ligne, comme dans Teams mobile ; le bouton envoie.
+            if (window.matchMedia("(pointer: coarse)").matches) return false;
             if (editor.isActive("listItem") || editor.isActive("codeBlock") || editor.isActive("table")) return false;
             submitRef.current();
             return true;
@@ -326,7 +328,7 @@ export function RichEditor({
             <li key={m.emoji + m.label} role="option" aria-selected={i === emojiSuggest.index}>
               <button
                 type="button"
-                onMouseDown={(e) => { e.preventDefault(); emojiSuggest.command(m); }}
+                onMouseDown={keep} onClick={() => { emojiSuggest.command(m); }}
                 className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm ${i === emojiSuggest.index ? "bg-navy-50" : "hover:bg-paper"}`}
               >
                 <Emoji e={m.emoji} size={20} />
@@ -342,7 +344,7 @@ export function RichEditor({
             <li key={m.id} role="option" aria-selected={i === suggest.index}>
               <button
                 type="button"
-                onMouseDown={(e) => { e.preventDefault(); suggest.command({ id: m.id, label: m.label }); }}
+                onMouseDown={keep} onClick={() => { suggest.command({ id: m.id, label: m.label }); }}
                 className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm ${i === suggest.index ? "bg-navy-50" : "hover:bg-paper"}`}
               >
                 {m.color ? (
@@ -392,7 +394,7 @@ function TableMenu({ editor, at, onClose }: { editor: Editor; at: { x: number; y
     <ul ref={ref} role="menu" aria-label="Tableau" style={{ position: "fixed", left, top, width: w }} className="z-50 rounded-lg border border-line bg-white py-1 text-sm shadow-xl">
       {items.map(([label, run, kbd], i) => (
         <li key={label} role="none" className={i === 4 ? "mt-1 border-t border-line pt-1" : ""}>
-          <button type="button" role="menuitem" className={`flex w-full items-center px-3 py-1.5 text-left hover:bg-paper ${i === 6 ? "text-red-700" : ""}`} onMouseDown={(e) => { e.preventDefault(); run(); onClose(); }}>
+          <button type="button" role="menuitem" className={`flex w-full items-center px-3 py-1.5 text-left hover:bg-paper ${i === 6 ? "text-red-700" : ""}`} onMouseDown={keep} onClick={() => { run(); onClose(); }}>
             <span className="flex-1">{label}</span>
             {kbd && <kbd className="ml-3 shrink-0 font-sans text-xs text-muted">{kbd}</kbd>}
           </button>
@@ -421,7 +423,7 @@ function TableGrid({ onPick }: { onPick: (rows: number, cols: number) => void })
               className={`h-5 w-5 rounded-sm border ${on ? "border-navy bg-navy-50" : "border-line"}`}
               onMouseEnter={() => setHover([r, c])}
               onFocus={() => setHover([r, c])}
-              onMouseDown={(e) => { e.preventDefault(); onPick(r, c); }}
+              onMouseDown={keep} onClick={() => { onPick(r, c); }}
             />
           );
         })}
@@ -430,6 +432,9 @@ function TableGrid({ onPick }: { onPick: (rows: number, cols: number) => void })
     </div>
   );
 }
+
+/** Le bouton ne prend pas le curseur (la sélection reste dans le texte) ; l'action part au clic, donc aussi au clavier. */
+const keep = (e: React.MouseEvent) => e.preventDefault();
 
 type Fmt = { key: string; label: string; icon: LucideIcon; run: (e: Editor) => void };
 const GROUPS: Fmt[][] = [
@@ -461,7 +466,7 @@ function Drop({ label, icon: Icon, children }: { label: string; icon: LucideIcon
   }, [open]);
   return (
     <div ref={ref} className="relative">
-      <button type="button" title={label} aria-label={label} aria-expanded={open} className={btn} onMouseDown={(e) => { e.preventDefault(); setOpen(!open); }}>
+      <button type="button" title={label} aria-label={label} aria-expanded={open} className={btn} onMouseDown={keep} onClick={() => { setOpen(!open); }}>
         <Icon size={18} strokeWidth={1.75} aria-hidden />
       </button>
       {/* Ouvert au-dessus : la zone de saisie est en bas de l'écran. */}
@@ -475,10 +480,10 @@ function Swatches({ colors, onPick, onClear, clearLabel }: { colors: readonly { 
     <div className="w-44">
       <div className="grid grid-cols-6 gap-1.5">
         {colors.map((c) => (
-          <button key={c.value} type="button" title={c.name} aria-label={c.name} className="h-6 w-6 rounded border border-line hover:scale-110" style={{ background: c.value }} onMouseDown={(e) => { e.preventDefault(); onPick(c.value); }} />
+          <button key={c.value} type="button" title={c.name} aria-label={c.name} className="h-6 w-6 rounded border border-line hover:scale-110" style={{ background: c.value }} onMouseDown={keep} onClick={() => { onPick(c.value); }} />
         ))}
       </div>
-      <button type="button" className="mt-2 w-full rounded px-2 py-1 text-left text-xs hover:bg-paper" onMouseDown={(e) => { e.preventDefault(); onClear(); }}>{clearLabel}</button>
+      <button type="button" className="mt-2 w-full rounded px-2 py-1 text-left text-xs hover:bg-paper" onMouseDown={keep} onClick={() => { onClear(); }}>{clearLabel}</button>
     </div>
   );
 }
@@ -494,7 +499,7 @@ function Toolbar({ editor, extra }: { editor: Editor; extra?: React.ReactNode })
       code: e.isActive("code") || e.isActive("codeBlock"),
     }) as Record<string, boolean>,
   });
-  const press = (fn: () => void) => (e: React.MouseEvent) => { e.preventDefault(); fn(); };
+  const press = (fn: () => void) => () => fn();
   const link = () => {
     if (editor.isActive("link")) {
       editor.chain().focus().extendMarkRange("link").unsetLink().run();
@@ -512,7 +517,7 @@ function Toolbar({ editor, extra }: { editor: Editor; extra?: React.ReactNode })
         <span key={i} className="flex items-center gap-0.5">
           {i > 0 && <Sep />}
           {g.map((f) => (
-            <button key={f.key} type="button" title={f.label} aria-label={f.label} aria-pressed={!!active?.[f.key]} className={btn} onMouseDown={press(() => f.run(editor))}>
+            <button key={f.key} type="button" title={f.label} aria-label={f.label} aria-pressed={!!active?.[f.key]} className={btn} onMouseDown={keep} onClick={press(() => f.run(editor))}>
               <f.icon size={18} strokeWidth={f.key === "bold" ? 2.6 : 1.75} aria-hidden />
             </button>
           ))}
@@ -530,7 +535,7 @@ function Toolbar({ editor, extra }: { editor: Editor; extra?: React.ReactNode })
           <ul className="w-36">
             {FONT_SIZES.map((f) => (
               <li key={f.name}>
-                <button type="button" className="w-full rounded px-2 py-1 text-left hover:bg-paper" style={{ fontSize: f.value ?? undefined }} onMouseDown={press(() => { if (f.value) editor.chain().focus().setFontSize(f.value).run(); else editor.chain().focus().unsetFontSize().run(); close(); })}>
+                <button type="button" className="w-full rounded px-2 py-1 text-left hover:bg-paper" style={{ fontSize: f.value ?? undefined }} onMouseDown={keep} onClick={press(() => { if (f.value) editor.chain().focus().setFontSize(f.value).run(); else editor.chain().focus().unsetFontSize().run(); close(); })}>
                   {f.name}
                 </button>
               </li>
@@ -539,13 +544,13 @@ function Toolbar({ editor, extra }: { editor: Editor; extra?: React.ReactNode })
         )}
       </Drop>
       <Sep />
-      <button type="button" title="Citation" aria-label="Citation" aria-pressed={!!active?.blockquote} className={btn} onMouseDown={press(() => editor.chain().focus().toggleBlockquote().run())}>
+      <button type="button" title="Citation" aria-label="Citation" aria-pressed={!!active?.blockquote} className={btn} onMouseDown={keep} onClick={press(() => editor.chain().focus().toggleBlockquote().run())}>
         <Quote size={18} strokeWidth={1.75} aria-hidden />
       </button>
-      <button type="button" title="Insérer un lien" aria-label="Insérer un lien" aria-pressed={!!active?.link} className={btn} onMouseDown={press(link)}>
+      <button type="button" title="Insérer un lien" aria-label="Insérer un lien" aria-pressed={!!active?.link} className={btn} onMouseDown={keep} onClick={press(link)}>
         <Link2 size={18} strokeWidth={1.75} aria-hidden />
       </button>
-      <button type="button" title="Code" aria-label="Code" aria-pressed={!!active?.code} className={btn} onMouseDown={press(() => (editor.state.selection.empty ? editor.chain().focus().toggleCodeBlock().run() : editor.chain().focus().toggleCode().run()))}>
+      <button type="button" title="Code" aria-label="Code" aria-pressed={!!active?.code} className={btn} onMouseDown={keep} onClick={press(() => (editor.state.selection.empty ? editor.chain().focus().toggleCodeBlock().run() : editor.chain().focus().toggleCode().run()))}>
         <SquareCode size={18} strokeWidth={1.75} aria-hidden />
       </button>
       <Drop label="Insérer un tableau" icon={TableIcon}>
@@ -561,7 +566,7 @@ function Toolbar({ editor, extra }: { editor: Editor; extra?: React.ReactNode })
         {(close) => {
           const opt = (label: string, Icon: LucideIcon, run: () => void, kbd?: string) => (
             <li key={label}>
-              <button type="button" className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-paper" onMouseDown={press(() => { run(); close(); })}>
+              <button type="button" className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-paper" onMouseDown={keep} onClick={press(() => { run(); close(); })}>
                 <Icon size={16} aria-hidden />
                 <span className="flex-1 text-left">{label}</span>
                 {kbd && <kbd className="font-sans text-xs text-muted">{kbd}</kbd>}
@@ -587,7 +592,7 @@ function Toolbar({ editor, extra }: { editor: Editor; extra?: React.ReactNode })
           );
         }}
       </Drop>
-      <button type="button" title="Ignorer le brouillon" aria-label="Ignorer le brouillon" className={`${btn} ml-auto`} onMouseDown={press(() => editor.chain().clearContent(true).focus().run())}>
+      <button type="button" title="Ignorer le brouillon" aria-label="Ignorer le brouillon" className={`${btn} ml-auto`} onMouseDown={keep} onClick={press(() => editor.chain().clearContent(true).focus().run())}>
         <Trash2 size={18} strokeWidth={1.75} aria-hidden />
       </button>
     </div>

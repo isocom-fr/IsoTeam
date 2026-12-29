@@ -1,7 +1,8 @@
 "use client";
 
 import { safely } from "@/components/client/toast";
-import { useOptimistic, useTransition } from "react";
+import { useOptimistic } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { Bell, BellOff, BellRing, Check } from "lucide-react";
 import { setChannelNotifLevel } from "@/lib/channel-actions";
 import { CHANNEL_NOTIF_LEVELS } from "@/lib/channel-notif";

@@ -37,7 +37,7 @@ export async function subscribe(cardId: string, userId: string) {
 type NotifyInput = {
   cardId: string;
   actorId: string;
-  type: "comment" | "mention" | "addMember" | "moveCard";
+  type: "comment" | "mention" | "addMember" | "moveCard" | "assignItem";
   /** Destinataires explicites ; sinon abonnés et membres de la carte */
   to?: string[];
   commentId?: string;

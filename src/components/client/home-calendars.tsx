@@ -1,7 +1,8 @@
 "use client";
 
 import { safely } from "@/components/client/toast";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useTransition } from "@/components/client/use-safe-transition";
 import { Settings2 } from "lucide-react";
 import { Popover } from "@/components/client/menu";
 import { setHomeHiddenCalendars } from "@/lib/calendar-actions";

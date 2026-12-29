@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { apiUser } from "@/lib/session";
 import { db } from "@/lib/db";
 import { getStorage, logStorageError } from "@/lib/storage";
-import { requireCard } from "@/lib/tasks";
+import { requireLiveCard } from "@/lib/tasks";
 import { recordAction } from "@/lib/task-events";
 import { slugify } from "@/lib/utils";
 
@@ -20,14 +20,14 @@ export async function POST(req: Request) {
   const cardId = String(form.get("cardId") ?? "");
   let access;
   try {
-    access = await requireCard(cardId, user, true);
+    access = await requireLiveCard(cardId, user, true);
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 403 });
   }
   const files = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
   if (files.length === 0) return NextResponse.json({ error: "Aucun fichier." }, { status: 400 });
   if (files.length > 10) return NextResponse.json({ error: "10 fichiers maximum à la fois." }, { status: 400 });
-  const maxMb = Number(process.env.MAX_UPLOAD_MB ?? 25);
+  const maxMb = maxUploadMb();
   const tooBig = files.find((f) => f.size > maxMb * 1024 * 1024);
   if (tooBig) return NextResponse.json({ error: `${tooBig.name} dépasse ${maxMb} Mo.` }, { status: 413 });
 
