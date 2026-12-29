@@ -82,3 +82,10 @@ env:
     secret: isoteams-database-url
   - variable: AUTH_SECRET
     secret: isoteams-auth-secret
+  # Clé qui chiffre les actions du site : toujours la même, pour qu'un onglet ouvert continue de fonctionner après une
+  # mise en ligne. Le secret isoteams-actions-key doit exister et être lisible par App Hosting, sinon le build échoue.
+  - variable: NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
+    secret: isoteams-actions-key
+    availability:
+      - BUILD
+      - RUNTIME

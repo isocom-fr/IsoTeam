@@ -1,6 +1,7 @@
 /**
  * Crée dans IsoTeams les comptes et les équipes de l'export Microsoft Teams (lot G) qui n'existent pas encore.
  * Données : scripts/data/teams-export-2026-12-21.json (tiré de TeamsList et UsersList, centre d'administration Teams).
+ * Ce fichier contient des noms et des adresses : il n'est plus dans le dépôt (29/12/2026), à déposer sur place avant de lancer.
  *
  * - Simulation par défaut : rien n'est écrit, le rapport dit ce qui serait créé. « --appliquer » pour écrire.
  * - Relançable : un compte existant (même adresse e-mail) ou une équipe existante (même nom) n'est pas touché.

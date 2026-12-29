@@ -46,3 +46,8 @@ next-env.d.ts
 
 *.zip
 *.bundle
+
+# Exports nominatifs (noms, adresses e-mail) : jamais dans le dépôt
+scripts/data/
+# Sauvegardes de la base
+*.dump

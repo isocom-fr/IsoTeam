@@ -41,7 +41,8 @@ Depuis Cloud Shell, `bash scripts/migrate-prod.sh` fait la même chose sans affi
 4. Fusionner dans `main` : le site se met à jour seul. L'inverse (le code avant la migration) met toutes les pages en erreur.
 
 ### Sauvegardes et retour en arrière
-- Sauvegarde manuelle avant une migration, avec `pg_dump` de la **même version majeure** que la base (18), à travers le tunnel : `pg_dump "$DATABASE_URL" --format=custom --file=isoteams-AAAA-MM-JJ.dump`. Restauration : `pg_restore --clean --if-exists --no-owner --dbname "$DATABASE_URL" fichier.dump`.
+- Le plus simple, depuis Cloud Shell : `bash scripts/sauvegarder-prod.sh` (sauvegarde dans `~/sauvegardes`, puis essai de restauration dans une base jetable).
+- À la main, avec `pg_dump` de la **même version majeure** que la base (18), à travers le tunnel : `pg_dump "$DATABASE_URL" --format=custom --file=isoteams-AAAA-MM-JJ.dump`. Restauration : `pg_restore --clean --if-exists --no-owner --dbname "$DATABASE_URL" fichier.dump`.
 - Sauvegardes automatiques et restauration à un instant donné : Console Google Cloud > SQL > instance > Sauvegardes. Pendant l'essai gratuit de Firebase SQL Connect, les activer met fin à l'essai : vérifier avant d'agir (https://firebase.google.com/docs/sql-connect/pricing).
 - Les fichiers déposés sont dans Cloud Storage, pas dans la base : activer la suppression réversible (« soft delete ») ou la gestion des versions sur le bucket.
 - Revenir à la version précédente du site : Console Firebase > App Hosting > Déploiements > Restaurer. Les migrations ne sont pas défaites ; elles sont écrites pour que l'ancien code continue de fonctionner.
