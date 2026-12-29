@@ -1,6 +1,7 @@
 import { bodyTooLarge } from "@/lib/upload-limit";
 import { systemMessage } from "@/lib/chat-system";
 import { NextResponse } from "next/server";
+import { imageSizeError } from "@/lib/image-size";
 import { db } from "@/lib/db";
 import { getStorage, logStorageError } from "@/lib/storage";
 import { apiUser } from "@/lib/session";
@@ -100,6 +101,8 @@ export async function POST(req: Request, { params }: Ctx) {
   const buf = Buffer.from(await file.arrayBuffer());
   const ext = imageType(buf);
   if (!ext) return NextResponse.json({ error: "Format non pris en charge (JPEG, PNG ou WebP)." }, { status: 415 });
+  const tooBig = await imageSizeError(buf, 2048);
+  if (tooBig) return NextResponse.json({ error: tooBig }, { status: 415 });
   const key = `photos/${kind}/${id}-${Date.now()}.${ext}`;
   await getStorage().put(key, buf, ext === "jpg" ? "image/jpeg" : `image/${ext}`);
   if (!(await save(kind, id, key))) {

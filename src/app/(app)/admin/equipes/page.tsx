@@ -28,7 +28,7 @@ async function Teams() {
                   {t.visibility === "PRIVATE" && <IconLock width={13} height={13} className="shrink-0 text-muted" />}
                 </span>
                 <span className="block truncate text-xs text-muted">
-                  {t._count.memberships} membre(s) · {t._count.channels} canal(aux) · Propriétaire(s) : {t.memberships.map((m) => m.user.name).join(", ") || "aucun"}
+                  {t._count.memberships} membre{t._count.memberships > 1 ? "s" : ""} · {t._count.channels} {t._count.channels > 1 ? "canaux" : "canal"} · {t.memberships.length > 1 ? "Propriétaires" : "Propriétaire"} : {t.memberships.map((m) => m.user.name).join(", ") || "aucun"}
                 </span>
               </span>
               <span className="shrink-0 text-sm text-navy">Gérer ›</span>

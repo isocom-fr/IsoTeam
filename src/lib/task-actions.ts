@@ -547,9 +547,16 @@ export async function createCustomField(boardId: string, name: string) {
   await requireBoardEdit(boardId, user);
   const n = clean(name, 80);
   if (!n) throw new UserError("Donnez un nom au champ.");
+  await assertFieldNameFree(boardId, n);
   const last = await db.taskCustomField.findFirst({ where: { boardId }, orderBy: { position: "desc" } });
   await db.taskCustomField.create({ data: { boardId, name: n, position: (last?.position ?? 0) + POSITION_GAP } });
   refresh();
+}
+
+/** Deux champs de même nom sur un tableau : on ne savait plus lequel remplir. */
+async function assertFieldNameFree(boardId: string, name: string, exceptId?: string) {
+  const same = await db.taskCustomField.count({ where: { boardId, name: { equals: name, mode: "insensitive" }, ...(exceptId ? { id: { not: exceptId } } : {}) } });
+  if (same) throw new UserError(`Le champ « ${name} » existe déjà sur ce tableau.`);
 }
 
 async function fieldForEdit(fieldId: string) {
@@ -566,6 +573,7 @@ export async function updateCustomField(fieldId: string, data: { name?: string; 
   if (data.name !== undefined) {
     const n = clean(data.name, 80);
     if (!n) throw new UserError("Donnez un nom au champ.");
+    await assertFieldNameFree(f.boardId, n, f.id);
     patch.name = n;
   }
   if (data.showOnCard !== undefined) patch.showOnCard = Boolean(data.showOnCard);
