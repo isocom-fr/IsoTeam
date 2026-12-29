@@ -46,6 +46,7 @@ Depuis Cloud Shell, `bash scripts/migrate-prod.sh` fait la même chose sans affi
 - Sauvegardes automatiques et restauration à un instant donné : Console Google Cloud > SQL > instance > Sauvegardes. Pendant l'essai gratuit de Firebase SQL Connect, les activer met fin à l'essai : vérifier avant d'agir (https://firebase.google.com/docs/sql-connect/pricing).
 - Les fichiers déposés sont dans Cloud Storage, pas dans la base : activer la suppression réversible (« soft delete ») ou la gestion des versions sur le bucket.
 - Revenir à la version précédente du site : Console Firebase > App Hosting > Déploiements > Restaurer. Les migrations ne sont pas défaites ; elles sont écrites pour que l'ancien code continue de fonctionner.
+- Alerte de panne : `bash scripts/alerte-prod.sh adresse@exemple.fr` depuis Cloud Shell. Google interroge `/api/sante` toutes les 5 minutes et envoie un e-mail si le site ou la base ne répond plus. Gratuit à ce rythme ; l'alerte devrait coûter environ 0,35 $ par mois à partir de septembre 2027 (https://cloud.google.com/stackdriver/pricing).
 - Couper la mise en ligne automatique : Console Firebase > App Hosting > Paramètres > Déploiement > déploiements automatiques.
 
 Le même tunnel sert pour `npm run admin:create` (§5). Ne jamais lancer `npm run db:exemple` sur la base de production.
