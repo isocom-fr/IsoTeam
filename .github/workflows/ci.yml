@@ -41,7 +41,7 @@ jobs:
       - name: Schéma et migrations identiques
         run: npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
         continue-on-error: true # index écrits à la main (recherche) : à lire, sans bloquer
-      - run: npm run typecheck
+      - run: npx next typegen && npm run typecheck
       - run: npm run lint
       - run: npm test
       - run: npm run build
