@@ -101,7 +101,7 @@ L'onglet **Agenda** affiche l'agenda Google de la personne connectée, en lectur
 Activation (une fois, par un administrateur) :
 1. SSO Google configuré (section précédente), écran de consentement **Interne**.
 2. Google Cloud Console > API et services > Bibliothèque : activer **Google Calendar API**.
-3. Écran de consentement OAuth > Accès aux données (ou « Champs d'application ») : ajouter `https://www.googleapis.com/auth/calendar.readonly`.
+3. Écran de consentement OAuth > Accès aux données (ou « Champs d'application ») : ajouter `https://www.googleapis.com/auth/calendar.events.readonly`, `https://www.googleapis.com/auth/calendar.calendarlist.readonly` et, pour les réunions et les réponses aux invitations, `https://www.googleapis.com/auth/calendar.events.owned`.
 4. Définir `GOOGLE_CALENDAR=true` et redéployer.
 
 Chacun clique ensuite une fois sur « Connecter mon agenda Google » dans l'onglet Agenda et accepte l'accès. Sécurité : seul l'accès en lecture est demandé ; le jeton de rafraîchissement est chiffré en base (AES-256-GCM, clé dérivée d'`AUTH_SECRET`) et n'est jamais envoyé au navigateur ; « Déconnecter mon agenda Google » le supprime et le révoque chez Google. Changer `AUTH_SECRET` oblige chacun à reconnecter son agenda. Un accès retiré côté Google (compte Google ou console d'administration Workspace) ramène simplement à l'écran de connexion.

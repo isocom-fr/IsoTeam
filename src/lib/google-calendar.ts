@@ -28,15 +28,20 @@ async function overQuota(res: Response) {
 }
 
 /** Agenda Google en lecture seule (actif si GOOGLE_CALENDAR=true et SSO Google configuré). */
-export const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
+// Droits réduits le 29/12/2026 : lire les événements et la liste des agendas, au lieu de tout l'agenda (réglages, partages…).
+export const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events.readonly";
+export const CALENDAR_LIST_SCOPE = "https://www.googleapis.com/auth/calendar.calendarlist.readonly";
+/** Anciens droits, plus larges : encore valables pour qui a connecté son agenda avant. */
+const OLD_CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
+const OLD_EVENTS_SCOPE = "https://www.googleapis.com/auth/calendar.events";
 export const calendarEnabled = () =>
   process.env.GOOGLE_CALENDAR === "true" && Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
 
 /**
  * Agenda en écriture (lot C6) : répondre aux invitations et créer des réunions Google Meet.
- * Droit calendar.events, demandé seulement si GOOGLE_CALENDAR_WRITE=true (apphosting.yaml) ; chacun l'accorde une fois.
+ * Droit calendar.events.owned (seulement les agendas dont la personne est propriétaire), demandé seulement si GOOGLE_CALENDAR_WRITE=true (apphosting.yaml) ; chacun l'accorde une fois.
  */
-export const CALENDAR_EVENTS_SCOPE = "https://www.googleapis.com/auth/calendar.events";
+export const CALENDAR_EVENTS_SCOPE = "https://www.googleapis.com/auth/calendar.events.owned";
 export const calendarWriteEnabled = () => calendarEnabled() && process.env.GOOGLE_CALENDAR_WRITE === "true";
 
 /** Compteur de mails non lus (droit gmail.labels, non sensible : libellés et compteurs, aucun contenu de mail). */
@@ -53,6 +58,7 @@ export const gmailEnabled = () =>
 export function extraScopes(withWrite = false, withMailPreview = false) {
   return [
     calendarEnabled() ? CALENDAR_SCOPE : null,
+    calendarEnabled() ? CALENDAR_LIST_SCOPE : null,
     withWrite && calendarWriteEnabled() ? CALENDAR_EVENTS_SCOPE : null,
     gmailEnabled() ? GMAIL_SCOPE : null,
     withMailPreview && gmailEnabled() ? GMAIL_METADATA_SCOPE : null,
@@ -104,7 +110,7 @@ type GoogleAccount = { refresh_token?: string; access_token?: string; expires_at
 export async function storeGoogleToken(userId: string, account: GoogleAccount) {
   const scope = account.scope ?? "";
   const granted = scope.split(" ");
-  if (!granted.includes(CALENDAR_SCOPE) && !granted.includes(GMAIL_SCOPE) && !granted.includes(CALENDAR_EVENTS_SCOPE)) return;
+  if (![CALENDAR_SCOPE, OLD_CALENDAR_SCOPE, GMAIL_SCOPE, CALENDAR_EVENTS_SCOPE, OLD_EVENTS_SCOPE].some((s) => granted.includes(s))) return;
   const expiresAt = account.expires_at ? new Date(account.expires_at * 1000) : null;
   const existing = await db.googleToken.findUnique({ where: { userId } });
   if (account.refresh_token) {
@@ -310,7 +316,7 @@ export async function disconnectCalendar(userId: string) {
 /** Droit d'écriture accordé par la personne (lot C6). */
 export async function hasCalendarWrite(userId: string) {
   const t = await db.googleToken.findUnique({ where: { userId }, select: { scope: true } });
-  return !!t?.scope?.split(" ").includes(CALENDAR_EVENTS_SCOPE);
+  return !!t?.scope?.split(" ").some((s) => s === CALENDAR_EVENTS_SCOPE || s === OLD_EVENTS_SCOPE);
 }
 
 async function gsend(userId: string, method: "POST" | "PATCH", path: string, params: Record<string, string>, body: unknown): Promise<unknown> {

@@ -67,7 +67,7 @@ env:
   - variable: AUTH_GOOGLE_SECRET
     secret: isoteams-google-client-secret
   # Agenda Google (lecture seule) : après avoir activé Google Calendar API et ajouté
-  # le champ calendar.readonly à l'écran de consentement (voir README).
+  # les champs calendar.events.readonly et calendar.calendarlist.readonly à l'écran de consentement (voir README).
   - variable: GOOGLE_CALENDAR
     value: "true"
   # Compteur de mails non lus (droit gmail.labels) : après avoir activé Gmail API et ajouté
@@ -75,7 +75,7 @@ env:
   - variable: GOOGLE_GMAIL
     value: "true"
   # Agenda en écriture (lot C6) : répondre aux invitations, créer des réunions Meet. Après avoir ajouté le champ
-  # calendar.events à l'écran de consentement OAuth ; chacun accorde la nouvelle autorisation depuis l'agenda.
+  # calendar.events.owned à l'écran de consentement OAuth ; chacun accorde la nouvelle autorisation depuis l'agenda.
   - variable: GOOGLE_CALENDAR_WRITE
     value: "true"
   # Responsable des agents IA : seul administrateur qui peut ouvrir ou élargir leur accès.
