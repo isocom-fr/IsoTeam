@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/session";
 import { formatParis } from "@/lib/utils";
 import { getMcpSettings, mcpUrl, onePerGrant, visibleTokensWhere } from "@/lib/mcp/core";
+import { isMcpOwner } from "@/lib/mcp/owner";
 import { mcpSetExclusions } from "@/lib/mcp-admin-actions";
 import { McpAccessControls, McpRevokeTokenButton, McpSwitch } from "@/components/client/mcp-admin";
 import { SubmitButton, SafeForm } from "@/components/client/forms";
@@ -13,7 +14,7 @@ export const metadata = { title: "Agents IA (MCP) · Administration" };
 const day = (d: Date) => formatParis(d, { day: "numeric", month: "short", year: "numeric" });
 
 async function Agents() {
-  await requireAdmin();
+  const owner = isMcpOwner((await requireAdmin()).email);
   const [settings, users, tokens, teams] = await Promise.all([
     getMcpSettings(),
     db.user.findMany({ where: { active: true, deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, title: true, mcpAccess: true } }),
@@ -35,8 +36,13 @@ async function Agents() {
           </p>
           <p className="text-xs text-muted">Adresse du serveur : <code className="rounded bg-panel px-1">{mcpUrl()}</code> · {settings.enabled ? "ouvert aux personnes autorisées" : "coupé : le serveur répond 404 à tout le monde"}</p>
         </div>
-        <McpSwitch enabled={settings.enabled} />
+        {(owner || settings.enabled) && <McpSwitch enabled={settings.enabled} />}
       </section>
+      {!owner && (
+        <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+          Seul le responsable des agents IA peut ouvrir l’accès, autoriser une personne ou lui donner des droits. Vous pouvez couper, retirer, révoquer et exclure.
+        </p>
+      )}
 
       <section className="card space-y-3 p-5">
         <div>
@@ -55,7 +61,7 @@ async function Agents() {
                     {u.mcpAccess!.visibility === "all" ? "toutes" : u.mcpAccess!.visibility === "selection" ? "sélection" : "aucune"}
                   </p>
                 </div>
-                <McpAccessControls userId={u.id} name={u.name} granted canPropose={u.mcpAccess!.canPropose} canManageTasks={u.mcpAccess!.canManageTasks} />
+                <McpAccessControls userId={u.id} name={u.name} granted owner={owner} canPropose={u.mcpAccess!.canPropose} canManageTasks={u.mcpAccess!.canManageTasks} />
               </div>
               {(byUser.get(u.id) ?? []).length > 0 && (
                 <ul className="space-y-1 rounded-md bg-panel p-2 text-sm">
@@ -72,14 +78,14 @@ async function Agents() {
             </li>
           ))}
         </ul>
-        {others.length > 0 && (
+        {owner && others.length > 0 && (
           <details className="rounded-lg border border-line p-3">
             <summary className="cursor-pointer text-sm font-medium">Autoriser une personne ({others.length} comptes actifs non autorisés)</summary>
             <ul className="mt-2 divide-y divide-line">
               {others.map((u) => (
                 <li key={u.id} className="flex items-center justify-between gap-2 py-2">
                   <span className="text-sm">{u.name}{u.title ? <span className="text-muted"> · {u.title}</span> : null}</span>
-                  <McpAccessControls userId={u.id} name={u.name} granted={false} canPropose={false} canManageTasks={false} />
+                  <McpAccessControls userId={u.id} name={u.name} granted={false} owner canPropose={false} canManageTasks={false} />
                 </li>
               ))}
             </ul>

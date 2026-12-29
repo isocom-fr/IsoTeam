@@ -78,6 +78,9 @@ env:
   # calendar.events à l'écran de consentement OAuth ; chacun accorde la nouvelle autorisation depuis l'agenda.
   - variable: GOOGLE_CALENDAR_WRITE
     value: "true"
+  # Responsable des agents IA : seul administrateur qui peut ouvrir ou élargir leur accès.
+  - variable: MCP_ADMIN_EMAIL
+    value: matthieu@iso-com.fr
   - variable: DATABASE_URL
     secret: isoteams-database-url
   - variable: AUTH_SECRET

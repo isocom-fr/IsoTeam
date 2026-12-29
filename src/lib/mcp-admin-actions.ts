@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/session";
 import { getMcpSettings, revokeAllMcp, revokeGrant } from "@/lib/mcp/core";
+import { isMcpOwner } from "@/lib/mcp/owner";
 import { UserError } from "@/lib/user-error";
 import { notifyInfo } from "@/lib/notify";
 
@@ -19,13 +20,23 @@ async function tellAdmins(actor: { id: string; name: string }, what: string) {
   notifyInfo(others.map((u) => u.id), { title: "Agents IA : réglage modifié", intro: `${actor.name} ${what}`, cta: "Voir les réglages", href: "/admin/agents" });
 }
 
+/**
+ * Ouvrir ou élargir l'accès des agents IA : réservé au responsable désigné (MCP_ADMIN_EMAIL, décision de Mat).
+ * Les autres administrateurs gardent ce qui protège : couper, retirer une personne, révoquer, exclure.
+ */
+async function requireMcpOwner() {
+  const admin = await requireAdmin();
+  if (!isMcpOwner(admin.email)) throw new UserError("Seul le responsable des agents IA peut ouvrir ou élargir cet accès.");
+  return admin;
+}
+
 const done = () => {
   revalidatePath("/admin/agents", "layout");
   revalidatePath("/compte");
 };
 
 export async function mcpSetEnabled(on: boolean) {
-  const admin = await requireAdmin();
+  const admin = on ? await requireMcpOwner() : await requireAdmin();
   const before = await getMcpSettings();
   await db.mcpSettings.upsert({ where: { id: 1 }, create: { id: 1, enabled: on }, update: { enabled: on } });
   if (before.enabled !== on) await audit({ actorId: admin.id, action: "mcp.enable", targetType: "mcp", before: { activé: before.enabled }, after: { activé: on } });
@@ -34,7 +45,7 @@ export async function mcpSetEnabled(on: boolean) {
 }
 
 export async function mcpGrant(userId: string) {
-  const admin = await requireAdmin();
+  const admin = await requireMcpOwner();
   const target = await db.user.findUnique({ where: { id: userId } });
   if (!target || !target.active || target.deletedAt) throw new UserError("Ce compte n’est pas actif.");
   const now = new Date();
@@ -60,7 +71,7 @@ export async function mcpRevoke(userId: string) {
 }
 
 export async function mcpSetRights(userId: string, rights: { canPropose?: boolean; canManageTasks?: boolean }) {
-  const admin = await requireAdmin();
+  const admin = rights.canPropose || rights.canManageTasks ? await requireMcpOwner() : await requireAdmin();
   const access = await db.mcpAccess.findUnique({ where: { userId }, include: { user: { select: { name: true } } } });
   if (!access || access.revokedAt) throw new UserError("Autorisez d’abord cette personne.");
   const data: { canPropose?: boolean; canManageTasks?: boolean } = {};
@@ -92,6 +103,7 @@ export async function mcpSetExclusions(fd: FormData) {
   const before = await getMcpSettings();
   const excludedTeamIds = teams.map((t) => t.id);
   const excludedChannelIds = channels.map((c) => c.id);
+  if (before.excludedTeamIds.some((id) => !excludedTeamIds.includes(id)) || before.excludedChannelIds.some((id) => !excludedChannelIds.includes(id))) await requireMcpOwner();
   await db.mcpSettings.upsert({ where: { id: 1 }, create: { id: 1, excludedTeamIds, excludedChannelIds }, update: { excludedTeamIds, excludedChannelIds } });
   await audit({
     actorId: admin.id,
