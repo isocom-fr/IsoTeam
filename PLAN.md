@@ -84,7 +84,7 @@ Note : « Teams » est aussi le nom d'un produit Microsoft ; faire vérifier le 
 | `/admin/equipes`, `/admin/equipes/[id]` | Toutes les équipes (privées comprises) : membres, rôles, visibilité |
 | `/compte` | Notifications par e-mail, changer son mot de passe |
 | `/admin/liens` | Raccourcis de la barre latérale (Mail, Tâches, Production…) : nom, URL, icône, ordre, affichage |
-| `/teams` | Mes équipes + équipes publiques à rejoindre |
+| `/teams` | Mes équipes (privées par défaut) + équipes publiques à rejoindre, s’il y en a |
 | `/teams/new` | Créer une équipe |
 | `/t/[team]` | Vue d'équipe : canaux, membres |
 | `/t/[team]/[channel]` | Publications : nouvelle publication avec objet, « Ouvrir N réponses », 2 dernières réponses, répondre, réactions, mentions |

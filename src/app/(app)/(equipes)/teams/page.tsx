@@ -46,7 +46,7 @@ async function TeamsContent() {
 
       {mine.length === 0 ? (
         <EmptyState title="Vous n’êtes dans aucune équipe" action={user.role === "ADMIN" ? <Link href="/teams/new" className="btn btn-primary">Créer une équipe</Link> : undefined}>
-          {user.role === "ADMIN" ? "Créez-en une pour votre pôle, ou rejoignez une équipe publique ci-dessous." : "Rejoignez une équipe publique ci-dessous, ou demandez à un administrateur de vous donner accès à celle de votre pôle."}
+          {user.role === "ADMIN" ? "Créez-en une pour votre pôle." : "Demandez à un administrateur ou au responsable de votre pôle de vous ajouter à son équipe."}
         </EmptyState>
       ) : (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

@@ -174,7 +174,7 @@ model Team {
   /// Image de l'équipe (clé dans le stockage de fichiers) et date de mise à jour
   photoKey    String?
   photoAt     DateTime?
-  visibility  TeamVisibility @default(PUBLIC)
+  visibility  TeamVisibility @default(PRIVATE)
   createdAt   DateTime       @default(now())
   createdById String
   createdBy   User           @relation("TeamCreator", fields: [createdById], references: [id])

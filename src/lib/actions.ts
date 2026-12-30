@@ -137,7 +137,8 @@ async function uniqueTeamSlug(name: string) {
 const teamSchema = z.object({
   name: z.string().trim().min(2, "Donnez un nom à l’équipe.").max(50),
   description: z.string().trim().max(200).optional(),
-  visibility: z.enum(["PUBLIC", "PRIVATE"]).default("PUBLIC"),
+  // Privée par défaut (décision du 30/12/2026) : qui n'est pas membre ne voit pas l'équipe et ne télécharge rien.
+  visibility: z.enum(["PUBLIC", "PRIVATE"]).default("PRIVATE"),
 });
 
 export async function createTeam(_: FormState, formData: FormData): Promise<FormState> {

@@ -78,14 +78,14 @@ async function main() {
   const teams = data.teams.filter((t) => !existingTeams.has(fold(t.name)));
   console.log(`\nÉquipes : ${data.teams.length} dans l'export, ${data.teams.length - teams.length} déjà présentes, ${teams.length} à créer.`);
   for (const t of teams) {
-    console.log(`  + ${t.name} (${t.visibility === "PRIVATE" ? "privée" : "publique"}, ${t.standardChannels} canaux et ${t.privateChannels} canaux privés dans Teams, ${t.members} membres)`);
+    console.log(`  + ${t.name} (privée${t.visibility === "PRIVATE" ? "" : ", publique dans Teams"}, ${t.standardChannels} canaux et ${t.privateChannels} canaux privés dans Teams, ${t.members} membres)`);
     if (!APPLY) continue;
     await db.team.create({
       data: {
         name: t.name,
         slug: await uniqueSlug(t.name),
         description: t.description?.slice(0, 200) || null,
-        visibility: t.visibility,
+        visibility: "PRIVATE", // toujours, même publique dans Teams (décision du 30/12/2026)
         color: TEAM_COLORS[Math.floor(Math.random() * TEAM_COLORS.length)],
         createdById: admin.id,
         memberships: { create: { userId: admin.id, role: "OWNER" } },
