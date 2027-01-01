@@ -32,6 +32,8 @@ export function useDismiss(open: boolean, close: () => void, ref: React.RefObjec
     };
     const onScroll = (e: Event) => {
       if (ref.current?.contains(e.target as Node)) return;
+      // Défilement d'une autre zone (les messages se recalent pendant un clic droit dans la liste) : ce menu ne bouge pas, il reste ouvert.
+      if (ref.current && !(e.target as Node).contains(ref.current)) return;
       if (Date.now() - openedAt < SCROLL_GRACE_MS && earlyRef.current) earlyRef.current();
       else closeRef.current();
     };
