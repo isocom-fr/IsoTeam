@@ -720,14 +720,24 @@ export async function toggleChatReaction(messageId: string, emoji: string) {
 
 /** Marque la conversation comme lue jusqu'au dernier message affiché (et alimente les confirmations de lecture). */
 export async function markConversationRead(conversationId: string, until?: string | null) {
+  if (await readConversation(conversationId, until)) refreshAll();
+}
+
+/** Message arrivé dans la conversation affichée jusqu'à sa fin : lue, et page relue, en une seule demande (voir LiveRefresh). */
+export async function readAndRefresh(conversationId: string) {
+  await readConversation(conversationId);
+  refreshAll();
+}
+
+async function readConversation(conversationId: string, until?: string | null) {
   const user = await requireUser();
   const m = await db.conversationMember.findUnique({ where: { conversationId_userId: { conversationId, userId: user.id } } });
-  if (!m) return;
+  if (!m) return false;
   // Page ancienne de l'historique (audit du 28/12/2026) : les messages plus récents, pas affichés, restent non lus.
   const limit = until ? new Date(until) : null;
   const last = await db.chatMessage.findFirst({ where: { conversationId, deletedAt: null, ...(limit && !Number.isNaN(limit.getTime()) ? { createdAt: { lte: limit } } : {}) }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
   const upTo = last && last.createdAt > m.lastReadAt ? last.createdAt : null;
-  if (!upTo && !m.markedUnread && (!last || last.createdAt <= m.seenAt)) return;
+  if (!upTo && !m.markedUnread && (!last || last.createdAt <= m.seenAt)) return false;
   await db.conversationMember.update({
     where: { id: m.id },
     data: {
@@ -736,7 +746,7 @@ export async function markConversationRead(conversationId: string, until?: strin
       ...(last && last.createdAt > m.seenAt ? { seenAt: last.createdAt } : {}),
     },
   });
-  refreshAll();
+  return true;
 }
 
 /**

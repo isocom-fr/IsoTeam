@@ -54,18 +54,20 @@ async function Followed({ searchParams }: PageProps<"/suivies">) {
             lastActivityAt: true,
             channelId: true,
             channel: { select: { name: true, isDefault: true, slug: true, team: { select: { id: true, name: true, color: true, slug: true } } } },
-            _count: { select: { replies: { where: { deletedAt: null } } } },
             replies: { where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 1, select: { body: true, createdAt: true, authorId: true, author: { select: { name: true } } } },
           },
         })
       : Promise.resolve([]),
     db.channelState.findMany({ where: { userId: user.id }, select: { channelId: true, lastReadAt: true } }),
   ]);
+  // Nombre de réponses des fils affichés seulement (un `_count` dans la requête comptait celles de tout l'historique).
+  const replyCounts = roots.length ? await db.message.groupBy({ by: ["parentId"], where: { parentId: { in: roots.map((r) => r.id) }, deletedAt: null }, _count: { _all: true } }) : [];
+  const repliesOf = new Map(replyCounts.map((c) => [c.parentId, c._count._all]));
   const readAt = new Map(states.map((s) => [s.channelId, s.lastReadAt]));
   const rows = roots.map((r) => {
     const last = r.replies[0];
     const read = readAt.get(r.channelId);
-    return { ...r, last, unread: !!last && last.authorId !== user.id && (!read || last.createdAt > read) };
+    return { ...r, _count: { replies: repliesOf.get(r.id) ?? 0 }, last, unread: !!last && last.authorId !== user.id && (!read || last.createdAt > read) };
   });
   const shown = unreadOnly ? rows.filter((r) => r.unread) : rows;
   const href = (p: { filtre?: string | null; fil?: string | null }) => {

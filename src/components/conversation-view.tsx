@@ -14,7 +14,7 @@ import { todayAbsences, withAbsence } from "@/lib/absences";
 import { pollInclude, pollView } from "@/lib/poll-view";
 import { PollCard } from "@/components/client/poll";
 import { currentStatus } from "@/lib/status";
-import { effectivePresence, PRESENCES, typingNames } from "@/lib/presence";
+import { effectivePresence, PRESENCES } from "@/lib/presence";
 import { MuteToggle } from "@/components/client/lotb";
 import { ConversationSearch, GroupTitle } from "@/components/client/conversation-tools";
 import { ConversationHeaderMenu } from "@/components/client/chat";
@@ -27,8 +27,10 @@ import { ChatComposer } from "@/components/client/chat-composer";
 import { ProposalSlot } from "@/components/proposals";
 import { ChatBubble, DeletedNotice } from "@/components/client/message-actions";
 import { Reactions } from "@/components/client/reactions";
-import { AutoRefresh, LocalTime, RefreshAfter } from "@/components/client/misc";
+import { AutoRefresh, LocalTime } from "@/components/client/misc";
+import { TypingLine } from "@/components/client/typing-line";
 import { ConversationScroller, LoadMore, UnreadMarks } from "@/components/client/history";
+import { scopeStamp } from "@/lib/changes";
 import { historyWindow, MAX_WINDOW } from "@/lib/history";
 
 const GROUP_MS = 5 * 60 * 1000;
@@ -66,6 +68,7 @@ export async function ConversationView({
   shared?: { type: SharedType; q: string };
 }) {
   const user = await requireUser();
+  const stamp = await scopeStamp(user.id, `c:${id}`); // avant les messages
   const conv = await getConversationForUser(id, user.id);
   // Conversation masquée rouverte (recherche, Ctrl+K, lien) : elle revient dans la liste.
   // Sauf dans les secondes qui suivent « Masquer » : la page encore ouverte se recharge une dernière fois.
@@ -108,7 +111,6 @@ export async function ConversationView({
   const subtitle = conv.isGroup
     ? `${conv.members.filter((m) => m.user.active).length} participants`
     : [otherUser && otherUser.id !== user.id ? PRESENCES[effectivePresence(otherUser)].label : null, otherStatus?.locationLabel, otherStatus?.message ? `« ${otherStatus.message} »` : null, others[0]?.title].filter(Boolean).join(" · ");
-  const typing = typingNames(conv.members, user.id);
   // Statuts que leurs auteurs veulent montrer à qui leur écrit (lot C4, « Afficher quand des personnes m'écrivent »).
   const writeStatuses = conv.members
     .filter((m) => m.userId !== user.id && m.user.statusShowOnWrite)
@@ -147,14 +149,14 @@ export async function ConversationView({
     <div data-conv-detail className="flex min-h-0 flex-1 flex-col">
       {/* En-tête de 60 px sur le fond de la zone des messages, titre 18 px gras (lot D5). */}
       <div className="flex h-[60px] shrink-0 items-center gap-3 bg-canvas px-3 sm:px-5">
-        <Link href={backHref} className="rounded p-1 text-muted hover:bg-black/5 md:hidden" aria-label={backLabel}><IconBack width={20} height={20} /></Link>
+        <Link prefetch={false} href={backHref} className="rounded p-1 text-muted hover:bg-black/5 md:hidden" aria-label={backLabel}><IconBack width={20} height={20} /></Link>
         <ConvAvatar isGroup={conv.isGroup} others={others} size={32} card photoId={conv.photoAt ? `${conv.id}?v=${conv.photoAt.getTime()}` : null} />
         <div className="min-w-0 flex-1">
           {conv.isGroup ? <GroupTitle conversationId={conv.id} title={title} custom={conv.title} /> : <h2 className="truncate text-[18px] font-bold">{title}</h2>}
           {subtitle && <p className="truncate text-xs text-muted">{subtitle}</p>}
         </div>
         {openHref && (
-          <Link href={openHref} className="hidden shrink-0 rounded px-2 py-1 text-sm text-navy hover:bg-black/5 sm:block">
+          <Link prefetch={false} href={openHref} className="hidden shrink-0 rounded px-2 py-1 text-sm text-navy hover:bg-black/5 sm:block">
             Ouvrir dans Conversation
           </Link>
         )}
@@ -182,7 +184,7 @@ export async function ConversationView({
               ["partage", "Partagé", `/conversations/${conv.id}/partage`],
             ] as const
           ).map(([k, label, h]) => (
-            <Link key={k} href={h} aria-current={tab === k ? "page" : undefined} className={`-mb-px border-b-[3px] pb-2 pt-1 ${tab === k ? "border-navy font-semibold text-text" : "border-transparent text-muted hover:text-text"}`}>
+            <Link prefetch={false} key={k} href={h} aria-current={tab === k ? "page" : undefined} className={`-mb-px border-b-[3px] pb-2 pt-1 ${tab === k ? "border-navy font-semibold text-text" : "border-transparent text-muted hover:text-text"}`}>
               {label}
             </Link>
           ))}
@@ -296,7 +298,7 @@ export async function ConversationView({
           {newerHref && (
             <div className="mt-3 flex flex-wrap justify-center gap-2">
               <LoadMore key={newerHref} href={newerHref} label="Messages plus récents" auto={false} />
-              <Link href={base} className="rounded-md px-3 py-1.5 text-sm font-semibold text-navy hover:bg-black/5">Aller au plus récent</Link>
+              <Link prefetch={false} href={base} className="rounded-md px-3 py-1.5 text-sm font-semibold text-navy hover:bg-black/5">Aller au plus récent</Link>
             </div>
           )}
           <UnreadMarks key={conv.id} readAt={me?.lastReadAt?.toISOString() ?? null} mode="first" />
@@ -307,9 +309,7 @@ export async function ConversationView({
       <div className="shrink-0 bg-canvas px-3 pb-3 pt-1 sm:px-6">
         {/* Zone de saisie centrée, 750 px au plus, alignée sur la colonne des messages (lot D5). */}
         <div className="mx-auto max-w-[750px]">
-          <p className="h-5 px-1 text-xs italic text-muted" aria-live="polite">
-            {typing.length > 0 && `${typing.join(", ")} ${typing.length > 1 ? "sont" : "est"} en train d’écrire…`}
-          </p>
+          <TypingLine />
           {writeStatuses.map((s) => (
             <p key={s.name} className="mb-1 flex items-start gap-2 rounded-md border border-line bg-card px-3 py-1.5 text-xs">
               <span aria-hidden="true">💬</span>
@@ -351,9 +351,7 @@ export async function ConversationView({
       <MarkRead conversationId={conv.id} lastId={last?.id ?? null} upTo={last?.createdAt.toISOString() ?? null} />
       </>
       )}
-      <AutoRefresh scope={`c:${conv.id}`} />
-      {/* Frappe : l'indication expire au bout de 8 s sans changement en base, une relecture la fait disparaître. */}
-      {typing.length > 0 && <RefreshAfter ms={8500} stamp={conv.members.map((m) => m.typingAt?.getTime() ?? 0).join(",")} />}
+      <AutoRefresh scope={`c:${conv.id}`} stamp={stamp} atEnd={!newerHref} />
     </div>
   );
 }

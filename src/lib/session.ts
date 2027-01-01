@@ -4,6 +4,7 @@ import { io } from "next/cache";
 import { redirect, notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { commonStamp } from "@/lib/changes";
 import { canSeeChannel, channelVisibleWhere } from "@/lib/channel-access-rules";
 import { UserError } from "@/lib/user-error";
 
@@ -28,6 +29,8 @@ export const requireUser = cache(async () => {
   await io();
   const user = await currentAccount();
   if (!user) redirect("/login");
+  // Lue avant toute donnée de la page (voir changes.ts) : un changement arrivé pendant le rendu sera vu ensuite.
+  await commonStamp(user.id);
   return user;
 });
 

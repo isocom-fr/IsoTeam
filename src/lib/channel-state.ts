@@ -15,17 +15,16 @@ export async function channelSidebarState(userId: string, channelIds: string[], 
   const [rows, counts] = await Promise.all([
     db.channelState.findMany({ where: { userId, channelId: { in: channelIds } }, select: { channelId: true, favoriteAt: true, hidden: true, markedUnread: true, notifLevel: true } }),
     db.$queryRaw<{ channelId: string; n: number }[]>`
-      SELECT m."channelId", COUNT(*)::int AS n
-      FROM "Message" m
-      JOIN "Channel" c ON c."id" = m."channelId"
+      SELECT c."id" AS "channelId", x.n
+      FROM "Channel" c
       JOIN "Membership" mb ON mb."teamId" = c."teamId" AND mb."userId" = ${userId}
-      LEFT JOIN "ChannelState" s ON s."channelId" = m."channelId" AND s."userId" = ${userId}
-      WHERE m."channelId" IN (${Prisma.join(channelIds)})
-        AND m."deletedAt" IS NULL
-        AND m."authorId" <> ${userId}
-        AND m."createdAt" > COALESCE(s."lastReadAt", mb."joinedAt")
-        AND (${!opts.excludeAck} OR NOT m."ackRequired")
-      GROUP BY m."channelId"`,
+      LEFT JOIN "ChannelState" s ON s."channelId" = c."id" AND s."userId" = ${userId}
+      CROSS JOIN LATERAL (
+        SELECT COUNT(*)::int AS n FROM "Message" m
+        WHERE m."channelId" = c."id" AND m."createdAt" > COALESCE(s."lastReadAt", mb."joinedAt")
+          AND m."deletedAt" IS NULL AND m."authorId" <> ${userId} AND (${!opts.excludeAck} OR NOT m."ackRequired")
+      ) x
+      WHERE c."id" IN (${Prisma.join(channelIds)}) AND x.n > 0`,
   ]);
   return {
     states: new Map(rows.map((r) => [r.channelId, { favoriteAt: r.favoriteAt, hidden: r.hidden, notifLevel: r.notifLevel }])),

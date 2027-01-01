@@ -53,7 +53,7 @@ export function ChannelHeader({
           {!menu && isMember && notifLevel !== undefined && <ChannelNotifMenu channelId={channel.id} level={notifLevel} />}
           {menu && <ChannelHeaderMenu data={menu} oldestFirst={menu.oldestFirst} />}
           {!menu && isMember && (
-            <Link
+            <Link prefetch={false}
               href={`/t/${team.slug}/${channel.slug}/about`}
               className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-navy"
               aria-label="Paramètres du canal"
@@ -71,7 +71,7 @@ export function ChannelHeader({
             ["fichiers", "Fichiers", `/t/${team.slug}/${channel.slug}/files`],
           ] as const
         ).map(([k, label, h]) => (
-          <Link key={k} href={h} aria-current={tab === k ? "page" : undefined} className={`-mb-px border-b-[3px] pb-2 pt-1 ${tab === k ? "border-navy font-semibold text-text" : "border-transparent text-muted hover:text-text"}`}>
+          <Link prefetch={false} key={k} href={h} aria-current={tab === k ? "page" : undefined} className={`-mb-px border-b-[3px] pb-2 pt-1 ${tab === k ? "border-navy font-semibold text-text" : "border-transparent text-muted hover:text-text"}`}>
             {label}
           </Link>
         ))}

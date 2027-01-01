@@ -30,7 +30,7 @@ export function DetailsPanel({
     <aside aria-label="Détails" className="scrollbar-thin fixed inset-0 z-40 overflow-y-auto bg-white md:static md:z-auto md:w-80 md:shrink-0 md:border-l md:border-line">
       <div className="sticky top-0 flex items-center justify-between border-b border-line bg-white px-4 py-3">
         <h2 className="font-semibold">Détails</h2>
-        <Link href={closeHref} scroll={false} className="rounded p-1 text-muted hover:bg-black/5 hover:text-text" aria-label="Fermer les détails">
+        <Link prefetch={false} href={closeHref} scroll={false} className="rounded p-1 text-muted hover:bg-black/5 hover:text-text" aria-label="Fermer les détails">
           <X size={18} aria-hidden />
         </Link>
       </div>
@@ -58,7 +58,7 @@ export function DetailsPanel({
             <ul className="space-y-2">
               {pinned.map((p) => (
                 <li key={p.id}>
-                  <Link href={p.href} className="block rounded-md border border-line px-3 py-2 text-sm hover:bg-paper">
+                  <Link prefetch={false} href={p.href} className="block rounded-md border border-line px-3 py-2 text-sm hover:bg-paper">
                     <span className="block text-xs font-semibold text-muted">{p.author}</span>
                     <span className="line-clamp-2">{p.text || "(sans texte)"}</span>
                   </Link>
@@ -71,7 +71,7 @@ export function DetailsPanel({
           <div className="mb-2 flex items-center justify-between">
             <h3 className={h.replace("mb-2 ", "")}>Fichiers récents</h3>
             {allFilesHref && (
-              <Link href={allFilesHref} className="text-xs font-semibold text-navy hover:underline">
+              <Link prefetch={false} href={allFilesHref} className="text-xs font-semibold text-navy hover:underline">
                 Tout voir
               </Link>
             )}
@@ -82,7 +82,7 @@ export function DetailsPanel({
             <ul className="space-y-1.5">
               {files.map((f) => (
                 <li key={f.id}>
-                  <Link href={f.href} className="flex items-center gap-2.5 rounded-md px-1 py-1 hover:bg-paper">
+                  <Link prefetch={false} href={f.href} className="flex items-center gap-2.5 rounded-md px-1 py-1 hover:bg-paper">
                     <FileIcon mime={f.mimeType} name={f.name} size={28} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm">{f.name}</span>
@@ -104,7 +104,7 @@ export function DetailsPanel({
 /** Bouton « Détails » de l'en-tête (lien qui ouvre ou ferme le panneau). */
 export function DetailsButton({ href, open }: { href: string; open: boolean }) {
   return (
-    <Link
+    <Link prefetch={false}
       href={href}
       scroll={false}
       aria-pressed={open}

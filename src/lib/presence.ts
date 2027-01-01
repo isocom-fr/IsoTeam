@@ -34,11 +34,6 @@ export function effectivePresence(u: { presence: string | null; presenceExpiresA
   return auto === "offline" ? "offline" : chosen;
 }
 
-/** « En train d'écrire » : prénoms des autres membres dont la frappe date de moins de 8 secondes. */
-export function typingNames(members: { userId: string; typingAt: Date | null; user: { name: string } }[], viewerId: string, now = Date.now()) {
-  return members.filter((m) => m.userId !== viewerId && m.typingAt && now - m.typingAt.getTime() < 8000).map((m) => m.user.name.split(" ")[0]);
-}
-
 /** Durées proposées au choix d'un état, comme dans Teams. */
 export const PRESENCE_DURATIONS = [
   ["never", "Toujours"],

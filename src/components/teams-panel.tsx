@@ -164,11 +164,11 @@ export async function TeamsPanel() {
       <div className="flex h-14 shrink-0 items-center justify-between px-4">
         <h1 className="screen-title">Équipes</h1>
         <div className="flex items-center gap-0.5">
-          <Link href="/teams?parcourir=1" className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text" title="Parcourir les équipes" aria-label="Parcourir les équipes">
+          <Link prefetch={false} href="/teams?parcourir=1" className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text" title="Parcourir les équipes" aria-label="Parcourir les équipes">
             <IconCompass width={18} height={18} />
           </Link>
           {user.role === "ADMIN" && (
-            <Link href="/teams/new" className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text" title="Créer une équipe" aria-label="Créer une équipe">
+            <Link prefetch={false} href="/teams/new" className="rounded p-1.5 text-muted hover:bg-black/5 hover:text-text" title="Créer une équipe" aria-label="Créer une équipe">
               <IconPlus width={18} height={18} />
             </Link>
           )}
@@ -216,7 +216,7 @@ export async function TeamsPanel() {
             {teams.length === 0 && (
               <p className="px-3 py-2 text-sm text-muted">
                 Aucune équipe.{" "}
-                <Link className="text-navy underline" href="/teams">
+                <Link prefetch={false} className="text-navy underline" href="/teams">
                   Parcourir les équipes
                 </Link>
               </p>

@@ -7,7 +7,8 @@ import { IconSearch } from "@/components/icons";
 import { AppLinksGrid, MobileNav, RailNav } from "@/components/client/nav";
 import { Presence, CodeCopy, LiveRefresh } from "@/components/client/misc";
 import { unreadByConversation } from "@/lib/chat";
-import { loadActivity } from "@/lib/activity";
+import { unreadActivity } from "@/lib/activity-unread";
+import { commonStamp } from "@/lib/changes";
 import { currentStatus, STATUS_DURATIONS, WORK_LOCATIONS } from "@/lib/status";
 import { StatusForm } from "@/components/client/status-form";
 import { db } from "@/lib/db";
@@ -43,7 +44,7 @@ const navData = cache(async () => {
   const user = await requireUser();
   const [unread, items, links] = await Promise.all([
     unreadByConversation(user.id).then((m) => m.size),
-    loadActivity(user).then((all) => all.filter((i) => !i.read)),
+    unreadActivity(user),
     db.appLink.findMany({ where: { enabled: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { id: true, label: true, url: true, icon: true, iconUrl: true } }),
   ]);
   const activity = items.length;
@@ -51,6 +52,12 @@ const navData = cache(async () => {
   const teams = new Set(items.filter((i) => i.kind === "mention" && i.channelId).map((i) => i.channelId)).size;
   return { user, unread, activity, teams, isAdmin: user.role === "ADMIN", links: links.filter(notNative) };
 });
+
+/** Surveillance des changements : reçoit l'empreinte rendue avec la page. */
+async function Live() {
+  const user = await requireUser();
+  return <LiveRefresh stamp={await commonStamp(user.id)} />;
+}
 
 async function Rail() {
   const { user, unread, activity, teams, isAdmin, links } = await navData();
@@ -145,9 +152,9 @@ async function UserMenu() {
         />
         <WorkLocationRow location={status.location} />
         <div className="mt-3 space-y-0.5 border-t border-line pt-2 text-sm">
-          <Link href="/compte" className="block rounded px-2 py-1.5 hover:bg-paper">Paramètres</Link>
-          <Link href="/enregistres" className="block rounded px-2 py-1.5 hover:bg-paper">Éléments enregistrés</Link>
-          {user.role === "ADMIN" && <Link href="/admin" className="block rounded px-2 py-1.5 hover:bg-paper">Administration</Link>}
+          <Link prefetch={false} href="/compte" className="block rounded px-2 py-1.5 hover:bg-paper">Paramètres</Link>
+          <Link prefetch={false} href="/enregistres" className="block rounded px-2 py-1.5 hover:bg-paper">Éléments enregistrés</Link>
+          {user.role === "ADMIN" && <Link prefetch={false} href="/admin" className="block rounded px-2 py-1.5 hover:bg-paper">Administration</Link>}
         </div>
         {links.length > 0 && (
           <div className="mt-2 border-t border-line pt-2 md:hidden">
@@ -185,7 +192,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <div className="flex h-dvh flex-col overflow-clip">
       <Presence />
       <CodeCopy />
-      <LiveRefresh />
+      <Suspense fallback={null}>
+        <Live />
+      </Suspense>
       <ReplyShortcuts />
       <FocusFromNotification />
       <QuoteLinks />
@@ -212,7 +221,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           À gauche le logo et les flèches Précédent / Suivant, à droite le prochain événement, « … » et l'avatar. */}
       <header className="flex h-12 shrink-0 items-center gap-3 bg-navy px-3 text-white lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,36rem)_minmax(0,1fr)]">
         <div className="flex min-w-0 shrink-0 items-center gap-2 lg:justify-between">
-          <Link href="/accueil" className="flex shrink-0 items-center gap-2 md:w-[260px] lg:w-auto lg:pr-2" aria-label="IsoTeams, accueil">
+          <Link prefetch={false} href="/accueil" className="flex shrink-0 items-center gap-2 md:w-[260px] lg:w-auto lg:pr-2" aria-label="IsoTeams, accueil">
             <Suspense fallback={<DefaultLogo />}>
               <HeaderLogo />
             </Suspense>
@@ -228,7 +237,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <div className="ml-auto flex shrink-0 items-center gap-1 lg:ml-0 lg:min-w-0 lg:shrink">
           {/* Prochain événement de l'agenda, juste à droite de la recherche (écrans larges). */}
           <NextEvent />
-          <Link href="/recherche" className="rounded p-1.5 hover:bg-white/10 sm:hidden" aria-label="Rechercher">
+          <Link prefetch={false} href="/recherche" className="rounded p-1.5 hover:bg-white/10 sm:hidden" aria-label="Rechercher">
             <IconSearch width={20} height={20} />
           </Link>
           <div className="flex shrink-0 items-center gap-1 lg:ml-auto">

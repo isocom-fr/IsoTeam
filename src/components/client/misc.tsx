@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { chatDate, listDate } from "@/lib/utils";
-import { heartbeat } from "@/lib/actions";
+import { heartbeat, readAndRefresh } from "@/lib/actions";
+import { keptUnread } from "@/components/client/kept-unread";
+import { showTyping, typingNow } from "@/components/client/typing-line";
 
 /**
  * Signale au serveur que la personne utilise IsoTeams (onglet visible + clavier, souris ou toucher
@@ -67,17 +69,19 @@ const IDLE_EVERY_MS = 60_000; // rythme ralenti pendant l'inactivité
  * Relit les données du serveur à intervalle régulier tant que l'onglet est visible (en attendant le temps réel).
  * Ralentit à une fois par minute quand la personne n'interagit plus, et rattrape dès qu'elle revient.
  */
-export function AutoRefresh({ ms = 10000, scope }: { ms?: number; /** Portée suivie par le rechargement intelligent (lot C6) : c:, ch: ou fil: suivi de l'identifiant. */ scope?: string }) {
+export function AutoRefresh({ ms = 10000, scope, stamp = "", atEnd = false }: { ms?: number; /** Portée suivie par le rechargement intelligent (lot C6) : c:, ch: ou fil: suivi de l'identifiant. */ scope?: string; /** Empreinte de la portée, lue avant les données affichées */ stamp?: string; /** Les derniers messages de la conversation sont affichés */ atEnd?: boolean }) {
   const router = useRouter();
   // Avec une portée : c'est LiveRefresh (barre d'application) qui surveille les changements, plus de rechargement à l'aveugle.
   useEffect(() => {
     if (!scope) return;
-    liveScope = scope;
+    Object.assign(live, { scope, s: stamp, atEnd });
     window.dispatchEvent(new Event(LIVE_EVENT));
     return () => {
-      if (liveScope === scope) liveScope = null;
+      if (live.scope !== scope) return;
+      Object.assign(live, { scope: null, s: "", atEnd: false });
+      showTyping([]);
     };
-  }, [scope]);
+  }, [scope, stamp, atEnd]);
   useEffect(() => {
     if (scope) return;
     let lastInput = Date.now();
@@ -110,78 +114,95 @@ export function AutoRefresh({ ms = 10000, scope }: { ms?: number; /** Portée su
 
 /* ---------- Rechargement intelligent (lot C6, option A) ---------- */
 
-let liveScope: string | null = null;
+/** Ce que la page affichée connaît déjà : sa portée, et les empreintes rendues avec elle (commune et de la portée). */
+const live: { scope: string | null; c: string | null; s: string; atEnd: boolean } = { scope: null, c: null, s: "", atEnd: false };
 const LIVE_EVENT = "isoteams:live-scope";
-const LIVE_ACTIVE_MS = 2000; // personne active : toutes les 2 s
-const LIVE_IDLE_MS = 20_000; // inactive depuis 2 min : toutes les 20 s
+const LIVE_WAIT_MS = 25_000; // le serveur peut garder la demande jusqu'au prochain changement, ou jusque-là (voir /api/changements)
+const LIVE_IDLE_MS = 20_000; // inactive depuis 2 min : pas plus d'un recalcul toutes les 20 s
 
 /**
- * Une seule surveillance pour toute l'application : demande une empreinte légère (/api/changements) et ne recalcule
- * la page que si elle a changé. Arrêtée quand l'onglet est caché, relancée tout de suite au retour.
+ * Une seule surveillance pour toute l'application : le serveur répond dès que la page affichée n'est plus à jour
+ * (/api/changements), et elle n'est recalculée qu'à ce moment. Arrêtée quand l'onglet est caché, relancée au retour.
  */
-export function LiveRefresh() {
+export function LiveRefresh({ stamp }: { stamp: string }) {
   const router = useRouter();
   useEffect(() => {
-    let last: string | null = null;
-    let lastScope: string | null = liveScope;
+    live.c = stamp;
+    window.dispatchEvent(new Event(LIVE_EVENT));
+  }, [stamp]);
+  useEffect(() => {
+    let stopped = false;
     let lastInput = Date.now();
-    let busy = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let stopped = false; // page quittée pendant une demande : la surveillance ne repart pas
-    const check = async () => {
-      if (stopped || busy || document.visibilityState !== "visible") return;
-      busy = true;
-      try {
-        const scope = liveScope;
-        const r = await fetch(`/api/changements${scope ? `?portee=${encodeURIComponent(scope)}` : ""}`, { cache: "no-store" });
-        if (r.ok) {
-          const { v } = (await r.json()) as { v: string };
-          if (stopped) return;
-          // Changement de page : nouvelle référence, sans recharger (la page vient d'être rendue).
-          if (scope !== lastScope) {
-            lastScope = scope;
-            last = v;
-          } else if (last !== null && v !== last) {
-            // Carte en cours de déplacement : le changement sera relu au tour suivant.
-            if (document.body.dataset.dragging) return;
-            last = v;
-            router.refresh();
-          } else last = v;
+    let request: AbortController | null = null;
+    let wake = () => {};
+    const sleep = (ms: number) =>
+      new Promise<void>((ok) => {
+        const t = setTimeout(ok, ms);
+        wake = () => {
+          clearTimeout(t);
+          ok();
+        };
+      });
+    const loop = async () => {
+      while (!stopped) {
+        const { scope, c, s, atEnd } = live;
+        if (c === null || document.visibilityState !== "visible") {
+          await sleep(60_000); // réveillée par le retour sur l'onglet ou la fin du rendu
+          continue;
         }
-      } catch {
-        /* hors ligne : on réessaie au tour suivant */
-      } finally {
-        busy = false;
+        request = new AbortController();
+        try {
+          const q = new URLSearchParams({ c, s, e: typingNow().join(","), attente: String(LIVE_WAIT_MS), ...(scope ? { portee: scope } : {}) });
+          const r = await fetch(`/api/changements?${q}`, { cache: "no-store", signal: request.signal });
+          if (!r.ok) {
+            await sleep(5000);
+            continue;
+          }
+          const now = (await r.json()) as { c: string; s: string; ecrit?: string[]; pause?: number };
+          if (!stopped && live.scope === scope) showTyping(now.ecrit ?? []);
+          // Rien de neuf et demande non gardée par le serveur : prochaine question dans 2 s (20 s si la personne est inactive).
+          if (now.pause && now.c === c && now.s === s) await sleep(Date.now() - lastInput > IDLE_AFTER_MS ? LIVE_IDLE_MS : now.pause);
+          if (stopped || (now.c === c && now.s === s) || live.scope !== scope || live.c !== c || live.s !== s) continue;
+          // Carte en cours de déplacement : le changement sera relu ensuite.
+          if (document.body.dataset.dragging) {
+            await sleep(2000);
+            continue;
+          }
+          // Conversation ouverte sur ses derniers messages : lue et relue en une seule demande.
+          const conversation = scope?.startsWith("c:") && atEnd ? scope.slice(2) : null;
+          if (conversation && !keptUnread.has(conversation)) await readAndRefresh(conversation).catch(() => refreshIfOnline(router));
+          else router.refresh();
+          // Le nouveau rendu apporte ses empreintes ; sinon, celles du serveur évitent de tourner en boucle.
+          if (live.c === c && live.s === s) await sleep(10_000);
+          if (live.scope === scope && live.c === c && live.s === s) Object.assign(live, { c: now.c, s: now.s });
+          if (Date.now() - lastInput > IDLE_AFTER_MS) await sleep(LIVE_IDLE_MS);
+        } catch {
+          if (request.signal.aborted) continue;
+          showTyping([]);
+          await sleep(3000); // hors ligne : on réessaie
+        }
       }
-    };
-    const loop = () => {
-      const idle = Date.now() - lastInput > IDLE_AFTER_MS;
-      timer = setTimeout(async () => {
-        await check();
-        if (!stopped) loop();
-      }, idle ? LIVE_IDLE_MS : LIVE_ACTIVE_MS);
     };
     const onInput = () => {
       const wasIdle = Date.now() - lastInput > IDLE_AFTER_MS;
       lastInput = Date.now();
-      if (wasIdle) void check();
+      if (wasIdle) wake();
     };
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void check();
+    const restart = () => {
+      request?.abort();
+      wake();
     };
-    const onScope = () => void check();
     const events = ["pointerdown", "keydown", "scroll", "touchstart"] as const;
     for (const e of events) window.addEventListener(e, onInput, { passive: true, capture: true });
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener(LIVE_EVENT, onScope);
-    void check();
-    loop();
+    document.addEventListener("visibilitychange", restart);
+    window.addEventListener(LIVE_EVENT, restart);
+    void loop();
     return () => {
       stopped = true;
-      if (timer) clearTimeout(timer);
+      restart();
       for (const e of events) window.removeEventListener(e, onInput, { capture: true });
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener(LIVE_EVENT, onScope);
+      document.removeEventListener("visibilitychange", restart);
+      window.removeEventListener(LIVE_EVENT, restart);
     };
   }, [router]);
   return null;
@@ -301,14 +322,4 @@ export function FoldLong({ lines = 8, children }: { lines?: number; children: Re
       )}
     </div>
   );
-}
-
-/** Recharge une fois après un délai (ex. faire disparaître « … est en train d'écrire » qui expire sans changement en base). */
-export function RefreshAfter({ ms, stamp }: { ms: number; stamp: string }) {
-  const router = useRouter();
-  useEffect(() => {
-    const t = setTimeout(() => void refreshIfOnline(router), ms);
-    return () => clearTimeout(t);
-  }, [ms, stamp, router]);
-  return null;
 }

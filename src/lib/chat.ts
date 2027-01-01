@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { plainText } from "@/lib/emojis";
 import { notFound } from "next/navigation";
 import { Prisma } from "@prisma/client";
@@ -27,30 +28,37 @@ export function otherMembers(c: { members: { user: MemberLite }[] }, viewerId: s
   return others.length > 0 ? others : all;
 }
 
-/** Nombre de messages non lus par conversation pour un utilisateur. */
-export async function unreadByConversation(userId: string) {
-  const rows = await db.$queryRaw<{ conversationId: string; n: bigint }[]>(Prisma.sql`
-    SELECT m."conversationId", COUNT(*)::bigint AS n
-    FROM "ChatMessage" m
-    JOIN "ConversationMember" cm ON cm."conversationId" = m."conversationId" AND cm."userId" = ${userId}
-    WHERE m."authorId" <> ${userId} AND m."createdAt" > cm."lastReadAt" AND (cm."historyFrom" IS NULL OR m."createdAt" >= cm."historyFrom") AND m."deletedAt" IS NULL AND m."kind" = 'message'
-    GROUP BY m."conversationId"`);
-  const map = new Map(rows.map((r) => [r.conversationId, Number(r.n)]));
-  // « Marquer comme non lu » sans message reçu : la conversation compte comme 1 non lu.
-  const marked = await db.conversationMember.findMany({ where: { userId, markedUnread: true }, select: { conversationId: true } });
-  for (const m of marked) if (!map.has(m.conversationId)) map.set(m.conversationId, 1);
-  return map;
-}
+/**
+ * Nombre de messages non lus par conversation pour un utilisateur ; une seule lecture par requête (mise en page, liste, Accueil).
+ * Une recherche indexée par conversation : la jointure d'avant lisait tous les messages de mes conversations.
+ * « Marquer comme non lu » sans message reçu : la conversation compte comme 1 non lu. Ne pas modifier la Map renvoyée.
+ */
+export const unreadByConversation = cache(async (userId: string) => {
+  const rows = await db.$queryRaw<{ id: string; n: number }[]>(Prisma.sql`
+    SELECT cm."conversationId" AS id, x.n
+    FROM "ConversationMember" cm
+    CROSS JOIN LATERAL (
+      SELECT COUNT(*)::int AS n FROM "ChatMessage" m
+      WHERE m."conversationId" = cm."conversationId" AND m."createdAt" > cm."lastReadAt" AND (cm."historyFrom" IS NULL OR m."createdAt" >= cm."historyFrom")
+        AND m."authorId" <> ${userId} AND m."deletedAt" IS NULL AND m."kind" = 'message'
+    ) x
+    WHERE cm."userId" = ${userId} AND (x.n > 0 OR cm."markedUnread")`);
+  return new Map(rows.map((r) => [r.id, r.n || 1]));
+});
 
 /** Conversations où des messages non lus me mentionnent (@Prénom Nom). */
 export async function unreadMentionConversations(user: { id: string; name: string }) {
   const rows = await db.$queryRaw<{ conversationId: string; body: string }[]>(Prisma.sql`
-    SELECT m."conversationId", m."body"
-    FROM "ChatMessage" m
-    JOIN "ConversationMember" cm ON cm."conversationId" = m."conversationId" AND cm."userId" = ${user.id}
-    WHERE m."authorId" <> ${user.id} AND m."createdAt" > cm."lastReadAt" AND m."deletedAt" IS NULL AND m."kind" = 'message'
-      AND (cm."historyFrom" IS NULL OR m."createdAt" >= cm."historyFrom")
-      AND m."body" ILIKE ${"%@" + user.name.replace(/[%_\\]/g, "") + "%"}
+    SELECT x."conversationId", x."body"
+    FROM "ConversationMember" cm
+    CROSS JOIN LATERAL (
+      SELECT m."conversationId", m."body" FROM "ChatMessage" m
+      WHERE m."conversationId" = cm."conversationId" AND m."createdAt" > cm."lastReadAt" AND (cm."historyFrom" IS NULL OR m."createdAt" >= cm."historyFrom")
+        AND m."authorId" <> ${user.id} AND m."deletedAt" IS NULL AND m."kind" = 'message'
+        AND m."body" ILIKE ${"%@" + user.name.replace(/[%_\\]/g, "") + "%"}
+      LIMIT 500
+    ) x
+    WHERE cm."userId" = ${user.id}
     LIMIT 500`);
   return new Set(rows.filter((r) => findGroupMentions(r.body, [user.name]).size > 0).map((r) => r.conversationId));
 }

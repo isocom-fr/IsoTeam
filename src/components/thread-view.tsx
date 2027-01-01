@@ -14,9 +14,11 @@ import { Composer } from "@/components/client/composer";
 import { ProposalSlot } from "@/components/proposals";
 import { AutoRefresh, ScrollToBottom } from "@/components/client/misc";
 import { plainText } from "@/lib/emojis";
+import { scopeStamp } from "@/lib/changes";
 
 /** Fil de discussion complet : publication + toutes les réponses + "Répondre dans le fil". */
 export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { threadId: string; viewerId: string; backHref?: string; backLabel?: string }) {
+  const stamp = await scopeStamp(viewerId, `fil:${threadId}`); // avant les messages
   const include = messageInclude(viewerId);
   const root = await db.message.findUnique({
     where: { id: threadId },
@@ -92,7 +94,7 @@ export async function ThreadView({ threadId, viewerId, backHref, backLabel }: { 
           </div>
         </div>
       )}
-      <AutoRefresh scope={`fil:${root.id}`} />
+      <AutoRefresh scope={`fil:${root.id}`} stamp={stamp} />
     </div>
   );
 }

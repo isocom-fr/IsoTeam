@@ -104,7 +104,7 @@ export function RailNav({
       {items.map(({ href, match, label, Icon }) => {
         const active = isActive(path, match);
         return (
-          <Link
+          <Link prefetch={false}
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
@@ -154,7 +154,7 @@ export function MobileNav({ unread = 0, activity = 0, teams = 0 }: { unread?: nu
       {ITEMS.map(({ href, match, label, Icon }) => {
         const active = isActive(path, match);
         return (
-          <Link
+          <Link prefetch={false}
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
@@ -188,7 +188,7 @@ export function ChannelLink({
   const path = decodeURIComponent(usePathname());
   const active = exact ? path === href : path === href || path.startsWith(href + "/");
   return (
-    <Link
+    <Link prefetch={false}
       href={href}
       aria-current={active ? "page" : undefined}
       className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-[13.5px] transition ${
@@ -207,7 +207,7 @@ export function Tabs({ tabs }: { tabs: { href: string; label: string; match?: st
       {tabs.map((t) => {
         const active = path === t.href || (t.match ? path.startsWith(t.match) : false);
         return (
-          <Link
+          <Link prefetch={false}
             key={t.href}
             href={t.href}
             role="tab"

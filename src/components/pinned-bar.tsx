@@ -31,7 +31,7 @@ export function PinnedBar({ items, canUnpin = true }: { items: PinnedItem[]; can
         <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" className="shrink-0 text-muted" aria-label="Épinglé">
           <path d="M13.33 2.48a1.5 1.5 0 0 0-2.4.38L9.2 6.36a1.5 1.5 0 0 1-.77.72l-3.07 1.3a1 1 0 0 0-.32 1.64L7.29 12.3 3.15 16.44 3 17l.56-.15 4.14-4.14 2.27 2.27a1 1 0 0 0 1.63-.32l1.3-3.07a1.5 1.5 0 0 1 .72-.76l3.5-1.75a1.5 1.5 0 0 0 .4-2.4zm-1.5.82a.5.5 0 0 1 .8-.12l4.2 4.2a.5.5 0 0 1-.13.8l-3.5 1.75a2.5 2.5 0 0 0-1.2 1.27l-1.3 3.07-5.86-5.86 3.07-1.3a2.5 2.5 0 0 0 1.27-1.2z" />
         </svg>
-        <Link href={p.href} className="flex min-w-0 flex-1 items-baseline gap-3 hover:underline">
+        <Link prefetch={false} href={p.href} className="flex min-w-0 flex-1 items-baseline gap-3 hover:underline">
           <span className="shrink-0 text-muted">{first(p.author)}</span>
           <span className="min-w-0 flex-1 truncate font-semibold text-text">{p.text || "Message"}</span>
         </Link>
@@ -59,7 +59,7 @@ export function PinnedBar({ items, canUnpin = true }: { items: PinnedItem[]; can
         <ul className="max-h-56 overflow-y-auto border-t border-line px-3 py-1 sm:px-5">
           {items.map((x) => (
             <li key={x.id}>
-              <Link href={x.href} className="flex items-baseline gap-3 rounded px-1 py-1.5 text-[13px] hover:bg-paper">
+              <Link prefetch={false} href={x.href} className="flex items-baseline gap-3 rounded px-1 py-1.5 text-[13px] hover:bg-paper">
                 <span className="shrink-0 text-muted">{first(x.author)}</span>
                 <span className="min-w-0 flex-1 truncate font-semibold">{x.text || "Message"}</span>
                 {x.at && <span className="shrink-0 text-xs text-muted">{day.format(new Date(x.at))}</span>}

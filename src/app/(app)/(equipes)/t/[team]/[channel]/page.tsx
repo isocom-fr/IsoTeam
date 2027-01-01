@@ -10,6 +10,7 @@ import { plainText } from "@/lib/emojis";
 import { getChannelForUser, requireUser } from "@/lib/session";
 import { channelVisibleWhere } from "@/lib/channel-access";
 import { canWrite } from "@/lib/channel-policy";
+import { scopeStamp } from "@/lib/changes";
 import { EmptyState, PageSkeleton } from "@/components/ui";
 import { ChannelHeader, channelLabel } from "@/components/channel-header";
 import { ackView, MessageItem, messageInclude, visibleTo } from "@/components/message";
@@ -41,6 +42,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
   const details = sp.details === "1";
   const user = await requireUser();
   const { team, channel, membership } = await getChannelForUser(teamSlug, channelSlug, user.id);
+  const stamp = await scopeStamp(user.id, `ch:${channel.id}`); // avant les messages
   const isOwner = membership?.role === "OWNER";
   const isMember = !!membership;
   const include = messageInclude(user.id);
@@ -54,7 +56,6 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
       include: {
         ...include,
         replies: { where: visibleTo(user.id), orderBy: { createdAt: "desc" }, take: SHOWN_REPLIES, include },
-        _count: { select: { replies: { where: visibleTo(user.id) } } },
       },
     }),
     db.message.findMany({
@@ -70,7 +71,10 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
     }),
   ]);
   const names = [...members.map((m) => m.name), "canal", "équipe", ...groups.map((g) => g.handle)];
-  const threads = roots.map((t) => ({ ...t, replies: [...t.replies].reverse(), activity: t.lastActivityAt.getTime() }));
+  // Nombre de réponses des publications affichées seulement (un `_count` dans la requête comptait celles de tout l'historique).
+  const replyCounts = roots.length ? await db.message.groupBy({ by: ["parentId"], where: { parentId: { in: roots.map((t) => t.id) }, ...visibleTo(user.id) }, _count: { _all: true } }) : [];
+  const repliesOf = new Map(replyCounts.map((c) => [c.parentId, c._count._all]));
+  const threads = roots.map((t) => ({ ...t, replies: [...t.replies].reverse(), _count: { replies: repliesOf.get(t.id) ?? 0 }, activity: t.lastActivityAt.getTime() }));
   const base = `/t/${team.slug}/${channel.slug}`;
   // Auteurs des réponses repliées (« Ouvrir 5 réponses de … ») : paires distinctes publication / auteur.
   const folded = threads.filter((t) => t._count.replies > SHOWN_REPLIES).map((t) => t.id);
@@ -194,7 +198,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
                   {t.replies.length > 0 && !t.deletedAt && (
                     <div className="border-t border-line">
                       {hiddenCount > 0 && (
-                        <Link href={`${base}/fil/${t.id}`} className="block px-4 pt-2.5 text-[13px] font-semibold text-navy-600 hover:underline sm:px-5">
+                        <Link prefetch={false} href={`${base}/fil/${t.id}`} className="block px-4 pt-2.5 text-[13px] font-semibold text-navy-600 hover:underline sm:px-5">
                           Ouvrir {hiddenCount} {hiddenCount === 1 ? "réponse" : "réponses"} de {hiddenAuthors.slice(0, 3).join(", ")}
                           {hiddenAuthors.length > 3 ? " et d’autres" : ""}
                         </Link>
@@ -231,7 +235,7 @@ async function ChannelPosts({ params, searchParams }: { params: Promise<{ team: 
         />
       )}
       </div>
-      <AutoRefresh scope={`ch:${channel.id}`} />
+      <AutoRefresh scope={`ch:${channel.id}`} stamp={stamp} />
       {isMember && <MarkChannelRead channelId={channel.id} stamp={String(threads[0]?.activity ?? 0)} />}
     </div>
   );

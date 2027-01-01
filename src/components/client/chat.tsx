@@ -52,7 +52,7 @@ export function ConversationShell({ panel, children }: { panel: React.ReactNode;
       <section className={`${open ? "flex" : "hidden md:flex"} min-w-0 flex-1 flex-col`}>{children}</section>
       {/* Téléphone, liste des conversations : bouton rond « Nouveau message » en bas à droite, comme Teams mobile. */}
       {!open && (
-        <Link
+        <Link prefetch={false}
           href="/conversations/new"
           aria-label="Nouveau message"
           title="Nouveau message"
@@ -599,7 +599,7 @@ export function ParticipantsMenu({
 
 export function NewChatLink({ className = "", label = "Nouveau message" }: { className?: string; label?: string }) {
   return (
-    <Link href="/conversations/new" className={className} aria-label={label} title={label}>
+    <Link prefetch={false} href="/conversations/new" className={className} aria-label={label} title={label}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z" /></svg>
     </Link>
   );
