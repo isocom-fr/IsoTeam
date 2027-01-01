@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { getStorage } from "@/lib/storage";
+import { getStorage, thumbKey, THUMB_WIDTHS } from "@/lib/storage";
 
 /**
  * Envoi d'un fichier déposé par une personne (audit du 28/12/2026), commun aux canaux, conversations et tâches :
@@ -8,10 +8,10 @@ import { getStorage } from "@/lib/storage";
  *   avec la session de la personne) ; les vignettes <img> s'affichent quand même, un navigateur n'y exécute rien ;
  * - ETag et 304 : une image déjà reçue n'est pas renvoyée ;
  * - lecture partielle (Range), nécessaire aux vidéos sur iPhone ;
- * - ?largeur= : vignette allégée d'une image (couvertures de cartes).
+ * - ?largeur= : vignette allégée d'une image, calculée une seule fois puis gardée dans le stockage. Elle n'est lisible que
+ *   par ces routes, après le même contrôle des droits que l'original.
  */
 const RISKY = /html|xml|svg|javascript/i;
-const WIDTHS = [480, 960];
 const THUMBABLE = /^image\/(jpeg|png|webp|avif)$/i;
 
 /** En-tête réservé à ces routes : next.config.ts ne leur applique pas la politique globale, qui remplacerait celle-ci. */
@@ -33,7 +33,7 @@ export async function serveFile(req: Request, file: { name: string; mimeType: st
   const params = new URL(req.url).searchParams;
   const mime = file.mimeType.toLowerCase();
   const attachment = params.get("download") === "1" || RISKY.test(mime);
-  const width = WIDTHS.includes(Number(params.get("largeur"))) && THUMBABLE.test(mime) ? Number(params.get("largeur")) : 0;
+  const width = THUMB_WIDTHS.includes(Number(params.get("largeur"))) && THUMBABLE.test(mime) ? Number(params.get("largeur")) : 0;
   // La clé de stockage est unique et son contenu ne change jamais.
   const etag = `"${createHash("sha1").update(`${file.storageKey}:${width}`).digest("base64url")}"`;
   const headers: Record<string, string> = {
@@ -62,13 +62,50 @@ export async function serveFile(req: Request, file: { name: string; mimeType: st
   return new Response(data.stream, { headers: { ...headers, ...(data.size !== null ? { "Content-Length": String(data.size) } : {}) } });
 }
 
+/** Vignettes en cours de calcul : dix personnes qui reçoivent la même photo en même temps n'en calculent qu'une. */
+const inProgress = new Map<string, Promise<Buffer | null>>();
+
+/** Deux calculs à la fois : le serveur n'a qu'un processeur et 1 Go de mémoire, et chaque original est lu en entier. */
+const MAX_AT_ONCE = 2;
+let running = 0;
+const queue: (() => void)[] = [];
+async function oneOfFew<T>(fn: () => Promise<T>) {
+  if (running >= MAX_AT_ONCE) await new Promise<void>((go) => queue.push(go));
+  else running++;
+  try {
+    return await fn();
+  } finally {
+    const next = queue.shift();
+    if (next) next(); // la place passe au suivant
+    else running--;
+  }
+}
+
 /** Vignette WebP, ou null si l'image ne peut pas être réduite (l'original est alors envoyé). */
 async function thumbnail(key: string, width: number): Promise<Buffer | null> {
+  const place = thumbKey(key, width);
+  // En cours d'abord : sur le disque local, une vignette en train d'être écrite serait lue à moitié.
+  let job = inProgress.get(place);
+  if (job) return job;
+  const kept = await getStorage().get(place).catch(() => null);
+  if (kept?.length) return kept;
+  job = inProgress.get(place); // demandée par quelqu'un d'autre entre-temps
+  if (!job) {
+    job = oneOfFew(() => makeThumbnail(key, width)).finally(() => inProgress.delete(place));
+    inProgress.set(place, job);
+  }
+  return job;
+}
+
+async function makeThumbnail(key: string, width: number): Promise<Buffer | null> {
   try {
     const original = await getStorage().get(key);
     if (!original) return null;
     const { default: sharp } = await import("sharp");
-    return await sharp(original, { limitInputPixels: 60_000_000 }).rotate().resize({ width, withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
+    const small = await sharp(original, { limitInputPixels: 60_000_000 }).rotate().resize({ width, withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
+    // Un échec d'écriture n'empêche pas de l'envoyer : elle sera recalculée la fois suivante.
+    await getStorage().put(thumbKey(key, width), small, "image/webp").catch((e) => console.error("[fichiers] vignette non gardée", key, e));
+    return small;
   } catch (e) {
     console.error("[fichiers] vignette impossible", key, e);
     return null;

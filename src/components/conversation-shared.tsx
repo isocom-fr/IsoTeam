@@ -101,7 +101,7 @@ export async function ConversationShared({
             {thumbs.map((f) => (
               <a key={f.id} href={`/api/files/${f.id}`} target="_blank" rel="noopener noreferrer" className="block aspect-square overflow-hidden rounded-md border border-line bg-white" title={f.name}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/api/files/${f.id}`} alt={f.name} loading="lazy" className="h-full w-full object-cover" />
+                <img src={`/api/files/${f.id}?largeur=480`} alt={f.name} loading="lazy" className="h-full w-full object-cover" />
               </a>
             ))}
           </div>

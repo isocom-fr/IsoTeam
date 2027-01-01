@@ -6,6 +6,18 @@ import type { StorageProvider } from "./types";
 
 let instance: StorageProvider | null = null;
 
+/** Largeurs de vignettes servies (?largeur=, voir lib/file-response). */
+export const THUMB_WIDTHS = [480, 960];
+/** Emplacement de la vignette d'une image : à part des originaux, sous une clé déduite de la leur. */
+export const thumbKey = (key: string, width: number) => `vignettes/${width}/${key}`;
+
+/** Supprimer un fichier emporte ses vignettes : sinon une photo retirée resterait dans le stockage en petit. */
+function withThumbnails(storage: StorageProvider) {
+  const remove = storage.delete.bind(storage);
+  storage.delete = async (key) => void (await Promise.all([remove(key), ...THUMB_WIDTHS.map((w) => remove(thumbKey(key, w)))]));
+  return storage;
+}
+
 export function getStorage(): StorageProvider {
   if (instance) return instance;
   const driver = process.env.STORAGE_DRIVER ?? "local";
@@ -22,7 +34,7 @@ export function getStorage(): StorageProvider {
     const dir = process.env.LOCAL_STORAGE_DIR ?? path.join(process.cwd(), ".data", "uploads");
     instance = new LocalDiskStorage(dir);
   }
-  return instance;
+  return withThumbnails(instance);
 }
 
 export type { StorageProvider };
