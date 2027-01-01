@@ -35,6 +35,7 @@ npm run dev
 Ouvrir http://localhost:3000 et se connecter avec ce compte administrateur, puis créer les utilisateurs et les équipes dans **Administration**. Il n'y a aucun compte de démonstration.
 
 Pour développer avec des données d'exemple fictives (efface toute la base, refusé en production) : `ISOTEAMS_DONNEES_EXEMPLE=oui npm run db:exemple`.
+Essais sur cette même base, après `npm run build` (ils la modifient ; lancés à chaque envoi de code sur GitHub) : `ISOTEAMS_BASE_JETABLE=oui npm run test:base`.
 
 ## Variables d'environnement
 

@@ -12,6 +12,7 @@
     "postinstall": "prisma generate",
     "typecheck": "tsc --noEmit",
     "test": "TZ=UTC tsx --test tests/*.test.ts",
+    "test:base": "TZ=UTC node --import ./tests/base/sans-server-only.mjs --import tsx --test --test-concurrency=1 \"tests/base/*.test.ts\"",
     "admin:create": "tsx prisma/create-admin.ts",
     "import:planka": "tsx prisma/import-planka.ts",
     "db:exemple": "tsx prisma/seed.ts"

@@ -45,3 +45,8 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      # Même moteur et même version de PostgreSQL qu'en production : compteurs, empreintes, puis pages servies par la version compilée.
+      - name: Essais sur une vraie base (données d'exemple)
+        run: |
+          ISOTEAMS_DONNEES_EXEMPLE=oui npm run db:exemple
+          ISOTEAMS_BASE_JETABLE=oui npm run test:base
